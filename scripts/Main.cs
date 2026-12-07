@@ -103,6 +103,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetarget")>=0)AddChild(new TreeTargetProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsshots")>=0)AddChild(new GameplayShotsProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsdaynight")>=0)AddChild(new DayNightProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsriver")>=0)AddChild(new RiverProbe{Game=this});
         ApplySave(WorldSaveManager.Load(CurrentSavePath), silent: true);
         SetState(GameState.Menu);
         if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
@@ -173,6 +174,7 @@ public partial class Main : Node3D
     private static readonly string[] _skyGndHor = { "1d3a52", "1d3a52", "d9b48e", "a8d6e6", "a8d6e6", "c98e6a", "1d3a52", "1d3a52" };
     private static readonly string[] _skyFog = { "22415c", "22415c", "d9b9a0", "9cd5e9", "9cd5e9", "c9a189", "22415c", "22415c" };
     private static readonly string[] _skySun = { "bcd4ff", "bcd4ff", "ffc98a", "fff2d3", "fff2d3", "ff9e66", "bcd4ff", "bcd4ff" };
+    private static readonly float[] _skySunPitch = { -35f, -35f, -14f, -52f, -52f, -14f, -35f, -35f };
     private static readonly float[] _skySunE = { 0.22f, 0.22f, 0.9f, 1.15f, 1.15f, 0.7f, 0.22f, 0.22f };
     private static readonly float[] _skyAmb = { 0.28f, 0.28f, 0.5f, 0.6f, 0.6f, 0.42f, 0.28f, 0.28f };
     private static readonly float[] _skyExp = { 0.40f, 0.40f, 0.46f, 0.48f, 0.48f, 0.44f, 0.40f, 0.40f };
@@ -206,6 +208,7 @@ public partial class Main : Node3D
         {
             Sun.LightColor = Lerp(_skySun);
             Sun.LightEnergy = LerpF(_skySunE);
+            Sun.RotationDegrees = new Vector3(LerpF(_skySunPitch), -33, 0);
         }
         _clouds?.SetSkyTint(Lerp(_skyCloud));
     }

@@ -5,7 +5,7 @@ public partial class DayNightProbe:Node
 {
  public Main Game;
  async System.Threading.Tasks.Task Frames(int n=4){for(int i=0;i<n;i++)await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);}
- void Shot(string name)=>Game.GetViewport().GetTexture().GetImage().SavePng("/downloads/ows-b45-"+name+".png");
+ void Shot(string name)=>Game.GetViewport().GetTexture().GetImage().SavePng("/downloads/ows-b46-sun-"+name+".png");
  public override async void _Ready()
  {
   await Frames(12);Game.SetState(GameState.Game);
