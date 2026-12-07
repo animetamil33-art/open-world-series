@@ -9,8 +9,7 @@
       "OpenWorldSeries/1.0.0": {
         "dependencies": {
           "Godot.SourceGenerators": "4.7.0",
-          "GodotSharp": "4.7.0",
-          "GodotSharpEditor": "4.7.0"
+          "GodotSharp": "4.7.0"
         },
         "runtime": {
           "OpenWorldSeries.dll": {}
@@ -20,17 +19,6 @@
       "GodotSharp/4.7.0": {
         "runtime": {
           "lib/net8.0/GodotSharp.dll": {
-            "assemblyVersion": "4.7.0.0",
-            "fileVersion": "4.7.0.0"
-          }
-        }
-      },
-      "GodotSharpEditor/4.7.0": {
-        "dependencies": {
-          "GodotSharp": "4.7.0"
-        },
-        "runtime": {
-          "lib/net8.0/GodotSharpEditor.dll": {
             "assemblyVersion": "4.7.0.0",
             "fileVersion": "4.7.0.0"
           }
@@ -57,13 +45,6 @@
       "sha512": "sha512-cSlT7ziWnORTOxRz0LpmQNM+ZHBt5CWgegreJXiTinj37XucRZSQ65GIloblaozOju21L/FCBs4Y35WteHfQrw==",
       "path": "godotsharp/4.7.0",
       "hashPath": "godotsharp.4.7.0.nupkg.sha512"
-    },
-    "GodotSharpEditor/4.7.0": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-vXYw6PXzKVCTQCgPeGxLnw5Qlub8SY43yQYEPZNYlDN1/OOiLnaaKxJvLf2Wk5D+8/+K/pxRQXGPqj65bnWohQ==",
-      "path": "godotsharpeditor/4.7.0",
-      "hashPath": "godotsharpeditor.4.7.0.nupkg.sha512"
     }
   }
 }
