@@ -1,6 +1,6 @@
 9cad1ddce9e5a63143ba340c9520626b
-::res://::1796650532
-export_presets.cfg::TextFile::-1::1796650532::0::1::::<><><>0<>0<><>::
+::res://::1796666404
+export_presets.cfg::TextFile::-1::1796666404::0::1::::<><><>0<>0<><>::
 README.md::TextFile::-1::1795763048::0::1::::<><><>0<>0<><>::
 ::res://assets/::1796647407
 ::res://assets/branding/::1796647533
@@ -21,10 +21,10 @@ wood.png::CompressedTexture2D::4188124776124233800::1795706376::1796647536::1:::
 ::res://scenes/::1796647407
 Boot.tscn::PackedScene::-1::1795706376::0::1::::<><><>0<>0<><>::res://scripts/Boot.gd
 Main.tscn::PackedScene::6628021139325179841::1795706376::0::1::::<><><>0<>0<><>::res://scripts/Main.cs
-::res://scripts/::1796650535
+::res://scripts/::1796666145
 Anim.cs::CSharpScript::4718136296757481829::1795706376::0::1::::<><><>0<>0<><>::
 AnimeCloudCheck.cs::CSharpScript::189869228958901207::1795706376::0::1::::<>Node<><>0<>0<><>::
-AnimeClouds.cs::CSharpScript::7313784434804464103::1795706376::0::1::::<>MultiMeshInstance3D<><>0<>0<><>::
+AnimeClouds.cs::CSharpScript::7313784434804464103::1796666128::0::1::::<>MultiMeshInstance3D<><>0<>0<><>::
 AnimeTreesCheck.cs::CSharpScript::5506673192910428165::1795706376::0::1::::<>Node<><>0<>0<><>::
 AnimeTreesProbe.cs::CSharpScript::6722768780800696168::1796647991::0::1::::<>Node<><>0<>0<><>::
 BiomeDefinition.cs::CSharpScript::5911326637399159578::1795706376::0::1::::<><><>0<>0<><>::
@@ -33,11 +33,13 @@ Boot.gd::GDScript::314972032098546258::1795706376::0::1::::<>Control<><>0<>0<><>
 BroadMountainTerrain.cs::CSharpScript::1235386336893827651::1795706376::0::1::::<><><>0<>0<><>::
 CampfireArt.cs::CSharpScript::8916200379573218539::1795706376::0::1::::<><><>0<>0<><>::
 Crosshair.cs::CSharpScript::7207214488338758079::1795706376::0::1::::<>Control<><>0<>0<><>::
+DayNightProbe.cs::CSharpScript::9026047003900966050::1796666143::0::1::::<>Node<><>0<>0<><>::
 DistantTerrain.cs::CSharpScript::9077016921935133358::1795706376::0::1::::<><><>0<>0<><>::
 DistantTerrainShell.cs::CSharpScript::3232465156934661018::1795706376::0::1::::<>Node3D<><>0<>0<><>::
 ExplorerModel.cs::CSharpScript::4978353927733086806::1795706376::0::1::::<>Node3D<><>0<>0<><>::
 ExplorerPreview.cs::CSharpScript::6409433757841926973::1795706376::0::1::::<>SubViewportContainer<><>0<>0<><>::
 FarTerrainStreamer.cs::CSharpScript::5464792608352935855::1795706376::0::1::::<>Node3D<><>0<>0<><>::
+GameplayShotsProbe.cs::CSharpScript::5383774877706495913::1796651622::0::1::::<>Node<><>0<>0<><>::
 GameUI.cs::CSharpScript::4208279341634052027::1795706376::0::1::::<>CanvasLayer<><>0<>0<><>::
 GraphicsQualityProfile.cs::CSharpScript::5403063508999050495::1795706376::0::1::::<><><>0<>0<><>::
 HomeParallax.cs::CSharpScript::2915101663792905351::1795706376::0::1::::<>Control<><>0<>0<><>::
@@ -45,7 +47,7 @@ HudWidgets.cs::CSharpScript::1027862190869191507::1795706376::0::1::::<><><>0<>0
 InlineChoice.cs::CSharpScript::3767268293516506157::1795706376::0::1::::<>HBoxContainer<><>0<>0<><>::
 InventoryPanel.cs::CSharpScript::8162704010480495954::1795706376::0::1::::<>Control<><>0<>0<><>::
 IslandTerrain.cs::CSharpScript::4792469943960011633::1795706376::0::1::::<><><>0<>0<><>::
-Main.cs::CSharpScript::3431068129266100567::1796647996::0::1::::<>Node3D<><>0<>0<><>::
+Main.cs::CSharpScript::3431068129266100567::1796666145::0::1::::<>Node3D<><>0<>0<><>::
 NewWorldTerrain.cs::CSharpScript::453189602658225314::1795706376::0::1::::<><><>0<>0<><>::
 OutfitIcon.cs::CSharpScript::847723404506842973::1795706376::0::1::::<>Control<><>0<>0<><>::
 PauseCornerArt.cs::CSharpScript::4719975841778348748::1795706376::0::1::::<>Control<><>0<>0<><>::
