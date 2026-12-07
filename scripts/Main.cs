@@ -12,6 +12,9 @@ public partial class Main : Node3D
     public Player PlayerNode;
     public GameUI Ui;
     public DirectionalLight3D Sun;
+    private ProceduralSkyMaterial _skyMat;
+    private AnimeClouds _clouds;
+    private int _skyMinute = -1;
     public WaterGenerator WaterNode => _water;
     public GameState State = GameState.Menu;
 
@@ -99,6 +102,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetarget")>=0)AddChild(new TreeTargetProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsshots")>=0)AddChild(new GameplayShotsProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsdaynight")>=0)AddChild(new DayNightProbe{Game=this});
         ApplySave(WorldSaveManager.Load(CurrentSavePath), silent: true);
         SetState(GameState.Menu);
         if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
@@ -140,8 +144,10 @@ public partial class Main : Node3D
             AdjustmentSaturation = 1.08f,
         };
         _env = env;
+        _skyMat = skyMat;
         AddChild(new WorldEnvironment { Environment = env });
-        AddChild(new AnimeClouds{Name="AnimeClouds"});
+        _clouds = new AnimeClouds{Name="AnimeClouds"};
+        AddChild(_clouds);
 
         Sun = new DirectionalLight3D
         {
@@ -155,6 +161,53 @@ public partial class Main : Node3D
         };
         Sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
         AddChild(Sun);
+    }
+
+    // ---------------- day/night sky ----------------
+    // Sky, fog, sun and cloud tint follow the game clock. 06:30-17:00 matches the
+    // original fixed daytime look exactly; dawn/dusk/night lerp between keyframes.
+    private readonly int[] _skyKeys = { 0, 270, 330, 390, 1020, 1110, 1200, 1440 };
+    private static readonly string[] _skyTop = { "0a1830", "0a1830", "3a5f9e", "268edc", "268edc", "2c3f7a", "0a1830", "0a1830" };
+    private static readonly string[] _skyHor = { "1d3a52", "1d3a52", "f2b880", "b9e9f4", "b9e9f4", "f29a6a", "1d3a52", "1d3a52" };
+    private static readonly string[] _skyGnd = { "0e2620", "0e2620", "2a7b60", "2a7b60", "2a7b60", "2a7b60", "0e2620", "0e2620" };
+    private static readonly string[] _skyGndHor = { "1d3a52", "1d3a52", "d9b48e", "a8d6e6", "a8d6e6", "c98e6a", "1d3a52", "1d3a52" };
+    private static readonly string[] _skyFog = { "22415c", "22415c", "d9b9a0", "9cd5e9", "9cd5e9", "c9a189", "22415c", "22415c" };
+    private static readonly string[] _skySun = { "bcd4ff", "bcd4ff", "ffc98a", "fff2d3", "fff2d3", "ff9e66", "bcd4ff", "bcd4ff" };
+    private static readonly float[] _skySunE = { 0.22f, 0.22f, 0.9f, 1.15f, 1.15f, 0.7f, 0.22f, 0.22f };
+    private static readonly float[] _skyAmb = { 0.28f, 0.28f, 0.5f, 0.6f, 0.6f, 0.42f, 0.28f, 0.28f };
+    private static readonly float[] _skyExp = { 0.40f, 0.40f, 0.46f, 0.48f, 0.48f, 0.44f, 0.40f, 0.40f };
+    private static readonly string[] _skyCloud = { "595f73", "595f73", "ffd9b8", "ffffff", "ffffff", "ffb894", "595f73", "595f73" };
+
+    private void UpdateSky(int minuteOfDay)
+    {
+        if (minuteOfDay == _skyMinute) return;
+        _skyMinute = minuteOfDay;
+        int hi = 1;
+        while (hi < _skyKeys.Length - 1 && _skyKeys[hi] < minuteOfDay) hi++;
+        int lo = hi - 1;
+        float span = _skyKeys[hi] - _skyKeys[lo];
+        float t = span > 0 ? (minuteOfDay - _skyKeys[lo]) / span : 0f;
+        Color Lerp(string[] a) => new Color(a[lo]).Lerp(new Color(a[hi]), t);
+        float LerpF(float[] a) => Mathf.Lerp(a[lo], a[hi], t);
+        if (_skyMat != null)
+        {
+            _skyMat.SkyTopColor = Lerp(_skyTop);
+            _skyMat.SkyHorizonColor = Lerp(_skyHor);
+            _skyMat.GroundBottomColor = Lerp(_skyGnd);
+            _skyMat.GroundHorizonColor = Lerp(_skyGndHor);
+        }
+        if (_env != null)
+        {
+            _env.FogLightColor = Lerp(_skyFog);
+            _env.AmbientLightEnergy = LerpF(_skyAmb);
+            _env.TonemapExposure = LerpF(_skyExp);
+        }
+        if (Sun != null)
+        {
+            Sun.LightColor = Lerp(_skySun);
+            Sun.LightEnergy = LerpF(_skySunE);
+        }
+        _clouds?.SetSkyTint(Lerp(_skyCloud));
     }
 
     // ---------------- settings ----------------
@@ -778,6 +831,7 @@ public partial class Main : Node3D
                 GameMinutes += delta * 2.0;
             int gm = (int)GameMinutes;
             Ui.SetClock(1 + gm / 1440, gm % 1440);
+            UpdateSky(gm % 1440);
             Ui.CoordinatesLabel.Visible=_world.showCoordinates;Ui.CoordinatesLabel.Text=$"XYZ {PlayerNode.X:0.0}, {PlayerNode.Position.Y:0.0}, {PlayerNode.Z:0.0}";
             Sun.Position = new Vector3(PlayerNode.X, 0, PlayerNode.Z);
             // crosshair reacts to what the player is doing
