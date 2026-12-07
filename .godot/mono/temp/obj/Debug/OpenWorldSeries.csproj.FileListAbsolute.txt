@@ -1,0 +1,17 @@
+/home/sandbox/ows/repo/.godot/mono/temp/bin/Debug/OpenWorldSeries.deps.json
+/home/sandbox/ows/repo/.godot/mono/temp/bin/Debug/OpenWorldSeries.runtimeconfig.json
+/home/sandbox/ows/repo/.godot/mono/temp/bin/Debug/OpenWorldSeries.dll
+/home/sandbox/ows/repo/.godot/mono/temp/bin/Debug/OpenWorldSeries.pdb
+/home/sandbox/ows/repo/.godot/mono/temp/bin/Debug/GodotSharp.dll
+/home/sandbox/ows/repo/.godot/mono/temp/bin/Debug/GodotSharpEditor.dll
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.csproj.AssemblyReference.cache
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.GeneratedMSBuildEditorConfig.editorconfig
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.AssemblyInfoInputs.cache
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.AssemblyInfo.cs
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.csproj.CoreCompileInputs.cache
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorl.28F30424.Up2Date
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.dll
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/refint/OpenWorldSeries.dll
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.pdb
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.genruntimeconfig.cache
+/home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/ref/OpenWorldSeries.dll
