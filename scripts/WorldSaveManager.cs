@@ -1,0 +1,84 @@
+using System.Collections.Generic;
+using System.Text.Json;
+using Godot;
+
+namespace OpenWorldSeries;
+
+/// <summary>
+/// Save/load for the C# version, format v1 with the same field set as the
+/// JS save (position, look, wood, won, campfire, chopped and damaged trees).
+/// Stored at user://ows_cs_save.json - separate from the JS version's save.
+/// </summary>
+public static class WorldSaveManager
+{
+    public const int SaveVersion = 1;
+    public const string SavePath = "user://ows_cs_save.json";
+
+    public sealed class SaveData
+    {
+        public int v { get; set; } = SaveVersion;
+        public long t { get; set; }
+        public float x { get; set; }
+        public float z { get; set; }
+        public float? y { get; set; }
+        public bool flying { get; set; }
+        public float yaw { get; set; }
+        public float pitch { get; set; }
+        public int wood { get; set; }
+        public bool won { get; set; }
+        public int packedCampfires { get; set; }
+        public string[] hotbarItems { get; set; }
+        public string[] inventoryItems { get; set; }
+        public int selectedSlot { get; set; }
+        public FirePos fire { get; set; }
+        public List<int> chopped { get; set; } = new();
+        public Dictionary<string, long> choppedAt { get; set; } = new();
+        public Dictionary<string, int> hurt { get; set; } = new();
+    }
+
+    public sealed class FirePos
+    {
+        public float x { get; set; }
+        public float z { get; set; }
+    }
+
+    public static bool Save(SaveData data, string path = null)
+    {
+        long previous=data.t;
+        data.t = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        bool saved=SaveFileWriter.Write(path??SavePath,JsonSerializer.Serialize(data));
+        if(!saved)data.t=previous;
+        return saved;
+    }
+
+    public static SaveData Load(string path = null)
+    {
+        path ??= SavePath;
+        if (!FileAccess.FileExists(path)) return null;
+        using var f = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+        if (f == null) return null;
+        try
+        {
+            var d = JsonSerializer.Deserialize<SaveData>(f.GetAsText());
+            if (d == null || d.v != SaveVersion) return null;
+            if (!float.IsFinite(d.x) || !float.IsFinite(d.z)) return null;
+            d.pitch = Mathf.Clamp(d.pitch, -1.35f, 1.35f);
+            d.chopped ??= new List<int>();
+            d.choppedAt ??= new Dictionary<string, long>();
+            d.hurt ??= new Dictionary<string, int>();
+            return d;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static string SaveInfoText(string path = null)
+    {
+        var d = Load(path);
+        if (d == null) return "No saved game yet";
+        var dt = System.DateTimeOffset.FromUnixTimeMilliseconds(d.t).ToLocalTime();
+        return $"Last save {dt:MMM d, HH:mm}";
+    }
+}

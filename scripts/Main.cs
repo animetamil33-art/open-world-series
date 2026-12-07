@@ -1,0 +1,795 @@
+using System.Collections.Generic;
+using Godot;
+
+namespace OpenWorldSeries;
+
+public enum GameState { Menu, Game }
+
+/// <summary>Root: world, player, UI, game rules, settings, save/load, state machine.</summary>
+public partial class Main : Node3D
+{
+    public WorldGenerator World;
+    public Player PlayerNode;
+    public GameUI Ui;
+    public DirectionalLight3D Sun;
+    public WaterGenerator WaterNode => _water;
+    public GameState State = GameState.Menu;
+
+    public const float StickZoneRight = 0.33f, StickZoneTop = 0.51f;   // fractions of the viewport (from the user's marked screenshot)
+    public int Wood;
+    public int PackedCampfires,SelectedSlot;
+    public string[] InventoryItems=new string[33];
+    public string[] HotbarItems={"","","","","","","","",""};
+    public double GameMinutes = 6 * 60 + 30;
+    /// <summary>Real time after which a felled tree regrows. Tunable game-feel value.</summary>
+    public const long RegrowMs = 150_000;   // 2.5 minutes
+    private double _regrowScan;
+    public bool Won;
+    public Node3D Campfire;
+    private OmniLight3D _fireLight;
+    private MeshInstance3D _flame;
+
+    private Settings _settings = new();
+    private const string SettingsPath = "user://ows_cs_settings.json";
+
+    // touch input
+    private int _moveId = -1, _lookId = -1;
+    private Vector2 _moveOrigin, _lookLast;
+    // menu camera
+    private Camera3D _menuCam;
+    private Godot.Environment _env;
+    private WaterGenerator _water;
+    private double _elapsed;
+    private readonly List<(ResourceGenerator tree, double start, double until, Vector2 dir)> _shaking = new();
+    private bool _wasInWater;
+    public bool Underwater { get; private set; }
+    public bool WaitingForSpawnTerrain {get;private set;}
+    private ColorRect _spawnCover;
+    private int _lastWood;
+
+    public sealed class Settings
+    {
+        public int v { get; set; } = 1;
+        public double sens { get; set; } = 1.0;
+        public bool invert { get; set; }
+        public string quality { get; set; } = "high";
+    }
+
+    private WorldStore.Index _worldIdx;
+    private WorldStore.WorldEntry _world;
+    public WorldStore.WorldEntry CurrentWorld=>_world;
+    public bool Creative=>_world.mode=="creative";
+    public int CraftCost=>WorldRules.CraftCost(_world);
+    public string CurrentSavePath => WorldStore.WorldPath(_world.id);
+
+    public override void _Ready()
+    {
+        // worlds: pick the current world and its seed BEFORE generating terrain or trees
+        _worldIdx = WorldStore.EnsureReady();
+        _world = WorldStore.Current(_worldIdx);
+        WorldSeedManager.SetWorld(_world.seed,_world.generator);
+        WorldSpawnManager.Configure(_world);
+        WaitingForSpawnTerrain=_world.generator>=3;
+        BuildEnvironment();
+        World = new WorldGenerator { Name = "World" };
+        AddChild(World);
+        PlayerNode = new Player { Name = "Player" };
+        AddChild(PlayerNode);
+        World.Vegetation.GrassInteractor = PlayerNode;
+        PlayerNode.Landed += OnPlayerLanded;
+        Ui = new GameUI { Name = "UI" };
+        AddChild(Ui);
+        if(WaitingForSpawnTerrain)
+        {
+            _spawnCover=new ColorRect{Color=new Color("041e30"),MouseFilter=Control.MouseFilterEnum.Stop};_spawnCover.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);Ui.AddChild(_spawnCover);
+            var activity=new ProgressBar{Indeterminate=true,ShowPercentage=false,CustomMinimumSize=new Vector2(420,18)};var track=new StyleBoxFlat{BgColor=new Color("123c52")};track.SetCornerRadiusAll(8);activity.AddThemeStyleboxOverride("background",track);var fill=new StyleBoxFlat{BgColor=new Color("51e5dc")};fill.SetCornerRadiusAll(8);activity.AddThemeStyleboxOverride("fill",fill);var cc=new CenterContainer();cc.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);cc.OffsetTop=120;_spawnCover.AddChild(cc);cc.AddChild(activity);
+            var text=new Label{Text="Preparing your starting area...\nTerrain and trees are loading",HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};text.AddThemeFontSizeOverride("font_size",32);text.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);_spawnCover.AddChild(text);
+        }
+
+        _menuCam = new Camera3D { Name = "MenuCam", Fov = 58f, Near = 0.1f, Far = 1500f, Current = true };
+        AddChild(_menuCam);
+
+        _water = FindDeep<WaterGenerator>(World);
+        Ui.Map.Who = PlayerNode; Ui.Map.Trees = World.Vegetation.Trees;
+        Ui.WoodLabel.Visible = false;
+        LoadSettings();
+        ApplySettings();
+        WireUi();
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
+        ApplySave(WorldSaveManager.Load(CurrentSavePath), silent: true);
+        SetState(GameState.Menu);
+        if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
+
+    }
+
+    private void BuildEnvironment()
+    {
+        // Phase 5: lighter fog, richer sky gradient, warmer tuned sun.
+        // All plain Environment/ProceduralSkyMaterial/DirectionalLight3D
+        // features supported by the GL Compatibility renderer; no volumetrics.
+        var sky = new Sky();
+        var skyMat = new ProceduralSkyMaterial
+        {
+            SkyTopColor = new Color("268edc"),
+            SkyHorizonColor = new Color("b9e9f4"),
+            SkyCurve = 0.22f,
+            GroundBottomColor = new Color("2a7b60"),
+            GroundHorizonColor = new Color("a8d6e6"),
+            GroundCurve = 0.16f,
+            SunAngleMax = 12f,
+            SunCurve = 0.05f,
+        };
+        sky.SkyMaterial = skyMat;
+        var env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = sky,
+            AmbientLightSource = Godot.Environment.AmbientSource.Sky,
+            AmbientLightEnergy = 0.6f,
+            FogEnabled = true,
+            FogLightColor = new Color("9cd5e9"),
+            FogSunScatter = 0.3f,
+            FogSkyAffect=0.2f,
+            FogDensity = 0.0022f,
+            FogHeightDensity = 0.0f,
+            TonemapMode = Godot.Environment.ToneMapper.Linear,
+            TonemapExposure=0.48f,
+            AdjustmentSaturation = 1.08f,
+        };
+        _env = env;
+        AddChild(new WorldEnvironment { Environment = env });
+        AddChild(new AnimeClouds{Name="AnimeClouds"});
+
+        Sun = new DirectionalLight3D
+        {
+            LightColor = new Color("fff2d3"),
+            LightEnergy = 1.15f,
+            ShadowEnabled = true,
+            RotationDegrees = new Vector3(-52, -33, 0),
+            DirectionalShadowMaxDistance = 220f,
+            DirectionalShadowBlendSplits = true,
+            ShadowBlur = 1.2f,
+        };
+        Sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits;
+        AddChild(Sun);
+    }
+
+    // ---------------- settings ----------------
+    private void LoadSettings()
+    {
+        if (!FileAccess.FileExists(SettingsPath)) return;
+        using var f = FileAccess.Open(SettingsPath, FileAccess.ModeFlags.Read);
+        try
+        {
+            var s = System.Text.Json.JsonSerializer.Deserialize<Settings>(f.GetAsText());
+            if (s == null) return;
+            _settings.sens = Mathf.Clamp((float)s.sens, 0.5f, 2f);
+            _settings.invert = s.invert;
+            _settings.quality = s.quality switch
+            {
+                "low" or "medium" or "high" or "ultra" => s.quality,
+                _ => "high",
+            };
+        }
+        catch { }
+    }
+
+    private void SaveSettings()
+    {
+        using var f = FileAccess.Open(SettingsPath, FileAccess.ModeFlags.Write);
+        if (f != null) f.StoreString(System.Text.Json.JsonSerializer.Serialize(_settings));
+    }
+
+    public void ApplySettings()
+    {
+        PlayerNode.Sens = (float)_settings.sens;
+        PlayerNode.Invert = _settings.invert;
+        // Phase 6: one complete measurable profile per quality level.
+        var profile = GraphicsQualityProfile.For(_settings.quality);
+        var vp = GetViewport();
+        vp.Scaling3DScale = profile.RenderScale;
+        Sun.ShadowEnabled = profile.ShadowEnabled;
+        Sun.DirectionalShadowMaxDistance = profile.ShadowDistance;
+        // Shadow map size is a renderer setting, not a per-light property.
+        ProjectSettings.SetSetting("rendering/lights_and_shadows/directional_shadow/size", profile.ShadowSize);
+        ProjectSettings.SetSetting("rendering/lights_and_shadows/directional_shadow/size.mobile", profile.ShadowSize);
+        // ProjectSettings alone does not re-allocate the live atlas; the
+        // rendering server call applies the size in the running session.
+        RenderingServer.DirectionalShadowAtlasSetSize(profile.ShadowSize, true);
+        World.Vegetation.SwayEnabled = profile.TreeSway;
+        World.Vegetation.SwayDistance = profile.SwayDistance;
+        World.Vegetation.SetGrassDensity(profile.GrassDensity);
+        World.Vegetation.SetFoliageDensity(profile.FoliageDensity);
+        World.Vegetation.SetLodDistance(profile.LodDistance);
+        UpdateWaterView();
+        _water?.SetQuality(profile.WaterQuality);
+        PaintSettingsUi();
+    }
+
+    private void UpdateWaterView()
+    {
+        if (_env == null || PlayerNode?.Cam == null) return;
+        var camera = PlayerNode.Cam;
+        bool was = Underwater;
+        // Hysteresis avoids fog flicker from head bob and small surface waves.
+        Underwater = State == GameState.Game && _water != null && _water.Covers(camera.GlobalPosition)
+            && camera.GlobalPosition.Y < WorldSettings.WaterY + (was ? 0.15f : -0.15f);
+        var profile = GraphicsQualityProfile.For(_settings.quality);
+        _env.FogDensity = Underwater ? 0.075f : GraphicsQualityProfile.BaseFogDensity * profile.FogDensityScale;
+        _env.FogLightColor = Underwater ? new Color("155766") : new Color("9cd5e9");
+        _env.FogSunScatter = Underwater ? 0f : 0.3f;
+    }
+
+    private void PaintSettingsUi()
+    {
+        Ui.SensSlider.Value = _settings.sens;
+        Ui.SensVal.Text = $"{_settings.sens:0.0}x";
+        PaintToggle(Ui.InvertOff, !_settings.invert);
+        PaintToggle(Ui.InvertOn, _settings.invert);
+        string[] qv = { "low", "medium", "high", "ultra" };
+        for (int i = 0; i < 4; i++) PaintToggle(Ui.QualityBtns[i], _settings.quality == qv[i]);
+    }
+
+    private static T FindDeep<T>(Node root) where T : Node
+    {
+        if (root is T hit) return hit;
+        foreach (var c in root.GetChildren())
+        {
+            var found = FindDeep<T>(c);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static void PaintToggle(Button b, bool on)
+    {
+        foreach(string state in new[]{"normal","hover","pressed","focus"}){var fill=new Color(on?"398b13":"234b60");if(state=="hover")fill=fill.Lightened(.12f);if(state=="pressed")fill=fill.Darkened(.1f);var style=GameUI.BtnStyle(fill,18,2,new Color(on?"b9f743":"6797ad"));style.ContentMarginTop=style.ContentMarginBottom=6;b.AddThemeStyleboxOverride(state,style);}
+
+    }
+
+    // ---------------- UI wiring ----------------
+    private void WireUi()
+    {
+        Ui.PlayBtn.Pressed += () => { PopulateWorlds(); Ui.MenuRoot.Visible=false; Ui.WorldsRoot.Visible = true; };
+        Ui.WorldsBack.Pressed += () => {Ui.WorldsRoot.Visible = false;Ui.MenuRoot.Visible=true;};
+        Ui.WorldRename.Confirmed += () =>
+        {
+            var entry=_worldIdx.worlds.Find(w=>w.id==_renameWorldId);
+            string name=Ui.WorldName.Text.Trim();
+            if(entry==null||name.Length==0)return;
+            entry.name=name;WorldStore.SaveIndex(_worldIdx);PopulateWorlds();
+        };
+        Ui.WorldsNew.Pressed += () => OpenWorldSetup(null);
+        Ui.WorldSetup.Back.Pressed+=()=>Ui.WorldSetup.Hide();
+        Ui.WorldSetup.Save.Pressed+=SaveWorldSetup;
+        Ui.WorldSetup.DuplicateButton.Pressed+=DuplicateWorld;
+        Ui.DownBtn.ButtonDown+=()=>PlayerNode.FlyDown=true;Ui.DownBtn.ButtonUp+=()=>PlayerNode.FlyDown=false;
+        Ui.FlyBtn.Pressed+=()=>{if(Creative){PlayerNode.Flying=!PlayerNode.Flying;PlayerNode.VelY=0;RefreshHud();}};
+        Ui.SettingsBtn.Pressed += () => Ui.SettingsRoot.Visible = true;
+        Ui.ExitBtn.Pressed += () => Ui.ExitDlg.Visible = true;
+        Ui.ExitNo.Pressed += () => Ui.ExitDlg.Visible = false;
+        Ui.ExitYes.Pressed += ExitApp;
+        Ui.SettingsBack.Pressed += CloseSettings;
+        Ui.SensSlider.ValueChanged += v =>
+        {
+            _settings.sens = v;
+            Ui.SensVal.Text = $"{v:0.0}x";
+            PlayerNode.Sens = (float)v;
+            SaveSettings();
+        };
+        Ui.InvertOff.Pressed += () => { _settings.invert = false; ApplySettings(); SaveSettings(); };
+        Ui.InvertOn.Pressed += () => { _settings.invert = true; ApplySettings(); SaveSettings(); };
+        string[] qv = { "low", "medium", "high", "ultra" };
+        for (int i = 0; i < 4; i++)
+        {
+            int idx = i;
+            Ui.QualityBtns[i].Pressed += () => { _settings.quality = qv[idx]; ApplySettings(); SaveSettings(); };
+        }
+        Ui.ChopBtn.Pressed += Chop;
+        Ui.JumpBtn.ButtonDown += () => {PlayerNode.WantsJump = true;PlayerNode.FlyUp=true;};
+        Ui.JumpBtn.ButtonUp+=()=>PlayerNode.FlyUp=false;
+        Ui.CraftBtn.Pressed += Craft;
+        Ui.BackpackRoot.Game=this;
+        Ui.BackpackRoot.Craft.Pressed+=CraftPacked;
+        Ui.BackpackRoot.Place.Pressed+=PlacePacked;
+        Ui.Quickbar.Chosen+=slot=>{if(State!=GameState.Game||Ui.PauseRoot.Visible||Ui.SettingsRoot.Visible||Ui.GameExitDlg.Visible||Ui.BackpackRoot.Visible)return;bool already=SelectedSlot==slot;SelectedSlot=slot;RefreshHud();if(already&&HotbarItems[slot]=="campfire")PlacePacked();};
+        Ui.GearBtn.Pressed += () =>
+        {
+            // the gear icon opens the pause menu (PLAY / SAVE / SETTINGS / EXIT); its SETTINGS button then shows Settings alone
+            if (State != GameState.Game || Ui.PauseRoot.Visible || Ui.SettingsRoot.Visible || Ui.GameExitDlg.Visible) return;
+            OpenPause();
+        };
+        Ui.BackpackBtn.Pressed += () => { if (State == GameState.Game && !Ui.PauseRoot.Visible && !Ui.SettingsRoot.Visible && !Ui.GameExitDlg.Visible) {ResetTouches();Ui.BackpackRoot.Open();} };
+        Ui.BackpackClose.Pressed += () => Ui.BackpackRoot.Visible = false;
+        Ui.PPlay.Pressed += () => Ui.PauseRoot.Visible = false;
+        Ui.PSettings.Pressed += () => { _settingsFromPause = true; Ui.PauseRoot.Visible = false; Ui.SettingsRoot.Visible = true; };   // Settings alone on screen; BACK returns to the pause menu
+        Ui.PSave.Pressed += () =>
+        {
+            bool ok = SaveGame();
+            Ui.PauseStatus.Text = ok ? "Game saved" : "Could not save on this device";
+            Ui.Say(ok ? "Game saved" : "Save failed");
+        };
+        Ui.PExit.Pressed += OpenGameExit;
+        Ui.GxCancel.Pressed += () => Ui.GameExitDlg.Visible = false;
+        Ui.GxMenu.Pressed += () =>
+        {
+            Ui.GameExitDlg.Visible = false;
+            Ui.PauseRoot.Visible = false;
+            SetState(GameState.Menu);
+        };
+        Ui.GxQuit.Pressed += () => { Ui.GameExitDlg.Visible = false; ExitApp(); };
+    }
+
+    private void ExitApp() => GetTree().Quit();
+
+    public void SetState(GameState s)
+    {
+        State = s;
+        bool inGame = s == GameState.Game;
+        Ui.MenuRoot.Visible = !inGame;
+        Ui.WorldsRoot.Visible = false;
+        Ui.WorldSetup.Hide();
+        Ui.SetHudVisible(inGame);
+        Ui.PauseRoot.Visible = false;
+        Ui.BackpackRoot.Visible = false;
+        Ui.SettingsRoot.Visible = false;
+        Ui.ExitDlg.Visible = false;
+        Ui.GameExitDlg.Visible = false;
+        _menuCam.Current = !inGame;
+        PlayerNode.Cam.Current = inGame;
+        ResetTouches();
+        ApplySettings();
+        RefreshHud();
+    }
+
+    private void ResetTouches()
+    {
+        _moveId = _lookId = -1;
+        PlayerNode.MoveX = PlayerNode.MoveY = 0;PlayerNode.FlyDown=false;PlayerNode.FlyUp=false;
+        Ui.ResetStick();
+    }
+
+    private bool _settingsFromPause;
+    private void CloseSettings()
+    {
+        Ui.SettingsRoot.Visible = false; SaveSettings();
+        if (_settingsFromPause && State == GameState.Game) Ui.PauseRoot.Visible = true;
+        _settingsFromPause = false;
+    }
+
+    public void OpenPause()
+    {
+        if (State != GameState.Game) return;
+        ResetTouches();
+        Ui.BackpackRoot.Visible = false;
+        Ui.PauseStatus.Text = WorldSaveManager.SaveInfoText(CurrentSavePath);
+        Ui.PauseRoot.Visible = true;
+    }
+
+    private void OpenGameExit()
+    {
+        Ui.GxMsg.Text = "Closing the app loses unsaved progress. Use SAVE first.";
+        Ui.GameExitDlg.Visible = true;
+    }
+
+    // ---------------- game rules ----------------
+    public void Chop()
+    {
+        if (State != GameState.Game || WaitingForSpawnTerrain || Ui.PauseRoot.Visible || Ui.SettingsRoot.Visible || Ui.GameExitDlg.Visible || Ui.BackpackRoot.Visible) return;
+        PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
+        var tr = PlayerNode.NearestTreeInView(World.Vegetation.Trees);
+        if (tr == null) { Ui.Say("No tree in reach"); return; }
+        tr.Hp-=WorldRules.ChopDamage(_world);
+        ShakeTree(tr, PlayerNode.Position);
+
+        // wood chips fly back toward the player from the hit point
+        var hitPos = new Vector3(tr.X, TerrainNoise.HeightAtFar(tr.X, tr.Z) + 1.3f, tr.Z);
+        Vector3 toPlayer = PlayerNode.Position - hitPos;
+        toPlayer.Y = 0;
+        toPlayer = toPlayer.Normalized();
+        Fx.Burst(this, hitPos + toPlayer * 0.35f, new Color("b98a52"), 12, 4.5f, 0.07f, 0.55f,
+            toPlayer + Vector3.Up * 0.5f, 55f);
+        Ui.Reticle.Hit();
+
+        if (tr.Hp <= 0)
+        {
+            tr.Visible = false;
+            Wood += WorldRules.WoodYield(_world);
+            FellTree(tr);
+            Ui.Say($"+{WorldRules.WoodYield(_world)} wood");
+        }
+        else
+        {
+            Ui.Say($"Chop! ({tr.Hp} left)");
+        }
+        RefreshHud();
+    }
+
+    /// <summary>The felled tree gives a puff of leaves (no log pieces; the wood goes straight to the counter). It regrows after RegrowMs.</summary>
+    private void FellTree(ResourceGenerator tr)
+    {
+        tr.FelledAtMs = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var basePos = new Vector3(tr.X, TerrainNoise.HeightAtFar(tr.X, tr.Z), tr.Z);
+        Fx.Burst(this, basePos + Vector3.Up * 4f, new Color("4f9a3a"), 30, 5f, 0.16f, 1.2f, Vector3.Up, 180f, -6f);
+        PlayerNode.AddTrauma(0.35f);
+    }
+
+    /// <summary>Felled trees regrow after RegrowMs of real time. Deferred while the player stands on the spot.</summary>
+    private void TickRegrow()
+    {
+        if (State != GameState.Game || !_world.treeRegrowth) return;
+        long now = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        foreach (var tr in World.Vegetation.Trees)
+        {
+            if (tr.Hp > 0 || tr.FelledAtMs <= 0 || now - tr.FelledAtMs < RegrowMs) continue;
+            var pp = PlayerNode.Position;
+            if (new Vector2(tr.X - pp.X, tr.Z - pp.Z).LengthSquared() < 9f) continue;  // retry next scan
+            tr.FelledAtMs = 0;
+            tr.Hp = ResourceGenerator.MaxHp;   // also restores the trunk collider
+            tr.Visible = true;
+            var basePos = new Vector3(tr.X, TerrainNoise.HeightAtFar(tr.X, tr.Z), tr.Z);
+            Fx.Burst(this, basePos + Vector3.Up * 2f, new Color("4f9a3a"), 20, 4f, 0.12f, 0.9f, Vector3.Up, 120f, -5f);
+            Ui.Say("A tree grew back");
+        }
+    }
+
+    /// <summary>Spring a tree away from the source of the hit (chop).</summary>
+    public void ShakeTree(ResourceGenerator tr, Vector3 from, float strength = 1f)
+    {
+        var d = new Vector2(tr.X - from.X, tr.Z - from.Z);
+        d = d.LengthSquared() < 0.0001f ? new Vector2(1, 0) : d.Normalized();
+        _shaking.RemoveAll(s => s.tree == tr);
+        _shaking.Add((tr, _elapsed, _elapsed + 0.5, d * strength));
+    }
+
+    private void OnPlayerLanded(float impact)
+    {
+        var feet = new Vector3(PlayerNode.X, TerrainNoise.HeightAtFar(PlayerNode.X, PlayerNode.Z) + 0.05f, PlayerNode.Z);
+        if (impact > 5f) Fx.Burst(this, feet, new Color("c9b78d"), 10, 2.5f, 0.1f, 0.5f, Vector3.Up, 80f, -8f);
+        if (State == GameState.Game) Ui.Reticle.Kick(8f);
+    }
+
+    public void Craft()
+    {
+        if (State != GameState.Game || Ui.PauseRoot.Visible || Ui.BackpackRoot.Visible) return;
+        if (Campfire != null) { Ui.Say("Campfire already built"); return; }
+        if(PackedCampfires>0){PlacePacked();return;}
+        if (Wood < CraftCost) { Ui.Say($"Need {CraftCost} wood"); return; }
+        Wood -= CraftCost;
+        float fx = -Mathf.Sin(PlayerNode.Yaw), fz = -Mathf.Cos(PlayerNode.Yaw);
+        PlaceCampfire(PlayerNode.X + fx * 3, PlayerNode.Z + fz * 3);
+        Won = true;
+        Ui.Say("Campfire built! You survived the wild.");
+        RefreshHud();
+    }
+
+    public void CraftPacked()
+    {
+        if(State!=GameState.Game||Ui.PauseRoot.Visible||Ui.SettingsRoot.Visible||Ui.GameExitDlg.Visible)return;
+        if(Campfire!=null||PackedCampfires>0){Ui.BackpackRoot.Status.Text="A campfire already exists or is packed.";return;}
+        if(Wood<CraftCost){Ui.BackpackRoot.Status.Text=$"Need {CraftCost} wood.";return;}
+        Wood-=CraftCost;PackedCampfires=1;
+        Ui.BackpackRoot.Status.Text="Campfire crafted. Assign/select its shortcut, or use Place.";RefreshHud();
+    }
+    public void PlacePacked()
+    {
+        if(State!=GameState.Game||Ui.PauseRoot.Visible||Ui.SettingsRoot.Visible||Ui.GameExitDlg.Visible||PackedCampfires<=0||Campfire!=null)return;
+        float fx=-Mathf.Sin(PlayerNode.Yaw),fz=-Mathf.Cos(PlayerNode.Yaw);PlaceCampfire(PlayerNode.X+fx*3,PlayerNode.Z+fz*3);PackedCampfires--;Won=true;Ui.BackpackRoot.Status.Text="Campfire placed 3m ahead.";Ui.Say("Campfire built! You survived the wild.");RefreshHud();
+    }
+
+    private void PlaceCampfire(float x, float z)
+    {
+        var g = new Node3D { Name = "Campfire" };
+        float y = TerrainNoise.HeightAtFar(x, z);
+        _flame=CampfireArt.Build(g);
+        _fireLight = new OmniLight3D { LightColor = new Color("ff9540"), LightEnergy = 1.6f, OmniRange = 12f, Position = new Vector3(0, 1.4f, 0) };
+        g.AddChild(_fireLight);
+        g.Position = new Vector3(x, y, z);
+        AddChild(g);
+        Campfire = g;
+        Fx.Embers(g, new Vector3(0, 1.0f, 0));
+        g.Scale = Vector3.Zero;   // spring in with overshoot
+        g.CreateTween().TweenProperty(g, "scale", Vector3.One, 0.7).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    }
+
+    public void RefreshHud()
+    {
+        Ui.WoodLabel.Text = $"Wood: {Wood} / {WorldSettings.WoodNeed}";
+        Ui.SetWoodCount(Wood);
+        Ui.Quickbar.Refresh(this);Ui.BackpackRoot.Refresh();
+        Ui.FlyBtn.Visible=State==GameState.Game&&Creative;Ui.DownBtn.Visible=State==GameState.Game&&Creative&&PlayerNode.Flying;Ui.FlyBtn.Text=PlayerNode.Flying?"FLY: ON":"FLY: OFF";Ui.JumpBtn.Text=PlayerNode.Flying?"UP":"JUMP";
+        if (Wood != _lastWood) { _lastWood = Wood; Ui.BumpWood(); }
+        Ui.CraftBtn.Modulate = (Wood >= CraftCost && Campfire == null) ? Colors.White : new Color(1, 1, 1, 0.35f);
+    }
+
+    // ---------------- save/load ----------------
+    public WorldSaveManager.SaveData CollectSave()
+    {
+        var d = new WorldSaveManager.SaveData
+        {
+            x = PlayerNode.X, z = PlayerNode.Z,
+            yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
+            wood = Wood, won = Won,packedCampfires=PackedCampfires,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+        };
+        if (Campfire != null)
+            d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
+        foreach (var tr in World.Vegetation.Trees)
+        {
+            if (tr.Hp <= 0) { d.chopped.Add(tr.Id); d.choppedAt[tr.Id.ToString()] = tr.FelledAtMs; }
+            else if (tr.Hp < ResourceGenerator.MaxHp) d.hurt[tr.Id.ToString()] = tr.Hp;
+        }
+        World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar").WriteResourceSave(d);
+        return d;
+    }
+
+    public bool SaveGame()
+    {
+        var d = CollectSave();
+        bool ok = WorldSaveManager.Save(d, CurrentSavePath);
+        if (ok) { _world.played = d.t; WorldStore.SaveIndex(_worldIdx); }
+        return ok;
+    }
+
+    /// <summary>The PLAY button lists the saved worlds plus NEW WORLD. Picking another world reloads the scene with its seed.</summary>
+    private void PopulateWorlds()
+    {
+        foreach (var c in Ui.WorldsList.GetChildren()){Ui.WorldsList.RemoveChild(c);c.QueueFree();}
+        foreach (var w in _worldIdx.worlds)
+        {
+            var info=WorldSaveManager.SaveInfoText(WorldStore.WorldPath(w.id)).Replace("Last save ","Last save: ");
+            var card=new WorldCard(w,w.id==_world.id,WorldPreview.Load(w),info);
+            string id=w.id;
+            card.Pressed+=()=>PlayWorld(id);
+            card.EditButton.Pressed+=()=>OpenWorldSetup(w);
+            card.DetailsButton.Pressed+=()=>{Ui.WorldDetails.DialogText=$"{w.name}\nSeed: {w.seed}\n{info}\n\nSaved on this device. No data is changed here.";Ui.WorldDetails.PopupCentered(new Vector2I(420,210));};
+            Ui.WorldsList.AddChild(card);
+            if(!WorldPreview.HasPreview(w)) AddChild(new WorldPreviewRenderer{World=w,Target=card.PreviewImage});
+        }
+    }
+    private string _renameWorldId;
+    private WorldStore.WorldEntry _editingWorld;
+    public void OpenWorldSetup(WorldStore.WorldEntry world)
+    {
+        _editingWorld=world;Ui.WorldSetup.Open(world??new WorldStore.WorldEntry{name="World "+(_worldIdx.worlds.Count+1)},world==null);
+    }
+    public void DuplicateWorld()
+    {
+        if(_editingWorld==null)return;
+        try{var copy=WorldStore.DuplicateSaved(_worldIdx,_editingWorld);Ui.WorldSetup.Hide();PopulateWorlds();Ui.Say("Created "+copy.name+" from saved progress");}
+        catch(System.InvalidOperationException e){Ui.WorldSetup.Error.Text=e.Message;}
+    }
+    public void SaveWorldSetup()
+    {
+        var u=Ui.WorldSetup;string name=u.WorldName.Text.Trim();if(name.Length==0){u.Error.Text="Enter a world name.";return;}
+        int? seed=null;if(_editingWorld==null&&!string.IsNullOrWhiteSpace(u.Seed.Text)){if(!int.TryParse(u.Seed.Text.Trim(),out int n)){u.Error.Text="Seed must be a whole number from -2147483648 to 2147483647.";return;}seed=n;}
+        string mode=u.Mode.Selected==1?"creative":"survival",difficulty=u.Difficulty.Selected==0?"easy":u.Difficulty.Selected==2?"hard":"normal";
+        if(_editingWorld==null)
+        {
+            if(_worldActionPending)return;_worldActionPending=true;
+            string prior=_worldIdx.current;WorldStore.WorldEntry created=null;
+            try{created=WorldStore.CreateNew(_worldIdx,seed,name,mode,difficulty,u.Regrowth.ButtonPressed,u.Clock.ButtonPressed,u.Coordinates.ButtonPressed);}
+            catch(System.InvalidOperationException){_worldActionPending=false;u.Error.Text="No safe start found. Try a different seed.";return;}
+            _worldIdx.pendingPlay=true;
+            if(!WorldStore.SaveIndex(_worldIdx)){_worldIdx.worlds.Remove(created);_worldIdx.current=prior;_worldIdx.pendingPlay=false;_worldActionPending=false;u.Error.Text="Could not save on this device.";return;}
+            GetTree().ReloadCurrentScene();return;
+        }
+        var w=_editingWorld;var old=(w.name,w.mode,w.difficulty,w.treeRegrowth,w.clockRunning,w.showCoordinates);
+        w.name=name;w.mode=mode;w.difficulty=difficulty;w.treeRegrowth=u.Regrowth.ButtonPressed;w.clockRunning=u.Clock.ButtonPressed;w.showCoordinates=u.Coordinates.ButtonPressed;
+        if(!WorldStore.SaveIndex(_worldIdx)){(w.name,w.mode,w.difficulty,w.treeRegrowth,w.clockRunning,w.showCoordinates)=old;u.Error.Text="Could not save changes.";return;}
+        if(w==_world){if(!Creative){PlayerNode.Flying=false;PlayerNode.VelY=0;}RefreshHud();}
+        u.Hide();PopulateWorlds();
+    }
+
+    private bool _worldActionPending;
+    private bool _mouseLook;
+
+    private void PlayWorld(string id)
+    {
+        if (id == _world.id) { Ui.WorldsRoot.Visible = false; SetState(GameState.Game); return; }
+        if (_worldActionPending) return;
+        _worldActionPending = true;
+        _worldIdx.current = id; _worldIdx.pendingPlay = true;
+        WorldStore.SaveIndex(_worldIdx);
+        GetTree().ReloadCurrentScene();
+    }
+
+    public void ApplySave(WorldSaveManager.SaveData d, bool silent = false)
+    {
+        if (d == null) return;
+        World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar").ReadResourceSave(d);
+        foreach (var tr in World.Vegetation.Trees)
+        {
+            if (d.chopped.Contains(tr.Id))
+            {
+                tr.Hp = 0; tr.Visible = false;
+                // legacy saves have no felling time: the regrow timer starts at load
+                tr.FelledAtMs = d.choppedAt.TryGetValue(tr.Id.ToString(), out long fa) && fa > 0
+                    ? fa : System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            }
+            else if (d.hurt.TryGetValue(tr.Id.ToString(), out int hp)) tr.Hp = hp;
+        }
+        PlayerNode.Position = new Vector3(d.x, TerrainNoise.HeightAtFar(d.x, d.z) + WorldSettings.EyeHeight, d.z);
+        if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
+        PlayerNode.Yaw = d.yaw;
+        PlayerNode.Pitch = d.pitch;
+        Wood = d.wood;
+        PackedCampfires=Mathf.Clamp(d.packedCampfires,0,1);SelectedSlot=Mathf.Clamp(d.selectedSlot,0,8);
+        InventoryItems=new string[33];
+        if(d.inventoryItems!=null)for(int i=0;i<Mathf.Min(33,d.inventoryItems.Length);i++)InventoryItems[i]=d.inventoryItems[i] is "wood" or "campfire"?d.inventoryItems[i]:null;
+        HotbarItems=new[]{"","","","","","","","",""};
+        if(d.hotbarItems!=null)for(int i=0;i<Mathf.Min(9,d.hotbarItems.Length);i++)HotbarItems[i]=d.hotbarItems[i] is "wood" or "campfire"?d.hotbarItems[i]:"";
+        Won = d.won;
+        if (d.fire != null && Campfire == null) PlaceCampfire(d.fire.x, d.fire.z);
+        RefreshHud();
+        if (!silent) Ui.Say("Saved game loaded");
+    }
+
+    // ---------------- input ----------------
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (State != GameState.Game || Ui.PauseRoot.Visible || Ui.SettingsRoot.Visible || Ui.GameExitDlg.Visible || Ui.BackpackRoot.Visible) return;
+        if (e is InputEventScreenTouch touch)
+        {
+            if (touch.Pressed)
+            {
+                var vs = GetViewport().GetVisibleRect().Size;
+                // floating joystick starts only inside the marked region: left third, lower half of the screen
+                bool inStickZone = touch.Position.X <= vs.X * StickZoneRight && touch.Position.Y >= vs.Y * StickZoneTop;
+                if (inStickZone && _moveId < 0)
+                {
+                    _moveId = touch.Index;
+                    _moveOrigin = touch.Position;
+                    Ui.MoveStick(touch.Position, Vector2.Zero);
+                }
+                else if (_lookId < 0)
+                {
+                    _lookId = touch.Index;
+                    _lookLast = touch.Position;
+                }
+            }
+            else
+            {
+                if (touch.Index == _moveId)
+                {
+                    _moveId = -1;
+                    PlayerNode.MoveX = 0; PlayerNode.MoveY = 0;
+                    Ui.ResetStick();
+                }
+                else if (touch.Index == _lookId) _lookId = -1;
+            }
+        }
+        else if (e is InputEventScreenDrag drag)
+        {
+            if (drag.Index == _moveId)
+            {
+                Vector2 d = drag.Position - _moveOrigin;
+                float max = 46f;
+                if (d.Length() > max) d = d.Normalized() * max;
+                Ui.MoveStick(_moveOrigin, d);
+                PlayerNode.MoveX = d.X / max;
+                PlayerNode.MoveY = d.Y / max;
+            }
+            else if (drag.Index == _lookId)
+            {
+                PlayerNode.Look(drag.Relative.X, drag.Relative.Y);
+            }
+        }
+        else if (e is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
+        {
+            var vs = GetViewport().GetVisibleRect().Size;
+            bool inStickZone = mb.Position.X <= vs.X * StickZoneRight && mb.Position.Y >= vs.Y * StickZoneTop;
+            _mouseLook = mb.Pressed && !inStickZone;
+        }
+        else if (e is InputEventMouseMotion motion && _mouseLook && Input.IsMouseButtonPressed(MouseButton.Left))
+        {
+            PlayerNode.Look(motion.Relative.X, motion.Relative.Y);
+        }
+        else if (e is InputEventKey key && key.Pressed && !key.Echo)
+        {
+            if (key.Keycode == Key.E) Chop();
+            else if (key.Keycode == Key.C) Craft();
+            else if (key.Keycode == Key.Escape) OpenPause();
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        // Release static texture caches so they do not leak at exit.
+        TerrainGenerator.ReleaseDetailTexture();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMGoBackRequest)
+        {
+            if (Ui.GameExitDlg.Visible) Ui.GameExitDlg.Visible = false;
+            else if (Ui.BackpackRoot.Visible) Ui.BackpackRoot.Visible = false;
+            else if (Ui.ExitDlg.Visible) Ui.ExitDlg.Visible = false;
+            else if (Ui.WorldSetup.Visible) Ui.WorldSetup.Hide();
+            else if (Ui.WorldRename.Visible) Ui.WorldRename.Hide();
+            else if (Ui.WorldDetails.Visible) Ui.WorldDetails.Hide();
+            else if (Ui.WorldsRoot.Visible) {Ui.WorldsRoot.Visible = false;Ui.MenuRoot.Visible=true;}
+            else if (Ui.SettingsRoot.Visible) CloseSettings();
+            else if (Ui.PauseRoot.Visible) Ui.PauseRoot.Visible = false;
+            else if (State == GameState.Game) OpenPause();
+            else Ui.ExitDlg.Visible = true;
+        }
+        else if (what == NotificationApplicationFocusOut)
+        {
+            // Mobile robustness: losing focus (home button, call) opens the
+            // pause overlay so the game does not run unattended.
+            if (State == GameState.Game && !Ui.SettingsRoot.Visible && !Ui.GameExitDlg.Visible
+                && !Ui.PauseRoot.Visible)
+                OpenPause();
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if(WaitingForSpawnTerrain)
+        {
+            var stream=World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar");
+            if(stream.Settled&&stream.HasCompleteCoverage(new Vector2(PlayerNode.X,PlayerNode.Z))){WaitingForSpawnTerrain=false;_spawnCover?.QueueFree();_spawnCover=null;}
+        }
+        UpdateWaterView();
+        _elapsed += delta;
+        if (State == GameState.Menu)
+        {
+            float t = (float)_elapsed;
+            float sway = Mathf.Sin(t * 0.045f) * 0.10f - 0.04f;
+            float bob = Mathf.Sin(t * 0.11f) * 0.7f;
+            _menuCam.Position = new Vector3(2 + Mathf.Sin(sway) * 7, 20 + bob, 40 + (Mathf.Cos(sway) - 1) * 7);
+            _menuCam.LookAt(new Vector3(75 + Mathf.Sin(t * 0.06f) * 5, 12 + Mathf.Sin(t * 0.083f) * 2, -92), Vector3.Up);
+        }
+        // tree shake: springy lean away from the hit with decaying wobble (follow-through)
+        for (int i = _shaking.Count - 1; i >= 0; i--)
+        {
+            var (tr, start, until, dir) = _shaking[i];
+            if (_elapsed >= until || !GodotObject.IsInstanceValid(tr))
+            {
+                if (GodotObject.IsInstanceValid(tr)) tr.Basis = Basis.Identity;
+                _shaking.RemoveAt(i);
+                continue;
+            }
+            float k = (float)((_elapsed - start) / (until - start));
+            float ang = Anim.Wobble(k, 2.5f) * 0.12f * dir.Length();
+            var axis = new Vector3(dir.Y, 0, -dir.X);
+            tr.Basis = axis.LengthSquared() > 0.000001f ? new Basis(axis.Normalized(), ang) : Basis.Identity;
+        }
+        // felled-tree regrowth, checked once a second
+        _regrowScan += delta;
+        if (_regrowScan >= 1.0) { _regrowScan = 0; TickRegrow(); }
+        // flame flicker
+        if (_flame != null && GodotObject.IsInstanceValid(_flame))
+        {
+            float t = (float)_elapsed;
+            float f = 1 + Mathf.Sin(t * 13) * 0.15f + Mathf.Sin(t * 29) * 0.08f;
+            _flame.Scale = new Vector3(f, 1 + Mathf.Sin(t * 17) * 0.2f, f);
+            if (_fireLight != null) _fireLight.LightEnergy = 1.4f + Mathf.Sin(t * 21) * 0.35f;
+        }
+        // sun follows player
+        if (State == GameState.Game)
+        {
+            // game clock: starts Day 1, 06:30 AM; 1 real second = 2 game minutes; stops while paused. It is a display only, the sky does not change with it.
+            if (_world.clockRunning && !Ui.PauseRoot.Visible && !Ui.SettingsRoot.Visible && !Ui.BackpackRoot.Visible && !Ui.GameExitDlg.Visible)
+                GameMinutes += delta * 2.0;
+            int gm = (int)GameMinutes;
+            Ui.SetClock(1 + gm / 1440, gm % 1440);
+            Ui.CoordinatesLabel.Visible=_world.showCoordinates;Ui.CoordinatesLabel.Text=$"XYZ {PlayerNode.X:0.0}, {PlayerNode.Position.Y:0.0}, {PlayerNode.Z:0.0}";
+            Sun.Position = new Vector3(PlayerNode.X, 0, PlayerNode.Z);
+            // crosshair reacts to what the player is doing
+            var rt = Ui.Reticle;
+            rt.Target = PlayerNode.NearestTreeInView(World.Vegetation.Trees) != null;
+            rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);
+            // splash when the player wades into the sea
+            bool wet = TerrainNoise.HeightAtFar(PlayerNode.X, PlayerNode.Z) < WorldSettings.WaterY;
+            if (wet && !_wasInWater)
+            {
+                var sp = new Vector3(PlayerNode.X, WorldSettings.WaterY, PlayerNode.Z);
+                Fx.Burst(this, sp, new Color("cfe8f5"), 16, 3.5f, 0.08f, 0.7f, Vector3.Up, 60f);
+                Fx.Ripple(this, sp, 1.6f);
+            }
+            _wasInWater = wet;
+        }
+    }
+}

@@ -1,0 +1,275 @@
+using Godot;
+using System.Collections.Generic;
+
+namespace OpenWorldSeries;
+
+/// <summary>
+/// Streams the far terrain outside the original square as fixed 42x42-unit
+/// chunks on the center mesh's 3-unit lattice (42 = 14 cells, and 210
+/// is a multiple of 42, so tile edges align exactly). Only chunks
+/// near the player stay resident: live far geometry and draw calls stay
+/// bounded no matter how far the player travels, replacing the stage-1
+/// monolithic ring. Chunks are pure functions of TerrainNoise.HeightAtFar,
+/// so a rebuilt chunk is identical every time and chunk borders share
+/// lattice vertices (and analytic normals) with their neighbours exactly.
+/// </summary>
+public partial class FarTerrainStreamer : Node3D
+{
+    private const float Chunk = 42f;
+    private const float LoadRadius = 150f;   // minimum detailed coverage; shell extends the distant view
+    private const int BuildPerFrame = 2;     // limits builds per frame, not a hitch-time guarantee
+
+    private readonly Dictionary<Vector2I, MeshInstance3D> _live = new();
+    private readonly List<Vector2I> _pending = new();
+    private Node3D _player;
+    private VegetationGenerator _vegetation;
+    private DistantTerrainShell _shell;
+    private Vector2I _planTile;
+    private bool _transaction;
+    public int CoverageCommits { get; private set; }
+    public bool CoverageBuilding => _transaction;
+    public bool ProbeHoldCommit;
+    public bool ProbeReadyToCommit => _shellEnabled && _transaction && _pending.Count == 0 && _shell.ReplacementReady && _shell.ReadyCenter == _planTile;
+    private readonly bool _shellEnabled = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoshell") < 0;
+    public DistantTerrainShell Shell => _shell;
+    private readonly Dictionary<Vector2I, List<ResourceGenerator>> _trees = new();
+    private readonly Dictionary<int, (int hp, long felled)> _treeState = new();
+    public const int FarIdStart = 1000;
+    public int ResourceCount {get{int n=0;foreach(var list in _trees.Values)n+=list.Count;return n;}}
+    public double MaxTileBuildMs { get; private set; }
+    public double MaxBuildBatchMs { get; private set; }
+    public int TimedTileBuilds { get; private set; }
+    public double TotalTileBuildMs { get; private set; }
+    private const double BuildBudgetMs = 2.0; // soft budget, cannot preempt one tile
+
+    public static int ResourceId(int i, int j) => FarIdStart + (i + 780) * 1560 + j + 780;
+    public static bool ResourcePosition(int i, int j, out Vector2 p)
+    {
+        p = new Vector2(i * Chunk + 5f + (float)TerrainNoise.Hash2(i * 3 + 1, j * 7 + 2) * 32f,
+            j * Chunk + 5f + (float)TerrainNoise.Hash2(i * 11 + 4, j * 5 + 9) * 32f);
+        float h = TerrainNoise.HeightAtFar(p.X, p.Y);
+        return IsFarTile(i, j) && TerrainNoise.Hash2(i + 731, j + 997) > 0.45 && h > 1.2f && h < 11f;
+    }
+    public void ReadResourceSave(WorldSaveManager.SaveData d)
+    {
+        _treeState.Clear();
+        foreach (int id in d.chopped) if (id >= FarIdStart)
+            _treeState[id] = (0, d.choppedAt.TryGetValue(id.ToString(), out long t) ? t : System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        foreach (var kv in d.hurt) if (int.TryParse(kv.Key, out int id) && id >= FarIdStart)
+            _treeState[id] = (kv.Value, 0);
+        foreach (var list in _trees.Values)foreach(var tr in list) RestoreTree(tr);
+    }
+    public void WriteResourceSave(WorldSaveManager.SaveData d)
+    {
+        foreach (var list in _trees.Values)foreach(var tr in list) RememberTree(tr);
+        foreach (var kv in _treeState)
+        {
+            if (kv.Value.hp <= 0) {
+                if (!d.chopped.Contains(kv.Key)) d.chopped.Add(kv.Key);
+                d.choppedAt[kv.Key.ToString()] = kv.Value.felled;
+            }
+            else if (kv.Value.hp < ResourceGenerator.MaxHp) d.hurt[kv.Key.ToString()] = kv.Value.hp;
+        }
+    }
+    private void RememberTree(ResourceGenerator tr)
+    {
+        if (tr.Hp == ResourceGenerator.MaxHp) _treeState.Remove(tr.Id);
+        else _treeState[tr.Id] = (tr.Hp, tr.FelledAtMs);
+    }
+    private void RestoreTree(ResourceGenerator tr)
+    {
+        if (!_treeState.TryGetValue(tr.Id, out var s))
+        {
+            tr.Hp = ResourceGenerator.MaxHp; tr.FelledAtMs = 0; tr.Visible = true;
+            tr.SolidTrunk.CollisionLayer = (tr.GetParent() as Node3D)?.Visible == false ? 0u : 1u;
+            return;
+        }
+        tr.Hp = s.hp; tr.FelledAtMs = s.felled; tr.Visible = s.hp > 0;
+        tr.SolidTrunk.CollisionLayer = s.hp > 0 && (tr.GetParent() as Node3D)?.Visible != false ? 1u : 0u;
+    }
+    private readonly HashSet<Vector2I> _needed = new();
+    private readonly List<Vector2I> _drop = new();
+    private Vector2 _coverageCenter;
+    private bool _hasCoverage;
+    private const float ReplanDistance = 6f;
+    // The additional margin covers travel before replanning. This is a
+    // geometry coverage guarantee, not a claim about visible fog distance.
+    private const float PlannedRadius = LoadRadius + ReplanDistance;
+    public int PlanCount { get; private set; }
+    public int BuiltCount { get; private set; }
+    public int DroppedCount { get; private set; }
+
+    public int LiveCount => _live.Count;
+    /// <summary>Probe support: true when every needed chunk has been built.</summary>
+    public bool Settled => _pending.Count == 0 && !_transaction && (!_shellEnabled ||
+        (_player != null && _shell != null && _shell.Center == new Vector2I(
+            Mathf.FloorToInt(_player.GlobalPosition.X / Chunk), Mathf.FloorToInt(_player.GlobalPosition.Z / Chunk))));
+
+    /// <summary>Far tiles exclude the original square; numerical safety boundary is +/-32760.</summary>
+    public static bool IsFarTile(int i, int j)
+    {
+        if (i < -780 || i > 779 || j < -780 || j > 779) return false; // numerical safety region +/-32760
+        bool center = i >= -5 && i <= 4 && j >= -5 && j <= 4;       // [-210, 210]
+        return !center;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_player == null || !GodotObject.IsInstanceValid(_player))
+        {
+            _player = GetTree().Root.FindChild("Player", true, false) as Node3D;
+            if (_player == null) return;
+        }
+        _vegetation ??= GetTree().Root.FindChild("Vegetation", true, false) as VegetationGenerator;
+        var p = _player.GlobalPosition;
+
+        if (_shellEnabled && _shell == null) { _shell = new DistantTerrainShell { ExternalCommit = true }; GetParent().AddChild(_shell); }
+        var current = new Vector2(p.X, p.Z);
+        bool moved = !_hasCoverage || (_shellEnabled
+            ? new Vector2I(Mathf.FloorToInt(current.X / Chunk), Mathf.FloorToInt(current.Y / Chunk)) != _planTile
+            : current.DistanceSquaredTo(_coverageCenter) >= ReplanDistance * ReplanDistance);
+        if (!_transaction && moved) Replan(current);
+
+        int built = 0;
+        ulong batchStart = Time.GetTicksUsec();
+        while (built < BuildPerFrame && _pending.Count > 0)
+        {
+            ulong tileStart = Time.GetTicksUsec();
+            var k = _pending[0];
+            _pending.RemoveAt(0);
+            var mi = new MeshInstance3D { Name = $"Far_{k.X}_{k.Y}", Mesh = TerrainGenerator.BuildChunk(k.X, k.Y) };
+            mi.SetMeta("heightfield", true);
+            mi.Visible = !_shellEnabled;
+            AddChild(mi);
+            _live[k] = mi;
+            if(_vegetation!=null)
+            {
+                var list=new List<ResourceGenerator>();
+                for(int slot=0;slot<(WorldSeedManager.GeneratorVersion>=2?9:1);slot++)
+                {
+                    Vector2 rp;bool exists=WorldSeedManager.GeneratorVersion>=2?NewWorldTerrain.TreePosition(k.X,k.Y,slot,out rp):ResourcePosition(k.X,k.Y,out rp);
+                    if(!exists)continue;
+                    int id=WorldSeedManager.GeneratorVersion>=2?NewWorldTerrain.TreeId(k.X,k.Y,slot):ResourceId(k.X,k.Y);
+                    var tr=_vegetation.CreateFarTree(id,rp.X,rp.Y);RestoreTree(tr);mi.AddChild(tr);list.Add(tr);
+                    if(_shellEnabled){tr.SolidTrunk.CollisionLayer=0;_vegetation.Trees.Remove(tr);}
+                }
+                if(list.Count>0)_trees[k]=list;
+            }
+            built++;
+            BuiltCount++;
+            double tileMs = (Time.GetTicksUsec() - tileStart) / 1000.0;
+            TimedTileBuilds++; TotalTileBuildMs += tileMs;
+            MaxTileBuildMs = System.Math.Max(MaxTileBuildMs, tileMs);
+            if ((Time.GetTicksUsec() - batchStart) / 1000.0 >= BuildBudgetMs) break;
+        }
+        if (ProbeReadyToCommit && !ProbeHoldCommit)
+        {
+            // All scene changes occur in this update, before the next render.
+            _shell.CommitReady();
+            _drop.Clear();
+            foreach (var kv in _live)
+            {
+                if (!_needed.Contains(kv.Key)) _drop.Add(kv.Key);
+                else {
+                    kv.Value.Visible = true;
+                    if (_trees.TryGetValue(kv.Key, out var list)) foreach(var tr in list) {
+                        tr.SolidTrunk.CollisionLayer = tr.Hp > 0 ? 1u : 0u;
+                        if (!_vegetation.Trees.Contains(tr)) _vegetation.Trees.Add(tr);
+                    }
+                }
+            }
+            foreach (var k in _drop) DropTile(k);
+            _transaction = false; CoverageCommits++;
+        }
+        if (built > 0) MaxBuildBatchMs = System.Math.Max(MaxBuildBatchMs, (Time.GetTicksUsec() - batchStart) / 1000.0);
+    }
+
+    private void Replan(Vector2 p)
+    {
+        _coverageCenter = p;
+        _hasCoverage = true;
+        PlanCount++;
+        _needed.Clear();
+        int ci = Mathf.FloorToInt(p.X / Chunk), cj = Mathf.FloorToInt(p.Y / Chunk);
+        _planTile = new Vector2I(ci, cj);
+        int r = _shellEnabled ? 4 : Mathf.CeilToInt(PlannedRadius / Chunk) + 1;
+        for (int j = cj - r; j <= cj + r; j++)
+        for (int i = ci - r; i <= ci + r; i++)
+        {
+            if (!IsFarTile(i, j)) continue;
+            float dx = p.X - Mathf.Clamp(p.X, i * Chunk, (i + 1) * Chunk);
+            float dz = p.Y - Mathf.Clamp(p.Y, j * Chunk, (j + 1) * Chunk);
+            if (_shellEnabled || dx * dx + dz * dz <= PlannedRadius * PlannedRadius) _needed.Add(new Vector2I(i, j));
+        }
+        if (_shellEnabled)
+        {
+            _transaction = true;
+            _shell.Ensure(_planTile);
+        }
+        else
+        {
+            _drop.Clear();
+            foreach (var kv in _live) if (!_needed.Contains(kv.Key)) _drop.Add(kv.Key);
+            foreach (var k in _drop) DropTile(k);
+        }
+        _pending.Clear();
+        foreach (var k in _needed)
+            if (!_live.ContainsKey(k)) _pending.Add(k);
+        // Deterministic distance ordering once per plan, not every frame.
+        _pending.Sort((a, b) => {
+            int d = Dist2(a, new Vector3(p.X, 0, p.Y)).CompareTo(Dist2(b, new Vector3(p.X, 0, p.Y)));
+            return d != 0 ? d : a.X != b.X ? a.X.CompareTo(b.X) : a.Y.CompareTo(b.Y);
+        });
+    }
+
+    private void DropTile(Vector2I k)
+    {
+        if(_trees.Remove(k,out var list))foreach(var tr in list){RememberTree(tr);_vegetation.Trees.Remove(tr);tr.SolidTrunk.CollisionLayer=0;}
+        _live[k].Visible=false;
+        _live[k].QueueFree(); _live.Remove(k); DroppedCount++;
+    }
+    public bool CommittedTilesMatchShell()
+    {
+        if (!_shellEnabled || _shell == null || CoverageBuilding) return false;
+        var c = _shell.Center;
+        foreach (var kv in _live)
+            if (!kv.Value.Visible || kv.Key.X < c.X - 4 || kv.Key.X > c.X + 4 || kv.Key.Y < c.Y - 4 || kv.Key.Y > c.Y + 4) return false;
+        for (int j = c.Y-4; j <= c.Y+4; j++)
+        for (int i = c.X-4; i <= c.X+4; i++)
+            if (IsFarTile(i,j) && !_live.ContainsKey(new Vector2I(i,j))) return false;
+        return true;
+    }
+
+    public bool HasCompleteCoverage(Vector2 p)
+    {
+        int ci = Mathf.FloorToInt(p.X / Chunk), cj = Mathf.FloorToInt(p.Y / Chunk);
+        int r = Mathf.CeilToInt(LoadRadius / Chunk) + 1;
+        for (int j = cj - r; j <= cj + r; j++)
+        for (int i = ci - r; i <= ci + r; i++)
+        {
+            if (!IsFarTile(i, j)) continue;
+            float dx = p.X - Mathf.Clamp(p.X, i * Chunk, (i + 1) * Chunk);
+            float dz = p.Y - Mathf.Clamp(p.Y, j * Chunk, (j + 1) * Chunk);
+            if (dx * dx + dz * dz <= LoadRadius * LoadRadius && !_live.ContainsKey(new Vector2I(i, j))) return false;
+        }
+        return true;
+    }
+
+    public bool OnlyNearby(Vector2 p)
+    {
+        foreach (var k in _live.Keys)
+        {
+            float dx = p.X - Mathf.Clamp(p.X, k.X * Chunk, (k.X + 1) * Chunk);
+            float dz = p.Y - Mathf.Clamp(p.Y, k.Y * Chunk, (k.Y + 1) * Chunk);
+            if (!_shellEnabled && dx * dx + dz * dz > (PlannedRadius + ReplanDistance) * (PlannedRadius + ReplanDistance) + 0.01f) return false;
+        }
+        return GetChildCount() == _live.Count;
+    }
+
+    private static float Dist2(Vector2I k, Vector3 p)
+    {
+        float cx = k.X * Chunk + Chunk * 0.5f, cz = k.Y * Chunk + Chunk * 0.5f;
+        float dx = cx - p.X, dz = cz - p.Z;
+        return dx * dx + dz * dz;
+    }
+}

@@ -1,0 +1,756 @@
+using System.Collections.Generic;
+using Godot;
+
+namespace OpenWorldSeries;
+
+/// <summary>
+/// Places the 170 deterministic tree slots exactly like the JS version
+/// (same hash calls, same skip rule), plus decorative bushes, rocks and logs.
+/// Tree chopping/resource logic lives in ResourceGenerator + GameRules.
+/// Trees are built as two merged meshes each (static trunk, swaying canopy)
+/// with vertex colors, so a whole tree costs only two draw calls.
+/// </summary>
+public partial class VegetationGenerator : Node3D
+{
+    public readonly List<ResourceGenerator> Trees = new();
+    private readonly List<(Node3D canopy, double phase, Vector3 pos)> _sway = new();
+    public bool SwayEnabled = true;
+    public float SwayDistance = 45f;   // beyond this, canopy sway updates are skipped (CPU only; visuals unchanged)
+    private const int GrassSlots = 600;
+
+    private StandardMaterial3D _treeMat;
+    private Material _grassMat;
+
+    // Grass wind adapted from the user's Unity AnimatedGrassGPU + Custom/GrassWind
+    // shader: GPU vertex sway weighted by tip height, plus a push that bends
+    // tufts away from the player eye position. Placement,
+    // density, colors and the MultiMesh layout are unchanged.
+    private const float GrassWindStrength = 0.15f; // natural wind, quality-scaled independently of interaction
+    private const float GrassPushRadius = 1.5f;
+    private const float GrassPushStrength = 0.65f; // stronger response for taller tapered blades
+    private const string GrassWindShaderCode = @"
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec2 wind_dir = vec2(1.0, 0.3);
+uniform float wind_strength = 0.15;
+uniform float wind_speed = 1.5;
+uniform float wind_scale = 0.3;
+uniform vec3 push_pos = vec3(0.0, -999.0, 0.0);
+uniform float push_radius = 1.5;
+uniform float push_strength = 0.65;
+uniform float tuft_height = 0.95;
+
+void vertex() {
+    float t = clamp(VERTEX.y / tuft_height, 0.0, 1.0);
+    float w = t * t; // bend toward the tip, roots stay planted
+    vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    vec2 d = normalize(wind_dir);
+    float time = TIME * wind_speed;
+    float g = 0.5
+        + 0.25 * sin(dot(wp.xz, d) * wind_scale * 3.0 + time)
+        + 0.25 * sin(wp.z * wind_scale * 5.0 - time * 0.7 + wp.x * wind_scale * 2.0);
+    float sway = (g - 0.3) * wind_strength * 1.8 * w;
+    wp.xz += d * sway;
+    wp.y -= abs(sway) * 0.3 * t;
+    vec2 away = wp.xz - push_pos.xz;
+    float dist = length(away);
+    float contact = 1.0 - smoothstep(push_radius * 0.15, push_radius, dist);
+    float grounded = 1.0 - smoothstep(2.2, 3.3, abs(wp.y - push_pos.y));
+    float f = contact * grounded * push_strength * w;
+    wp.xz += normalize(away + vec2(0.0001)) * f;
+    wp.y -= f * 0.5;
+    VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
+}
+
+void fragment() {
+    ALBEDO = COLOR.rgb * vec3(1.35, 1.22, 1.1); // vertex color x per-instance tint, as before
+    ROUGHNESS = 1.0;
+}
+";
+    /// <summary>When set, grass push bends away from this position instead of
+    /// the active camera. Evidence probes only; null in normal play.</summary>
+    public Vector3? GrassPushOverride;
+    public Node3D GrassInteractor; // player eye position, independent of active observer/menu camera
+    /// <summary>Probe-only readback of the live grass wind uniforms.</summary>
+    public void GetGrassWindParams(out float wind, out Vector3 push)
+    {
+        wind = -1f; push = Vector3.Zero;
+        if (_grassMat is ShaderMaterial gsm)
+        {
+            wind = gsm.GetShaderParameter("wind_strength").AsSingle();
+            push = gsm.GetShaderParameter("push_pos").AsVector3();
+        }
+    }
+    // Phase 7: four quadrant MultiMeshes instead of one island-wide one, so
+    // the renderer can frustum-cull grass behind or beside the camera.
+    private MultiMesh[] _grassMms;private UnderTreeMeadow _meadow;public UnderTreeMeadow MeadowForProbe=>_meadow;
+    private readonly List<Vector3> _grassPos = new(); // evidence probes only; placement math unchanged
+    /// <summary>Nearest generated grass tuft position, for evidence probes.</summary>
+    public Vector3 NearestGrass(Vector3 p)
+    {
+        Vector3 best = p; float bestD2 = float.MaxValue;
+        foreach (var g in _grassPos)
+        {
+            float dx = g.X - p.X, dz = g.Z - p.Z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < bestD2) { bestD2 = d2; best = g; }
+        }
+        return best;
+    }
+    public const int QuadrantCount = 4;
+
+    // Phase 7 tree distance LOD: per-tree hi/lo canopy meshes, swapped by a
+    // 4 Hz pass. Visual-only; chopping, placement and saves are untouched.
+    private readonly List<(MeshInstance3D canopy, ArrayMesh hi, ArrayMesh lo, Vector3 pos)> _lodTrees = new();
+    private readonly List<bool> _treeLow = new();
+    private double _lodAccum;
+    public const float TreeLodDistance = 90f;
+    // Hysteresis around the nominal 90m line: entering low detail requires
+    // 92m, returning to high requires 88m. A player hesitating at the
+    // boundary no longer flips the canopy mesh every 4 Hz tick.
+    public const float TreeLodEnter = 92f;
+    public const float TreeLodExit = 88f;
+    public int LowLodCount { get; private set; }
+    public (int high, int low) CanopyVertexCounts()
+    {
+        int high=0,low=0;
+        foreach(var item in _lodTrees) { high+=item.hi.SurfaceGetArrayLen(0);low+=item.lo.SurfaceGetArrayLen(0); }
+        return (high,low);
+    }
+
+    /// <summary>Harness: reset every canopy to high detail so LOD counts are
+    /// deterministic under hysteresis regardless of camera history.</summary>
+    public void ResetTreeLodHigh()
+    {
+        for (int i = 0; i < _lodTrees.Count; i++)
+        {
+            var (canopy, hi, lo, pos) = _lodTrees[i];
+            if (!GodotObject.IsInstanceValid(canopy)) continue;
+            canopy.Mesh = hi; _treeLow[i] = false;
+        }
+        LowLodCount = 0;
+    }
+
+    /// <summary>Harness: is this tree (index into Trees) currently on its low canopy?</summary>
+    public bool IsTreeLowLod(int treeIndex) => treeIndex >= 0 && treeIndex < _treeLow.Count && _treeLow[treeIndex];
+
+    private static readonly Color[] LeafColors =
+    {
+        new Color("2a9c68"), new Color("4dbd6c"), new Color("258e78"),
+        new Color("77bc57"), new Color("3cac85"),
+    };
+    private static readonly Color[] PineColors =
+    {
+        new Color("2c9e8b"), new Color("258270"), new Color("3aa49b"),
+    };
+    private static readonly Color TrunkColor = new("6b4a2b");
+    private static readonly Color TrunkDark = new("4f3820");
+
+    public override void _Ready()
+    {
+        _treeMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.9f, DiffuseMode=BaseMaterial3D.DiffuseModeEnum.Toon };
+        _grassMat = new ShaderMaterial { Shader = new Shader { Code = GrassWindShaderCode } };
+
+        // --- 170 choppable tree slots: identical placement math to JS v0.4.0 ---
+        for (int t = 0; t < (WorldSeedManager.GeneratorVersion>=2?0:WorldSettings.TreeSlots); t++)
+        {
+            double a = TerrainNoise.Hash2(t, 7) * Mathf.Pi * 2;
+            double r = 20 + TerrainNoise.Hash2(t, 13) * (WorldSettings.WorldSize * 0.46f - 20);
+            float tx = (float)(System.Math.Cos(a) * r);
+            float tz = (float)(System.Math.Sin(a) * r);
+            float th = TerrainNoise.HeightAt(tx, tz);
+            if (th > 11f) continue; // not on bare rock (JS rule)
+
+            var tree = new ResourceGenerator { Id = t, X = tx, Z = tz, Name = $"Tree_{t}" };
+            float h = th;
+            tree.Position = new Vector3(tx, h, tz);
+            tree.Visual = MakeTreeVisual(tx, tz);
+            tree.AddChild(tree.Visual);
+            // Solid wood only. Leaves/branches remain passable overhead.
+            float trunkH = 2.6f + (float)TerrainNoise.Hash2(tx + 9, tz + 3) * 1.4f;
+            tree.SolidTrunk = new StaticBody3D { Name = "SolidTrunk", CollisionLayer = 1, CollisionMask = 0 };
+            tree.SolidTrunk.AddChild(new CollisionShape3D {
+                Shape = new CylinderShape3D { Radius = 0.30f, Height = trunkH + 0.45f },
+                Position = new Vector3(0, (trunkH + 0.45f) / 2f, 0),
+            });
+            tree.Visual.AddChild(tree.SolidTrunk);
+            AddChild(tree);
+            Trees.Add(tree);
+        }
+
+        if(WorldSeedManager.GeneratorVersion>=2)
+        {
+            for(int j=-5;j<5;j++)for(int i=-5;i<5;i++)for(int slot=0;slot<9;slot++)
+                if(NewWorldTerrain.TreePosition(i,j,slot,out var pos))AddChild(CreateFarTree(NewWorldTerrain.TreeId(i,j,slot),pos.X,pos.Y));
+        }
+
+        // --- decorative bushes: clustered wobbled blobs, organic silhouette ---
+        for (int i = 0; i < 90; i++)
+        {
+            float bx = (float)(TerrainNoise.Hash2(i, 211) - 0.5) * 400;
+            float bz = (float)(TerrainNoise.Hash2(i, 307) - 0.5) * 400;
+            float bh = TerrainNoise.HeightAt(bx, bz);
+            if (bh < 1.2f || bh > 10.5f) continue;
+            if(WorldSeedManager.GeneratorVersion>=2&&BiomeGenerator.BiomeAt(bx,bz,bh,.2f) is Biome.Desert or Biome.Beach or Biome.SnowPeaks)continue;
+            var bush = new MeshInstance3D { Mesh = MakeBushMesh(i), MaterialOverride = _treeMat };
+            float bs = 0.6f + (float)TerrainNoise.Hash2(i, 401) * 0.9f;
+            bush.Scale = new Vector3(bs, bs * 0.8f, bs);
+            bush.Position = new Vector3(bx, bh + 0.15f, bz);
+            AddChild(bush);
+            _decorProps.Add(bush);
+        }
+
+        // --- decorative rocks ---
+        for (int i = 0; i < 40; i++)
+        {
+            double ra = TerrainNoise.Hash2(i, 77) * Mathf.Pi * 2;
+            double rr = 15 + TerrainNoise.Hash2(i, 88) * (WorldSettings.WorldSize * 0.45f - 15);
+            float rx = (float)(System.Math.Cos(ra) * rr);
+            float rz = (float)(System.Math.Sin(ra) * rr);
+            var rock = new MeshInstance3D { Mesh = MakeRockMesh(i), MaterialOverride = _treeMat };
+            float rs = 0.5f + (float)TerrainNoise.Hash2(i, 99) * 1.4f;
+            rock.Scale = new Vector3(rs, rs * 0.7f, rs);
+            rock.Position = new Vector3(rx, TerrainNoise.HeightAt(rx, rz) + rs * 0.2f, rz);
+            rock.Rotation = new Vector3((float)TerrainNoise.Hash2(i, 1) * 3, (float)TerrainNoise.Hash2(i, 2) * 3, (float)TerrainNoise.Hash2(i, 3) * 3);
+            // Reuse the original rock vertices for a convex solid, not an
+            // oversized canopy/bounding-box obstruction.
+            var solidRock = new StaticBody3D { Name = "SolidRock", CollisionLayer = 1, CollisionMask = 0 };
+            var rockHull = rock.Mesh.CreateConvexShape();
+            var points = rockHull.Points;
+            for (int k=0;k<points.Length;k++) points[k] = rock.Transform * points[k];
+            rockHull.Points = points;
+            solidRock.AddChild(new CollisionShape3D { Shape = rockHull });
+            // Bake the rotated/nonuniform mesh transform into hull vertices;
+            // physics bodies themselves must not inherit nonuniform scale.
+            AddChild(solidRock);
+            _rockSolids[rock] = solidRock;
+            AddChild(rock);
+            _decorProps.Add(rock);
+        }
+
+        // Decorative fallen logs removed at user request. Trees and rocks keep their original positions.
+
+        _meadow=new UnderTreeMeadow{Vegetation=this,GrassMaterial=_grassMat,Tuft=MakeGrassTuftMesh()};AddChild(_meadow);
+
+        // --- grass tufts: one MultiMesh per world quadrant (Phase 7) ---
+        // Identical placement math and per-tuft colors to the original single
+        // island-wide MultiMesh; each tuft is bucketed by position sign so a
+        // quadrant behind the camera costs no draw. Skipped tufts (water or
+        // rock) are simply not instanced instead of zero-scaled.
+        var quadT = new List<Transform3D>[QuadrantCount];
+        var quadC = new List<Color>[QuadrantCount];
+        for (int q = 0; q < QuadrantCount; q++) { quadT[q] = new List<Transform3D>(); quadC[q] = new List<Color>(); }
+        for (int i = 0; i < GrassSlots; i++)
+        {
+            float gx = (float)(TerrainNoise.Hash2(i, 811) - 0.5) * WorldSettings.WorldSize * 0.92f;
+            float gz = (float)(TerrainNoise.Hash2(i, 877) - 0.5) * WorldSettings.WorldSize * 0.92f;
+            float gh = TerrainNoise.HeightAt(gx, gz);
+            if (gh < 1.2f || gh > 10.5f) continue;
+            float gs = 0.55f + (float)TerrainNoise.Hash2(i, 907) * 0.75f;
+            var basis = new Basis(Vector3.Up, (float)TerrainNoise.Hash2(i, 941) * Mathf.Tau).Scaled(new Vector3(gs, gs, gs));
+            // Phase 4: grass follows the biome under it (position math unchanged)
+            var gcol = new Color("6da244").Lerp(new Color("9cc25e"), (float)TerrainNoise.Hash2(i, 953));
+            var gbiome = BiomeGenerator.BiomeAt(gx, gz, gh, 0.2f);
+            if(WorldSeedManager.GeneratorVersion>=2 && gbiome is Biome.Desert or Biome.Beach or Biome.Rocky or Biome.SnowPeaks)continue;
+            if (gbiome == Biome.DryPlains) gcol = gcol.Lerp(new Color("b3a45a"), 0.55f);
+            else if (gbiome == Biome.Forest) gcol = gcol.Lerp(new Color("4a7a34"), 0.40f);
+            else if (gbiome == Biome.PineForest) gcol = gcol.Lerp(new Color("5d8a4e"), 0.30f);
+            int q = (gx >= 0 ? 1 : 0) + (gz >= 0 ? 2 : 0);
+            quadT[q].Add(new Transform3D(basis, new Vector3(gx, gh, gz)));
+            _grassPos.Add(new Vector3(gx, gh, gz));
+            quadC[q].Add(gcol);
+        }
+        _grassMms = new MultiMesh[QuadrantCount];
+        for (int q = 0; q < QuadrantCount; q++)
+        {
+            var mm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = true,
+                Mesh = MakeGrassTuftMesh(),
+                InstanceCount = quadT[q].Count,
+            };
+            for (int i = 0; i < quadT[q].Count; i++)
+            {
+                mm.SetInstanceTransform(i, quadT[q][i]);
+                mm.SetInstanceColor(i, quadC[q][i]);
+            }
+            _grassMms[q] = mm;
+            AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = _grassMat });
+        }
+    }
+
+    /// <summary>Quality gate: 0 hides grass, 1 shows every tuft. Applied per
+    /// quadrant by Main.ApplySettings; each quadrant truncates its own count.</summary>
+    public void SetGrassDensity(float f)
+    {
+        _meadow?.SetDensity(f);
+        if (_grassMms == null) return;
+        foreach (var mm in _grassMms)
+            mm.VisibleInstanceCount = Mathf.Clamp((int)(mm.InstanceCount * f), 0, mm.InstanceCount);
+    }
+
+    public int GrassVisible
+    {
+        get
+        {
+            int n = 0;
+            if (_grassMms != null)
+                foreach (var mm in _grassMms)
+                    n += mm.VisibleInstanceCount < 0 ? mm.InstanceCount : mm.VisibleInstanceCount;
+            return n+(_meadow?.VisibleCount??0);
+        }
+    }
+    public int GrassTotal
+    {
+        get
+        {
+            int n = 0;
+            if (_grassMms != null) foreach (var mm in _grassMms) n += mm.InstanceCount;
+            return n+(_meadow?.TotalCount??0);
+        }
+    }
+
+    /// <summary>Exact visible count SetGrassDensity(f) produces (per-quadrant truncation).</summary>
+    public int ExpectedGrassVisible(float f)
+    {
+        int n = 0;
+        foreach (var mm in _grassMms) n += Mathf.Clamp((int)(mm.InstanceCount * f), 0, mm.InstanceCount);
+        return n+(_meadow?.Expected(f)??0);
+    }
+    public int GrassQuadrants => _grassMms?.Length ?? 0;
+    public Aabb GrassQuadrantAabb(int q) => _grassMms[q].GetAabb();
+
+    // Decorative props (bushes, rocks, logs) in deterministic creation order.
+    // Trees are gameplay resources and are never in this list.
+    private readonly List<MeshInstance3D> _decorProps = new();
+    private readonly Dictionary<MeshInstance3D,StaticBody3D> _rockSolids = new();
+    public int DecorTotal => _decorProps.Count;
+    public System.Collections.Generic.IReadOnlyList<MeshInstance3D> DecorForProbe => _decorProps;
+    /// <summary>Nearest decorative prop position, for evidence probes.</summary>
+    public Vector3 NearestDecor(Vector3 p)
+    {
+        Vector3 best = p; float bestD2 = float.MaxValue;
+        foreach (var d in _decorProps)
+        {
+            var gp = d.GlobalPosition;
+            float dx = gp.X - p.X, dz = gp.Z - p.Z;
+            float d2 = dx * dx + dz * dz;
+            if (d2 < bestD2) { bestD2 = d2; best = gp; }
+        }
+        return best;
+    }
+    public int FoliageShown { get; private set; } = -1;
+    public float LodDistance { get; private set; }
+
+    /// <summary>Phase 6 foliage density: shows a deterministic prefix share of
+    /// decorative props. Placement math is untouched; only Visible flips.</summary>
+    public void SetFoliageDensity(float f)
+    {
+        int show = Mathf.Clamp((int)Mathf.Round(_decorProps.Count * Mathf.Clamp(f, 0f, 1f)), 0, _decorProps.Count);
+        for (int i = 0; i < _decorProps.Count; i++)
+        {
+            _decorProps[i].Visible = i < show;
+            // Invisible density-culled rocks must never be invisible walls.
+            if (_rockSolids.TryGetValue(_decorProps[i], out var solid))
+                solid.CollisionLayer = i < show ? 1u : 0u;
+        }
+        FoliageShown = show;
+    }
+
+    /// <summary>Phase 6 LOD: visibility range for decorative props (m).</summary>
+    public void SetLodDistance(float d)
+    {
+        foreach (var prop in _decorProps) prop.VisibilityRangeEnd = Mathf.Max(d, 0f);
+        LodDistance = d;
+    }
+
+    private static readonly Color[] BushColors =
+    {
+        new Color("39a86e"), new Color("64b85f"), new Color("2a9278"),
+    };
+
+    /// <summary>Layered shrub crown with pointed leaves and visible woody stems.</summary>
+    private static ArrayMesh MakeBushMesh(int seed)
+    {
+        var b=new MeshBuilder();var col=BushColors[seed%BushColors.Length];
+        b.AddBlob(new Vector3(0,.30f,0),.48f,.65f,8,4,col.Darkened(.15f),seed+1201);
+        for(int k=0;k<7;k++){
+            float a=k*Mathf.Tau/7+(float)TerrainNoise.Hash2(seed,1213)*Mathf.Tau;
+            var radial=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+            var c=radial*.36f+Vector3.Up*(.40f+(k%3)*.10f);
+            b.AddFrustum(new Vector3(0,.06f,0),c.Normalized(),.035f,.016f,c.Length(),5,new Color("6b4a2b"));
+            b.AddBlob(c,.32f,.65f,7,4,col.Lightened(k%2==0?.07f:0),seed+k*11);
+            for(int j=0;j<3;j++){
+                var root=c+Vector3.Up*(j*.065f);var direction=(radial.Rotated(Vector3.Up,(j-1)*.67f)*.75f+Vector3.Up*(.35f+j*.19f)).Normalized();
+                float length=.38f+(float)TerrainNoise.Hash2(seed+k,j+1271)*.20f;
+                b.AddLeaf(root,direction*length,.13f,col.Lightened(.11f+j*.045f));
+            }
+        }
+        return b.Build();
+    }
+
+    /// <summary>Squashed wobbled boulder with a lighter top face tone.</summary>
+    private static ArrayMesh MakeRockMesh(int seed)
+    {
+        var b = new MeshBuilder();
+        double s0 = TerrainNoise.Hash2(seed, 1301) * 100.0;
+        float g = 0.55f + (float)TerrainNoise.Hash2(seed, 1313) * 0.15f;
+        var gray = new Color(g, g, g * 0.98f);
+        b.AddBlob(new Vector3(0, 0.35f, 0), 0.85f, 0.6f, 8, 5, gray, s0 + 1);
+        if (TerrainNoise.Hash2(seed, 1327) > 0.5)
+            b.AddBlob(new Vector3(0.35f, 0.2f, 0.15f), 0.45f, 0.55f, 7, 4, gray.Lightened(0.07f), s0 + 2);
+        return b.Build();
+    }
+
+    /// <summary>Tapered log with darker bark ridge rings at both ends.</summary>
+    private static ArrayMesh MakeLogMesh(int seed)
+    {
+        var b = new MeshBuilder();
+        float g = 0.9f + (float)TerrainNoise.Hash2(seed, 1401) * 0.2f;
+        var bark = new Color("7a5a36") * g;
+        var barkDark = bark.Darkened(0.25f);
+        var axis = Vector3.Up; // rotated onto its side by the instance transform
+        b.AddFrustum(new Vector3(0, -1.1f, 0), axis, 0.28f, 0.22f, 2.2f, 8, bark);
+        b.AddFrustum(new Vector3(0, -1.12f, 0), axis, 0.31f, 0.29f, 0.12f, 8, barkDark);
+        b.AddFrustum(new Vector3(0, 1.0f, 0), axis, 0.25f, 0.23f, 0.12f, 8, barkDark);
+        return b.Build();
+    }
+
+    /// <summary>Five curved tapered blades, dark roots and light anime-style tips.</summary>
+    private static ArrayMesh MakeGrassTuftMesh()
+    {
+        var b=new MeshBuilder();
+        for(int k=0;k<5;k++)
+        {
+            float angle=k*Mathf.Tau/5f+.25f;
+            var right=new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+            var lean=new Vector3(-right.Z,0,right.X);
+            float height=.68f+(k%3)*.13f;
+            b.AddGrassBlade(lean*(k%2==0?.16f:-.16f),right*.115f,lean*(.17f+(k%2)*.1f),height);
+        }
+        return b.Build();
+    }
+
+    /// <summary>
+    /// One realistic tree: tapered trunk with root flare (static mesh) and a
+    /// canopy mesh that sways. Broadleaf trees get a cluster of wobbled leaf
+    /// blobs on short branches; pines get a stack of layered cones.
+    /// </summary>
+    public ResourceGenerator CreateFarTree(int id, float x, float z)
+    {
+        var tree = new ResourceGenerator { Id = id, X = x, Z = z, Name = $"FarTree_{id}",
+            Position = new Vector3(x, TerrainNoise.HeightAtFar(x, z), z) };
+        tree.Visual = MakeTreeVisual(x, z, false);
+        tree.AddChild(tree.Visual);
+        float h = 2.6f + (float)TerrainNoise.Hash2(x + 9, z + 3) * 1.4f;
+        tree.SolidTrunk = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
+        tree.SolidTrunk.AddChild(new CollisionShape3D {
+            Shape = new CylinderShape3D { Radius = 0.30f, Height = h + 0.45f },
+            Position = new Vector3(0, (h + 0.45f) / 2f, 0) });
+        tree.Visual.AddChild(tree.SolidTrunk);
+        Trees.Add(tree);
+        return tree;
+    }
+
+    private Node3D MakeTreeVisual(float x, float z, bool track = true)
+    {
+        var g = new Node3D();
+        float h1 = TerrainNoise.HeightAt(x, z);
+        var biome = BiomeGenerator.BiomeAt(x, z, h1, 0.2f);
+        bool pine = BiomeGenerator.IsPine(biome);
+        var palette = pine ? PineColors : LeafColors;
+        var leafCol = palette[(int)(TerrainNoise.Hash2(x, z) * palette.Length) % palette.Length];
+        // Phase 4: broadleaf canopy follows the biome it stands in
+        if (!pine)
+        {
+            if (biome == Biome.Forest) leafCol = leafCol.Lerp(new Color("227e66"), 0.35f);
+            else if (biome == Biome.DryPlains) leafCol = leafCol.Lerp(new Color("a8b44c"), 0.45f);
+        }
+        float jitter = (float)TerrainNoise.Hash2(x + 31, z + 17);
+        var trunkCol = TrunkColor.Lerp(TrunkDark, jitter * 0.6f);
+
+        float trunkH = 2.6f + (float)TerrainNoise.Hash2(x + 9, z + 3) * 1.4f;
+
+        // ---- trunk: root flare + tapered bole, static ----
+        var tb = new MeshBuilder();
+        tb.AddFrustum(new Vector3(0, 0, 0), Vector3.Up, 0.44f, 0.30f, 0.55f, 9, trunkCol.Darkened(0.12f));
+        tb.AddFrustum(new Vector3(0, 0.45f, 0), Vector3.Up, 0.30f, 0.15f, trunkH, 9, trunkCol);
+        var trunk = new MeshInstance3D { Mesh = tb.Build(), MaterialOverride = _treeMat };
+        g.AddChild(trunk);
+
+        // ---- canopy: sways around a pivot on the trunk ----
+        var cb = new MeshBuilder();
+        var pivot = new Node3D();
+
+        pivot.Position = new Vector3(0, trunkH, 0);
+        double baseAng=TerrainNoise.Hash2(x+5,z+11)*Mathf.Tau;
+        if(!pine)for(int k=0;k<5;k++){float an=(float)baseAng+k*Mathf.Tau/5;var dir=new Vector3(Mathf.Cos(an),.65f,Mathf.Sin(an)).Normalized();cb.AddFrustum(new Vector3(0,-.6f,0),dir,.15f,.045f,2.05f,7,trunkCol);}
+        void Crown(MeshBuilder mesh,bool low){
+         if(pine){for(int tier=0;tier<5;tier++){float radius=1.8f-tier*.29f;float y=-1.1f+tier*.83f;mesh.AddFrustum(new Vector3(0,y,0),Vector3.Up,radius,.05f,1.42f,low?8:12,leafCol.Darkened(.14f-tier*.035f));for(int k=0;k<5;k++){float an=(float)baseAng+k*Mathf.Tau/5+tier*.6f;mesh.AddBlob(new Vector3(Mathf.Cos(an)*radius*.5f,y+.22f,Mathf.Sin(an)*radius*.5f),radius*.57f,.23f,low?5:7,low?3:4,leafCol.Lightened(tier*.018f),k+tier*7+x);}}}
+         else{for(int tier=0;tier<3;tier++){int lobes=tier==2?3:6;float radius=tier==0?1.65f:tier==1?1.24f:.66f;for(int k=0;k<lobes;k++){float an=(float)baseAng+k*Mathf.Tau/lobes+tier*.58f;float spread=tier==0?1.2f:tier==1?.92f:.5f;var c=new Vector3(Mathf.Cos(an)*spread,.48f+tier*.77f+Mathf.Sin(an*2)*.10f,Mathf.Sin(an)*spread);var color=leafCol.Darkened(.14f).Lerp(leafCol.Lightened(.13f),tier/2f);mesh.AddBlob(c,radius,.43f,low?6:10,low?3:5,color,x+z+k*13+tier*7);}}}
+        }
+        Crown(cb,false);var hiMesh=track?cb.Build():null;var lb=new MeshBuilder();Crown(lb,true);
+        var loMesh = lb.Build();
+        var canopy = new MeshInstance3D { Mesh = track ? hiMesh : loMesh, MaterialOverride = _treeMat };
+        pivot.AddChild(canopy);
+        if (track) _lodTrees.Add((canopy, hiMesh, loMesh, new Vector3(x, 0, z)));
+        if (track) _treeLow.Add(false);
+        g.AddChild(pivot);
+        if (track) _sway.Add((pivot, TerrainNoise.Hash2(x, z) * 6.28, new Vector3(x, 0, z)));
+
+        float s = 0.8f + (float)TerrainNoise.Hash2(z, x) * 0.7f;
+        g.Scale = new Vector3(s, s, s);
+        g.Rotation = new Vector3(0, (float)TerrainNoise.Hash2(x * 3, z * 3) * Mathf.Pi * 2f, 0);
+        return g;
+    }
+
+    public override void _Process(double delta)
+    {
+        // Tree LOD runs on a 4 Hz timer, not per frame, independent of sway.
+        _lodAccum += delta;
+        if (_lodAccum >= 0.25)
+        {
+            _lodAccum = 0;
+            var lodCam = GetViewport().GetCamera3D();
+            UpdateTreeLod(lodCam != null ? lodCam.GlobalPosition : Vector3.Zero);
+        }
+        var cam = GetViewport().GetCamera3D();
+        var camPos = cam != null ? cam.GlobalPosition : Vector3.Zero;
+        // Wind follows quality. Player contact remains enabled at every preset.
+        // One shared uniform update, no per-blade CPU loops or physics bodies.
+        if (_grassMat is ShaderMaterial gsm)
+        {
+            gsm.SetShaderParameter("wind_strength", SwayEnabled ? GrassWindStrength : 0.0f);
+            gsm.SetShaderParameter("push_pos", GrassPushOverride ?? (GodotObject.IsInstanceValid(GrassInteractor) ? GrassInteractor.GlobalPosition : camPos));
+        }
+        if (!SwayEnabled) return;
+        double t = Time.GetTicksMsec() / 1000.0;
+        float swayD2 = SwayDistance * SwayDistance;
+        foreach (var (canopy, ph, pos) in _sway)
+        {
+            if (!GodotObject.IsInstanceValid(canopy)) continue;
+            var flat = new Vector3(camPos.X, 0, camPos.Z);
+            if (flat.DistanceSquaredTo(pos) > swayD2) continue; // distant trees stand still
+            float rx = (float)System.Math.Sin(t * 1.4 + ph) * 0.045f;
+            float rz = (float)System.Math.Cos(t * 1.1 + ph) * 0.045f;
+            canopy.Rotation = new Vector3(rx, 0, rz);
+        }
+    }
+
+    /// <summary>Distance LOD swap: canopy mesh only, 4 Hz. Trees stay
+    /// interactive at any distance; only the far silhouette is cheaper.</summary>
+    private void UpdateTreeLod(Vector3 camPos)
+    {
+        var flat = new Vector3(camPos.X, 0, camPos.Z);
+        float enterD2 = TreeLodEnter * TreeLodEnter;
+        float exitD2 = TreeLodExit * TreeLodExit;
+        int low = 0;
+        for (int i = 0; i < _lodTrees.Count; i++)
+        {
+            var (canopy, hi, lo, pos) = _lodTrees[i];
+            if (!GodotObject.IsInstanceValid(canopy)) continue;
+            float d2 = flat.DistanceSquaredTo(pos);
+            bool far = _treeLow[i] ? d2 > exitD2 : d2 > enterD2;
+            if (far != _treeLow[i]) { canopy.Mesh = far ? lo : hi; _treeLow[i] = far; }
+            if (far) low++;
+        }
+        LowLodCount = low;
+    }
+
+    // Independent regression probe: clockwise exterior faces and closed welded
+    // boundaries. Uses the production builders, never changes the live world.
+    public static bool CheckMeshGeometry()
+    {
+        bool all = true;
+        void Check(ArrayMesh mesh, string name)
+        {
+            var a = mesh.SurfaceGetArrays(0);
+            var vertices = a[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var normals = a[(int)Mesh.ArrayType.Normal].AsVector3Array();
+            var indices = a[(int)Mesh.ArrayType.Index].AsInt32Array();
+            var welded = new Dictionary<string,int>();
+            var ids = new int[vertices.Length];
+            for (int i=0;i<vertices.Length;i++)
+            {
+                var v=vertices[i];
+                string key=$"{Mathf.RoundToInt(v.X*10000)},{Mathf.RoundToInt(v.Y*10000)},{Mathf.RoundToInt(v.Z*10000)}";
+                if (!welded.TryGetValue(key,out int id)) { id=welded.Count; welded[key]=id; }
+                ids[i]=id;
+            }
+            var edges=new Dictionary<(int,int),int>();
+            int wrong=0, triangles=0;
+            for(int t=0;t<indices.Length;t+=3)
+            {
+                int x=indices[t],y=indices[t+1],z=indices[t+2];
+                var cross=(vertices[y]-vertices[x]).Cross(vertices[z]-vertices[x]);
+                if(cross.LengthSquared()<1e-12f) continue;
+                triangles++;
+                if(cross.Dot(normals[x]+normals[y]+normals[z])>=0) wrong++;
+                void Edge(int u,int v) { u=ids[u];v=ids[v];var key=u<v?(u,v):(v,u);edges.TryGetValue(key,out int n);edges[key]=n+1; }
+                Edge(x,y);Edge(y,z);Edge(z,x);
+            }
+            int open=0;foreach(var n in edges.Values) if(n!=2)open++;
+            bool ok=wrong==0 && open==0 && triangles>0;
+            GD.Print($"OWSMESH {(ok?"PASS":"FAIL")} {name} triangles={triangles} wrongFacing={wrong} nonManifoldEdges={open}");
+            all &= ok;
+        }
+        foreach(int seg in new[]{6,8,9,10})
+        {
+            var b=new MeshBuilder();b.AddBlob(Vector3.Zero,1.55f,0.78f,seg,6,Colors.White,12.34);Check(b.Build(),$"blob seg={seg}");
+            var f=new MeshBuilder();f.AddFrustum(Vector3.Zero,Vector3.Up,1.45f,0.02f,2.3f,seg,Colors.White);Check(f.Build(),$"cone seg={seg}");
+        }
+        foreach(int seed in new[]{0,1,2,17,89})Check(MakeBushMesh(seed),$"animebush seed={seed}");
+        GD.Print(all?"OWSMESH ALL PASS":"OWSMESH FAILED");return all;
+    }
+
+    /// <summary>Builds a single vertex-colored ArrayMesh from primitives.</summary>
+    private sealed class MeshBuilder
+    {
+        private readonly List<Vector3> _verts = new();
+        private readonly List<Vector3> _normals = new();
+        private readonly List<Color> _colors = new();
+        private readonly List<int> _indices = new();
+
+        /// <summary>Truncated cone along an arbitrary direction, smooth side normals and closed end caps.</summary>
+        public void AddFrustum(Vector3 baseCenter, Vector3 dir, float bottomR, float topR, float height, int seg, Color col)
+        {
+            var axis = dir.Normalized();
+            var u = axis.Cross(Vector3.Up);
+            if (u.LengthSquared() < 0.0001f) u = axis.Cross(Vector3.Right);
+            u = u.Normalized();
+            var v = axis.Cross(u).Normalized();
+
+            int start = _verts.Count;
+            for (int ring = 0; ring <= 1; ring++)
+            {
+                float r = ring == 0 ? bottomR : topR;
+                var cc = baseCenter + axis * (height * ring);
+                for (int i = 0; i <= seg; i++)
+                {
+                    float theta = Mathf.Tau * i / seg;
+                    var radial = u * Mathf.Cos(theta) + v * Mathf.Sin(theta);
+                    // side normal, tilted for the cone slope
+                    var n = (radial * height + axis * (bottomR - topR)).Normalized();
+                    _verts.Add(cc + radial * r);
+                    _normals.Add(n);
+                    _colors.Add(col);
+                }
+            }
+            for (int i = 0; i < seg; i++)
+            {
+                int a0 = start + i, a1 = start + i + 1;
+                int b0 = start + seg + 1 + i, b1 = start + seg + 1 + i + 1;
+                _indices.Add(a0); _indices.Add(b0); _indices.Add(a1);
+                _indices.Add(a1); _indices.Add(b0); _indices.Add(b1);
+            }
+            // Closed clockwise end caps. Pine canopies are viewed from below;
+            // an uncapped cone otherwise disappears when its sides face away.
+            for (int ring = 0; ring <= 1; ring++)
+            {
+                float radius = ring == 0 ? bottomR : topR;
+                if (radius <= 0f) continue;
+                Vector3 cc = baseCenter + axis * (height * ring);
+                Vector3 normal = ring == 0 ? -axis : axis;
+                int c = _verts.Count;
+                _verts.Add(cc); _normals.Add(normal); _colors.Add(col);
+                for (int i = 0; i <= seg; i++)
+                {
+                    float theta = Mathf.Tau * i / seg;
+                    _verts.Add(cc + (u * Mathf.Cos(theta) + v * Mathf.Sin(theta)) * radius);
+                    _normals.Add(normal); _colors.Add(col);
+                }
+                for (int i = 0; i < seg; i++)
+                {
+                    _indices.Add(c);
+                    _indices.Add(c + 1 + i + (ring == 0 ? 0 : 1));
+                    _indices.Add(c + 1 + i + (ring == 0 ? 1 : 0));
+                }
+            }
+        }
+
+        /// <summary>Sphere blob with deterministic radial wobble for an organic canopy silhouette.</summary>
+        public void AddBlob(Vector3 center, float radius, float yScale, int seg, int rings, Color col, double seed)
+        {
+            int start = _verts.Count;
+            for (int j = 0; j <= rings; j++)
+            {
+                float phi = Mathf.Pi * j / rings;
+                for (int i = 0; i <= seg; i++)
+                {
+                    float theta = Mathf.Tau * (i % seg) / seg;
+                    float sp = j == 0 || j == rings ? 0f : Mathf.Sin(phi);
+                    var n = new Vector3(
+                        sp * Mathf.Cos(theta),
+                        Mathf.Cos(phi),
+                        sp * Mathf.Sin(theta));
+                    // Duplicate seam vertices must coincide, as must every pole.
+                    int wi = j == 0 || j == rings ? 0 : i % seg;
+                    float w = 1f + 0.24f * ((float)TerrainNoise.Hash2(seed + wi * 3.13, seed + j * 7.71) - 0.5f);
+                    _verts.Add(center + new Vector3(n.X * radius * w, n.Y * radius * yScale * w, n.Z * radius * w));
+                    _normals.Add(n);
+                    _colors.Add(col);
+                }
+            }
+            for (int j = 0; j < rings; j++)
+            {
+                for (int i = 0; i < seg; i++)
+                {
+                    int a0 = start + j * (seg + 1) + i, a1 = a0 + 1;
+                    int b0 = a0 + seg + 1, b1 = b0 + 1;
+                    // Godot front faces are clockwise. The old order exposed
+                    // the inside shell and culled the exterior of rocks/leaves.
+                    _indices.Add(a0); _indices.Add(b0); _indices.Add(a1);
+                    _indices.Add(a1); _indices.Add(b0); _indices.Add(b1);
+                }
+            }
+        }
+
+        /// <summary>One upright quad (two triangles), brighter at the top - for grass blades.</summary>
+        public void AddQuad(Vector3 center, Vector3 right, Vector3 up, Color bottomCol, Color topCol)
+        {
+            int start = _verts.Count;
+            var n = right.Cross(up).Normalized();
+            _verts.Add(center - right); _normals.Add(n); _colors.Add(bottomCol);
+            _verts.Add(center + right); _normals.Add(n); _colors.Add(bottomCol);
+            _verts.Add(center + right * 0.4f + up); _normals.Add(n); _colors.Add(topCol);
+            _verts.Add(center - right * 0.4f + up); _normals.Add(n); _colors.Add(topCol);
+            _indices.Add(start); _indices.Add(start + 1); _indices.Add(start + 2);
+            _indices.Add(start); _indices.Add(start + 2); _indices.Add(start + 3);
+        }
+
+        public void AddLeaf(Vector3 root,Vector3 axis,float width,Color col)
+        {
+            var side=axis.Cross(Vector3.Up).Normalized()*width;var mid=root+axis*.46f;
+            var normal=side.Cross(axis).Normalized()*.026f;var points=new[]{root,mid+side,root+axis,mid-side,mid+normal,mid-normal};
+            for(int face=0;face<2;face++)for(int k=0;k<4;k++){
+                var a=points[k];var b=points[(k+1)%4];var c=points[4+face];var outward=face==0?normal:-normal;
+                if((b-a).Cross(c-a).Dot(outward)>0)(a,b)=(b,a);
+                var n=-(b-a).Cross(c-a).Normalized();int start=_verts.Count;
+                foreach(var v in new[]{a,b,c}){_verts.Add(v);_normals.Add(n);_colors.Add(face==0?col:col.Darkened(.16f));}
+                _indices.Add(start);_indices.Add(start+1);_indices.Add(start+2);
+            }
+        }
+
+        public void AddGrassBlade(Vector3 root,Vector3 width,Vector3 lean,float height)
+        {
+            int s=_verts.Count;var n=width.Cross(Vector3.Up).Normalized();
+            var points=new[]{root-width,root+width,root+Vector3.Up*height*.55f+lean*.3f-width*.65f,root+Vector3.Up*height*.55f+lean*.3f+width*.65f,root+Vector3.Up*height+lean};
+            for(int k=0;k<5;k++){_verts.Add(points[k]);_normals.Add(n);_colors.Add(k<2?new Color(.58f,.70f,.4f):k<4?new Color(.94f,1,.7f):new Color(1,1,.86f));}
+            foreach(int k in new[]{0,1,2,1,3,2,2,3,4})_indices.Add(s+k);
+        }
+
+        public ArrayMesh Build()
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = _verts.ToArray();
+            arrays[(int)Mesh.ArrayType.Normal] = _normals.ToArray();
+            arrays[(int)Mesh.ArrayType.Color] = _colors.ToArray();
+            arrays[(int)Mesh.ArrayType.Index] = _indices.ToArray();
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            return mesh;
+        }
+    }
+}
