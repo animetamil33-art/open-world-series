@@ -50,14 +50,7 @@ public partial class Player : CharacterBody3D
         Cam.CullMask=1; // Head/hair are layer2, never drawn inside our own camera.
         AddChild(Cam);
         AxeView=new Node3D{Name="AxeView",Position=new Vector3(0.3f,-0.3f,-0.7f),Visible=false,Scale=Vector3.One*0.6f};
-        // Wooden-handled steel axe: long handle, leather grip wraps, iron head block, wedge blade with a bright cutting edge.
-        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.05f,0.66f,0.05f)},new Color("9a6a3a"),new Vector3(0,0.0f,0)));
-        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.062f,0.05f,0.062f)},new Color("5a3a20"),new Vector3(0,-0.3f,0)));
-        for(int g=0;g<3;g++)AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.058f,0.025f,0.058f)},new Color("3b2616"),new Vector3(0,-0.12f-g*0.05f,0)));
-        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.085f,0.2f,0.07f)},new Color("4b535c"),new Vector3(0,0.27f,0)));
-        var blade=AxePart(new PrismMesh{Size=new Vector3(0.26f,0.14f,0.04f),LeftToRight=0.5f},new Color("a9b4bf"),new Vector3(-0.115f,0.27f,0));blade.RotationDegrees=new Vector3(0,0,-90);AxeView.AddChild(blade);
-        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.016f,0.26f,0.045f)},new Color("eef4f9"),new Vector3(-0.185f,0.27f,0)));
-        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.05f,0.1f,0.06f)},new Color("363d44"),new Vector3(0.062f,0.27f,0)));
+        BuildAxe(AxeView);
         AxeView.RotationDegrees=new Vector3(8,-14,-18);Cam.AddChild(AxeView);
         Body=new ExplorerModel{Name="ExplorerBody",Position=new Vector3(0,-WorldSettings.EyeHeight,0f),FirstPerson=true};AddChild(Body);
         Position = WorldSpawnManager.SpawnPoint;
@@ -73,8 +66,43 @@ public partial class Player : CharacterBody3D
     }
 
     /// <summary>Camera kick: a quick pitch/roll jolt that springs back, plus optional shake.</summary>
+    static MeshInstance3D AxeSolid(Mesh m,Color c,Vector3 pos,Vector3? rot=null,Vector3? scale=null){var mi=AxePart(m,c,pos);if(rot.HasValue)mi.RotationDegrees=rot.Value;if(scale.HasValue)mi.Scale=scale.Value;return mi;}
+    static void BuildAxe(Node3D root)
+    {
+        // Smooth hand axe: tapered round handle, leather grip, round pommel, steel collar, curved bevelled blade with a bright edge.
+        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.021f,BottomRadius=0.027f,Height=0.70f,RadialSegments=16},new Color("a06f3c"),new Vector3(0,0.0f,0)));
+        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.031f,BottomRadius=0.031f,Height=0.2f,RadialSegments=16},new Color("4a2f1c"),new Vector3(0,-0.2f,0)));
+        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=14,Rings=8},new Color("4a2f1c"),new Vector3(0,-0.36f,0),null,new Vector3(0.036f,0.03f,0.036f)));
+        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.034f,BottomRadius=0.034f,Height=0.1f,RadialSegments=16},new Color("59616b"),new Vector3(0,0.27f,0)));
+        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=14,Rings=8},new Color("3d444c"),new Vector3(0.045f,0.27f,0),null,new Vector3(0.036f,0.055f,0.034f)));
+        var bl=AxePart(BladeMesh(),Colors.White,new Vector3(-0.03f,0.27f,0));bl.Scale=new Vector3(0.82f,0.82f,1f);root.AddChild(bl);
+    }
+    static ArrayMesh BladeMesh()
+    {
+        // 2D profile in XY: leaves the collar at x=0, flares and curves out to a rounded cutting edge at x~-0.2.
+        var pts=new System.Collections.Generic.List<Vector2>();
+        pts.Add(new Vector2(0,0.05f));pts.Add(new Vector2(-0.06f,0.10f));pts.Add(new Vector2(-0.13f,0.14f));
+        for(int i=0;i<=10;i++){float t=1f-i/5f;float ang=t*Mathf.Pi/2f;pts.Add(new Vector2(-0.15f-0.06f*Mathf.Cos(ang),0.14f*Mathf.Sin(ang)*1.0f));}
+        pts.Add(new Vector2(-0.13f,-0.14f));pts.Add(new Vector2(-0.06f,-0.10f));pts.Add(new Vector2(0,-0.05f));
+        var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
+        Color Col(Vector2 v){float k=Mathf.Clamp((-v.X-0.04f)/0.2f,0,1);return new Color("8e99a5").Lerp(new Color("f2f7fb"),k*k);}
+        float Th(Vector2 v){return 0.028f*Mathf.Clamp(1f-(-v.X)/0.215f,0.04f,1f);}
+        for(int face=-1;face<=1;face+=2)
+        {
+            // fan from the centre-left point, ordered so the winding faces outward
+            var c=new Vector2(-0.07f,0);
+            for(int i=0;i<pts.Count-1;i++)
+            {
+                var a=pts[i];var b=pts[i+1];
+                Vector3 A=new Vector3(a.X,a.Y,face*Th(a)),B=new Vector3(b.X,b.Y,face*Th(b)),C=new Vector3(c.X,c.Y,face*Th(c));
+                if(face>0){st.SetColor(Col(c));st.AddVertex(C);st.SetColor(Col(a));st.AddVertex(A);st.SetColor(Col(b));st.AddVertex(B);}
+                else{st.SetColor(Col(c));st.AddVertex(C);st.SetColor(Col(b));st.AddVertex(B);st.SetColor(Col(a));st.AddVertex(A);}
+            }
+        }
+        var mesh=st.Commit();return mesh;
+    }
     public Node3D AxeView;float _swingT=-1f;const float SwingTime=0.3f;
-    static MeshInstance3D AxePart(Mesh m,Color c,Vector3 pos)=>new MeshInstance3D{Mesh=m,Position=pos,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,MaterialOverride=new StandardMaterial3D{AlbedoColor=c,ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,NoDepthTest=true,RenderPriority=10}};
+    static MeshInstance3D AxePart(Mesh m,Color c,Vector3 pos)=>new MeshInstance3D{Mesh=m,Position=pos,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,MaterialOverride=new StandardMaterial3D{AlbedoColor=c,VertexColorUseAsAlbedo=true,CullMode=BaseMaterial3D.CullModeEnum.Disabled,ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,NoDepthTest=true,RenderPriority=10}};
     public void SwingAxe(){if(AxeView!=null&&AxeView.Visible)_swingT=0f;}
     public void UpdateAxe(float dt){if(AxeView==null)return;float k=0;if(_swingT>=0){_swingT+=dt;if(_swingT>=SwingTime)_swingT=-1f;else k=Mathf.Sin(_swingT/SwingTime*Mathf.Pi);}AxeView.RotationDegrees=new Vector3(8-70*k,-14+10*k,-18-8*k);AxeView.Position=new Vector3(0.3f-0.08f*k,-0.3f+0.04f*k,-0.7f-0.1f*k);}
     public void Kick(float pitch, float roll = 0f, float shake = 0f)
