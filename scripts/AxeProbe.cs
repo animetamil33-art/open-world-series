@@ -29,7 +29,7 @@ public partial class AxeProbe:Node
   Check(Game.InventoryItems.Count(x=>x=="axe")+Game.HotbarItems.Count(x=>x=="axe")==1,"axe appears in exactly one place");
   ui.Hide();Game.Ui.BackpackRoot.Visible=false;await Frames(4);
   var tree=Game.World.Vegetation.Trees.OrderBy(t=>t.Position.DistanceSquaredTo(new Vector3(6,0,6))).First();
-  var p=tree.GlobalPosition;tree.Basis=Basis.Identity;tree.Hp=ResourceGenerator.MaxHp;tree.Visible=true;Game.PlayerNode.Position=p+new Vector3(0,1.65f,3);Game.PlayerNode.Cam.LookAt(p+Vector3.Up*1.2f);await Frames(35);
+  var p=tree.GlobalPosition;tree.Basis=Basis.Identity;tree.Hp=ResourceGenerator.MaxHp;tree.Visible=true;Game.PlayerNode.Position=p+new Vector3(0,1.65f,2.0f);Game.PlayerNode.Cam.LookAt(p+Vector3.Up*1.2f);await Frames(35);
   int hp0=tree.Hp;Game.Chop();int withAxe=hp0-tree.Hp;
   tree.Hp=hp0;Game.SelectedSlot=8;Game.RefreshHud();Check(!Game.AxeEquipped,"axe not equipped on another slot");Game.Chop();int without=hp0-tree.Hp;
   GD.Print($"OWSAXE damage without={without} with={withAxe}");

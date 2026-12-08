@@ -7,6 +7,7 @@ public static class WorldSettings
     public const int Segments = 140;
     public const float EyeHeight = 1.7f;
     public const float Reach = 4.2f;
+    public const float ToolReach = 2.6f, HandReach = 2.1f;   // how far a swing actually connects
     public const int WoodNeed = 5;
     public const float MoveSpeed = 7.0f;
     public const int TreeSlots = 170;

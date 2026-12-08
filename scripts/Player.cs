@@ -296,16 +296,18 @@ public partial class Player : CharacterBody3D
     private float _fovOff;
 
     /// <summary>Nearest living tree within reach that the player is looking at (JS rule).</summary>
-    public ResourceGenerator NearestTreeInView(System.Collections.Generic.List<ResourceGenerator> trees)
+    public Vector3 LastHitPos;
+    public ResourceGenerator NearestTreeInView(System.Collections.Generic.List<ResourceGenerator> trees, float reach = WorldSettings.Reach)
     {
         // Use the same rendered center ray for the reticle and the CHOP action.
         // Physics finds the first solid obstruction. The trunk's rendered triangles
         // then reject the wider walking collider's empty corners and tapered edge.
         var origin = Cam.GlobalPosition;
         var direction = -Cam.GlobalBasis.Z.Normalized();
-        var query = PhysicsRayQueryParameters3D.Create(origin, origin + direction * WorldSettings.Reach, 1u | 2u);
+        var query = PhysicsRayQueryParameters3D.Create(origin, origin + direction * reach, 1u | 2u);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
         if (hit.Count == 0) return null;
+        LastHitPos = (Vector3)hit["position"];
         Node node = hit["collider"].AsGodotObject() as Node;
         while (node != null && node is not ResourceGenerator) node = node.GetParent();
         if (node is not ResourceGenerator tree || tree.Hp <= 0 || !tree.Visible) return null;

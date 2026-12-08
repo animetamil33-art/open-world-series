@@ -53,7 +53,7 @@ public partial class PickupProbe:Node
   Check(axeHits<handHits&&as_/4000.0*axeHits>hs/4000.0*handHits,"axe fells faster and yields more wood per tree on average");
   // hurt floor and axe is free
   var tree=Game.World.Vegetation.Trees.OrderBy(t=>t.Position.DistanceSquaredTo(new Vector3(6,0,6))).First();
-  tree.Basis=Basis.Identity;tree.Hp=ResourceGenerator.MaxHp;tree.Visible=true;Look(tree.GlobalPosition+Vector3.Up*1.1f,3,1.65f);Game.Pickups.Reset(Game.Pickups.Picked);await Frames(35);
+  tree.Basis=Basis.Identity;tree.Hp=ResourceGenerator.MaxHp;tree.Visible=true;Look(tree.GlobalPosition+Vector3.Up*1.1f,2.0f,1.65f);Game.Pickups.Reset(Game.Pickups.Picked);await Frames(35);
   Game.Wood=0;Game.Health=WorldRules.HurtFloor;Game.Chop();Check(tree.Hp==ResourceGenerator.MaxHp&&Game.Wood==0&&Game.Health==WorldRules.HurtFloor,"too hurt: bare hands refused");
   Game.Health=50;Game.Chop();Check(tree.Hp==ResourceGenerator.MaxHp-1&&Game.Wood>=1&&Game.Wood<=3&&Game.Health==50-WorldRules.HandHurt,"bare-hand hit: 1 damage, 1-3 wood, costs 3 health");
   Game.HasAxe=true;Game.HotbarItems[0]="axe";Game.SelectedSlot=0;Game.RefreshHud();int w=Game.Wood;float hh=Game.Health;tree.Hp=ResourceGenerator.MaxHp;await Frames(35);Game.Chop();
@@ -68,7 +68,7 @@ public partial class PickupProbe:Node
   GD.Print($"OWSPICK info boulders={boulders.Count}");Check(boulders.Count>=4,"big stones are scattered around the player");
   var rock=boulders[0];var rc=rock.Pos+Vector3.Up*rock.Radius*0.55f;
   Game.Stone=0;Game.Wood=0;Game.HasPickaxe=false;Game.HasAxe=false;Game.HotbarItems=new[]{"","","","","","","","",""};Game.Health=WorldRules.MaxHealth;
-  pl.Position=rc+new Vector3(0,1.55f-rock.Radius*0.55f,2.8f+rock.Radius);pl.Cam.LookAt(rc);await Frames(8);await Draw();Shot("b58-boulder");
+  pl.Position=rc+new Vector3(0,1.55f-rock.Radius*0.55f,1.4f+rock.Radius);pl.Cam.LookAt(rc);await Frames(8);await Draw();Shot("b58-boulder");
   Check(Game.Pickups.AimedBoulder(pl.Cam,WorldSettings.Reach)==rock,"crosshair on a big stone aims it");
   await Frames(3);Check(Game.Ui.ChopBtn.Text=="MINE","button reads MINE on a big stone");
   Game.Chop();Check(Game.Stone==0&&rock.Hits==0&&rock.Node!=null,"bare hands cannot break a big stone");

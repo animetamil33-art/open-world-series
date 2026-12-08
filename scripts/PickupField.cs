@@ -12,32 +12,101 @@ public partial class PickupField:Node3D
  public HashSet<string> Picked=new();
  readonly Dictionary<Vector2I,List<Item>> _tiles=new();
  static Mesh _pebble,_stick;static StandardMaterial3D _stoneMat,_stickMat;
-/// <summary>Smooth, lumpy rock: a displaced sphere with a flattened base, lighter top, darker underside and soft speckle. Shared per variant.</summary>
- static Mesh MakeRock(int variant,int segs,int rings,float flat)
+public static readonly string[] RockTypes={"granite","sandstone","mossy","slate","rust","crystal"};
+ static readonly Color[][] Pal={
+  new[]{new Color("a9b2bd"),new Color("858e9b"),new Color("5f6773"),new Color("c7cdd5")},
+  new[]{new Color("e0b878"),new Color("c79658"),new Color("9a6f3f"),new Color("b9854a")},
+  new[]{new Color("8d8f86"),new Color("6e7069"),new Color("4d4f4a"),new Color("a3a59b")},
+  new[]{new Color("7d7a9c"),new Color("5d5a7c"),new Color("3e3c58"),new Color("9a97bb")},
+  new[]{new Color("c98763"),new Color("a8603f"),new Color("7a4229"),new Color("3f2a22")},
+  new[]{new Color("e8d8ff"),new Color("c2a8ea"),new Color("8f78c4"),new Color("f7ecff")}};
+ static Color Tint(Color c,double h,float amt){float k=1f+(float)(h-0.5)*amt;return new Color(Mathf.Clamp(c.R*k,0,1),Mathf.Clamp(c.G*k,0,1),Mathf.Clamp(c.B*k,0,1));}
+ static void Tri(SurfaceTool st,Vector3 a,Vector3 b,Vector3 c,Color col)
  {
-  var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
-  Vector3 P(int ring,int seg,out Color col)
+  var n=-(b-a).Cross(c-a);if(n.LengthSquared()<1e-10f)return;n=n.Normalized();
+  st.SetColor(col);st.SetNormal(n);st.AddVertex(a);st.SetColor(col);st.SetNormal(n);st.AddVertex(b);st.SetColor(col);st.SetNormal(n);st.AddVertex(c);
+ }
+ /// <summary>Flat-shaded anime rock: a jittered, shaped sphere whose faces take 3 toned colors (top light, side mid, underside dark), plus per-type detail: speckles, sandstone strata, moss caps, rust flecks. Shared per type and variant.</summary>
+ static Mesh MakeRock(int type,int variant,int segs,int rings)
+ {
+  var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);var pal=Pal[type];
+  float amp=type switch{0=>0.3f,1=>0.18f,2=>0.34f,3=>0.42f,_=>0.4f};float flat=type switch{0=>0.78f,1=>0.8f,2=>0.85f,3=>0.5f,_=>1.05f};
+  float expo=type==1?0.55f:1f;Vector3 stretch=type switch{3=>new Vector3(1.25f,1f,1.0f),4=>new Vector3(0.85f,1f,0.85f),_=>Vector3.One};
+  Vector3 P(int ring,int seg)
   {
-   float v=ring/(float)rings,u=(seg%segs)/(float)segs;float phi=v*Mathf.Pi,th=u*Mathf.Tau;
-   float lump=0.82f+0.34f*(float)TerrainNoise.Hash2(variant*31+(ring==0||ring==rings?0:seg%segs)*7+ring*3,variant*17+ring*11+(ring==0||ring==rings?0:seg%segs)*5);
-   lump=Mathf.Lerp(lump,1f,ring==0||ring==rings?1f:0f);
+   int sg=seg%segs;bool pole=ring==0||ring==rings;float v=ring/(float)rings,u=sg/(float)segs;float phi=v*Mathf.Pi,th=u*Mathf.Tau;
+   float lump=pole?1f:1f-amp*0.5f+amp*(float)TerrainNoise.Hash2(variant*31+type*101+sg*7+ring*3,variant*17+type*13+ring*11+sg*5);
    var d=new Vector3(Mathf.Sin(phi)*Mathf.Cos(th),Mathf.Cos(phi),Mathf.Sin(phi)*Mathf.Sin(th));
-   var p=d*lump;p.Y=p.Y>0?p.Y*flat:p.Y*flat*0.35f;
-   float top=Mathf.Clamp(d.Y*0.5f+0.5f,0,1);float spk=(float)TerrainNoise.Hash2(variant*13+seg%segs*3+ring*19,ring*7+variant);
-   float g=0.33f+0.24f*top+0.05f*(spk-0.5f);col=new Color(g*1.06f,g*0.98f,g*0.86f);
-   return p;
+   if(expo!=1f)d=new Vector3(Mathf.Sign(d.X)*Mathf.Pow(Mathf.Abs(d.X),expo),Mathf.Sign(d.Y)*Mathf.Pow(Mathf.Abs(d.Y),expo),Mathf.Sign(d.Z)*Mathf.Pow(Mathf.Abs(d.Z),expo))*0.85f;
+   var p=d*lump;p.Y=p.Y>0?p.Y*flat:p.Y*flat*0.3f;return p*stretch;
   }
+  int tid=0;
   for(int r=0;r<rings;r++)for(int s=0;s<segs;s++)
   {
-   var a=P(r,s,out var ca);var b=P(r,s+1,out var cb);var c=P(r+1,s,out var cc);var d=P(r+1,s+1,out var cd);
-   st.SetColor(ca);st.AddVertex(a);st.SetColor(cc);st.AddVertex(c);st.SetColor(cb);st.AddVertex(b);
-   st.SetColor(cb);st.AddVertex(b);st.SetColor(cc);st.AddVertex(c);st.SetColor(cd);st.AddVertex(d);
+   var a=P(r,s);var b=P(r,s+1);var c=P(r+1,s);var d=P(r+1,s+1);
+   for(int t=0;t<2;t++)
+   {
+    var (x,y,z)=t==0?(a,c,b):(b,c,d);var n=-(y-x).Cross(z-x);if(n.LengthSquared()<1e-10f){tid++;continue;}n=n.Normalized();
+    var cen=(x+y+z)/3f;double h=TerrainNoise.Hash2(variant*53+type*7+tid*3,tid*5+variant+type*29);double h2=TerrainNoise.Hash2(tid*11+variant*3,type*3+tid);
+    float up=n.Y;Color col=up>0.45f?pal[0]:up>-0.2f?pal[1]:pal[2];col=Tint(col,h,0.16f);
+    if(type==1){int band=(int)Mathf.Floor((cen.Y+1f)*3.2f);if(band%2==0&&up<0.6f)col=Tint(pal[3],h,0.12f);}
+    if(type==2&&(up>0.5f||(up>0.15f&&h2>0.5)))col=Tint(up>0.75f?new Color("74b043"):new Color("578f35"),h,0.2f);
+    if(type==4&&h2>0.88)col=pal[3];
+    if(type==0&&h2>0.9)col=pal[3];
+    if(type==3&&h2>0.9)col=pal[3];
+    st.SetColor(col);st.SetNormal(n);st.AddVertex(x);st.SetColor(col);st.SetNormal(n);st.AddVertex(y);st.SetColor(col);st.SetNormal(n);st.AddVertex(z);
+    tid++;
+   }
   }
-  st.GenerateNormals();
   return st.Commit();
  }
- static Mesh[] _rocks;static Mesh[] _bigRocks;static StandardMaterial3D _rockMat;
- static void Rocks(){_rocks??=new[]{MakeRock(1,12,8,0.75f),MakeRock(2,12,8,0.62f),MakeRock(3,12,8,0.85f),MakeRock(4,12,8,0.7f)};_bigRocks??=new[]{MakeRock(11,16,11,1.0f),MakeRock(12,16,11,0.9f),MakeRock(13,16,11,1.05f)};_rockMat??=new StandardMaterial3D{AlbedoColor=Colors.White,VertexColorUseAsAlbedo=true,Roughness=0.9f};}
+ /// <summary>Crystal cluster: a few leaning hexagonal prisms with pointed tips on a small rock base.</summary>
+ static Mesh MakeCrystal(int variant)
+ {
+  var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);var pal=Pal[5];
+  void Prism(Vector3 baseP,Vector3 dir,float len,float rad,int seed)
+  {
+   dir=dir.Normalized();var side=dir.Cross(Vector3.Forward);if(side.LengthSquared()<.01f)side=dir.Cross(Vector3.Right);side=side.Normalized();var up2=dir.Cross(side).Normalized();
+   var ring0=new Vector3[6];var ring1=new Vector3[6];
+   for(int i=0;i<6;i++){float an=i*Mathf.Tau/6f;var o=(side*Mathf.Cos(an)+up2*Mathf.Sin(an))*rad;ring0[i]=baseP+o;ring1[i]=baseP+dir*len*.78f+o*.92f;}
+   var tip=baseP+dir*len;
+   for(int i=0;i<6;i++)
+   {
+    int j=(i+1)%6;double h=TerrainNoise.Hash2(seed*7+i,variant*3+seed);
+    var n=(ring1[i]-ring0[i]).Cross(ring0[j]-ring0[i]);float lit=Mathf.Clamp(n.Normalized().Dot(new Vector3(.3f,.9f,.4f))*0.5f+0.5f,0,1);
+    var cs=lit>0.66f?pal[0]:lit>0.4f?pal[1]:pal[2];cs=Tint(cs,h,0.12f);
+    Tri(st,ring0[i],ring0[j],ring1[i],cs);Tri(st,ring0[j],ring1[j],ring1[i],cs);
+    var ct=Tint(h>0.5?pal[3]:pal[0],h,0.1f);Tri(st,ring1[i],ring1[j],tip,ct);
+   }
+  }
+  int n=4+variant%2;
+  for(int i=0;i<n;i++)
+  {
+   float an=i*Mathf.Tau/n+variant;float lean=0.25f+0.35f*(float)TerrainNoise.Hash2(i*5+variant,9);
+   Prism(new Vector3(Mathf.Cos(an)*0.28f,-0.05f,Mathf.Sin(an)*0.28f),new Vector3(Mathf.Cos(an)*lean,1f,Mathf.Sin(an)*lean),0.9f+0.7f*(float)TerrainNoise.Hash2(i*3+variant,4),0.13f+0.07f*(float)TerrainNoise.Hash2(i+variant,8),i);
+  }
+  Prism(new Vector3(0,-0.05f,0),Vector3.Up,1.75f,0.17f,9);
+  return st.Commit();
+ }
+ static Mesh[][] _small,_big;static Mesh[] _crystals;static StandardMaterial3D _rockMat;
+ public static int RockVerts(Mesh m)=>(m as ArrayMesh)?.SurfaceGetArrayLen(0)??0;
+ public static int VertexTotal()
+ {Rocks();int t=0;foreach(var a in _small)foreach(var m in a)t+=RockVerts(m);foreach(var a in _big)foreach(var m in a)t+=RockVerts(m);foreach(var m in _crystals)t+=RockVerts(m);return t;}
+ public static Mesh SmallMesh(int type,int v){Rocks();return type==5?_crystals[v%2]:_small[type][v%2];}
+ public static Mesh BigMesh(int type,int v){Rocks();return type==5?_crystals[v%2]:_big[type][v%2];}
+ static void Rocks()
+ {
+  if(_small==null){_small=new Mesh[5][];_big=new Mesh[5][];for(int t=0;t<5;t++){_small[t]=new[]{MakeRock(t,1,9,6),MakeRock(t,2,9,6)};_big[t]=new[]{MakeRock(t,11,13,9),MakeRock(t,12,13,9)};}_crystals=new[]{MakeCrystal(0),MakeCrystal(1)};}
+  _rockMat??=new StandardMaterial3D{AlbedoColor=Colors.White,VertexColorUseAsAlbedo=true,Roughness=1f,MetallicSpecular=0f,Metallic=0f};
+ }
+ /// <summary>Rock type by hash of position: granite 25%, sandstone 20%, mossy 20%, slate 15%, rust 10%, crystal 10%.</summary>
+ public static int ForceType=-1;
+ public static int TypeFor(Vector3 pos)
+ {
+  if(ForceType>=0)return ForceType;
+  double h=TerrainNoise.Hash2(pos.X*0.37+5,pos.Z*0.53+2);
+  return h<0.25?0:h<0.45?1:h<0.65?2:h<0.8?3:h<0.9?4:5;
+ }
  static void Shared()
  {
   _pebble??=new SphereMesh{Radius=0.5f,Height=0.62f,RadialSegments=10,Rings=5};
@@ -68,12 +137,14 @@ public partial class PickupField:Node3D
  }
  Node3D BuildBoulder(Item it)
  {
-  Rocks();float R=it.Radius;double r=TerrainNoise.Hash2(it.Pos.X*2.3,it.Pos.Z*1.3);var mat=_rockMat;
+  Rocks();float R=it.Radius;double r=TerrainNoise.Hash2(it.Pos.X*2.3,it.Pos.Z*1.3);var mat=_rockMat;int type=TypeFor(it.Pos);int v=(int)(r*10)%2;
   var body=new StaticBody3D{Position=it.Pos+new Vector3(0,R*0.55f,0),CollisionLayer=1,CollisionMask=0};
   body.AddChild(new CollisionShape3D{Shape=new SphereShape3D{Radius=R*0.95f}});
-  var core=new MeshInstance3D{Mesh=_bigRocks[(int)(r*3)%3],Scale=new Vector3(R*1.1f,R*0.95f,R),RotationDegrees=new Vector3(0,(float)r*360f,0),MaterialOverride=mat};body.AddChild(core);
-  var lump=new MeshInstance3D{Mesh=_bigRocks[(int)(r*7)%3],Position=new Vector3(R*0.55f,-R*0.15f,R*0.35f),Scale=new Vector3(R*0.55f,R*0.45f,R*0.5f),MaterialOverride=mat};body.AddChild(lump);
-  var lump2=new MeshInstance3D{Mesh=_bigRocks[(int)(r*11)%3],Position=new Vector3(-R*0.5f,R*0.2f,-R*0.4f),Scale=new Vector3(R*0.5f,R*0.4f,R*0.45f),MaterialOverride=mat};body.AddChild(lump2);
+  int bt=type==5?3:type;
+  var core=new MeshInstance3D{Position=new Vector3(0,-R*0.26f,0),Mesh=_big[bt][v],Scale=new Vector3(R*1.1f,R*0.95f,R),RotationDegrees=new Vector3(0,(float)r*360f,0),MaterialOverride=mat};body.AddChild(core);
+  var lump=new MeshInstance3D{Mesh=_big[bt][1-v],Position=new Vector3(R*0.55f,-R*0.38f,R*0.35f),Scale=new Vector3(R*0.55f,R*0.45f,R*0.5f),RotationDegrees=new Vector3(0,(float)r*200f,0),MaterialOverride=mat};body.AddChild(lump);
+  var lump2=new MeshInstance3D{Mesh=_big[bt][v],Position=new Vector3(-R*0.5f,-R*0.12f,-R*0.4f),Scale=new Vector3(R*0.5f,R*0.4f,R*0.45f),RotationDegrees=new Vector3(0,(float)r*90f,0),MaterialOverride=mat};body.AddChild(lump2);
+  if(type==5){var cr=new MeshInstance3D{Mesh=_crystals[v],Position=new Vector3(R*0.1f,R*0.3f,0),Scale=Vector3.One*R*0.75f,RotationDegrees=new Vector3(0,(float)r*360f,0),MaterialOverride=mat};body.AddChild(cr);}
   return body;
  }
  public Item AimedBoulder(Camera3D cam,float reach)
@@ -87,6 +158,7 @@ public partial class PickupField:Node3D
   }
   return best;
  }
+ public Node3D BuildPreview(Item it)=>Build(it);
  Node3D Build(Item it)
  {
   Shared();
@@ -94,8 +166,8 @@ public partial class PickupField:Node3D
   double r=TerrainNoise.Hash2(it.Pos.X*3.1,it.Pos.Z*1.7);
   if(it.Kind=="stone")
   {
-   Rocks();float sc=0.13f+(float)r*0.1f;int vi=(int)(TerrainNoise.Hash2(it.Pos.X+4,it.Pos.Z+9)*4)%4;
-   var m=new MeshInstance3D{Mesh=_rocks[vi],Position=it.Pos+new Vector3(0,sc*0.2f,0),Scale=new Vector3(sc*(1.0f+(float)r*0.5f),sc,sc*(0.85f+(float)r*0.3f)),RotationDegrees=new Vector3((float)r*8f-4f,(float)r*360f,(float)r*8f-4f),MaterialOverride=_rockMat};
+   Rocks();int type=TypeFor(it.Pos);float sc=(type==5?0.1f:0.13f)+(float)r*0.1f;int vi=(int)(TerrainNoise.Hash2(it.Pos.X+4,it.Pos.Z+9)*4)%2;
+   var m=new MeshInstance3D{Mesh=type==5?_crystals[vi]:_small[type][vi],Position=it.Pos+new Vector3(0,sc*0.2f,0),Scale=new Vector3(sc*(1.0f+(float)r*0.5f),sc,sc*(0.85f+(float)r*0.3f)),RotationDegrees=new Vector3((float)r*8f-4f,(float)r*360f,(float)r*8f-4f),MaterialOverride=_rockMat};
    return m;
   }
   var st=new MeshInstance3D{Mesh=_stick,Position=it.Pos+new Vector3(0,0.035f,0),RotationDegrees=new Vector3(0,(float)r*360f,90f),Scale=new Vector3(1,0.75f+(float)r*0.6f,1),MaterialOverride=_stickMat};

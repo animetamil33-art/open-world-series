@@ -14,7 +14,7 @@ public partial class TreeTargetProbe:Node
  {
   await Frames(12);Game.SetState(GameState.Game);p=Game.PlayerNode;p.SetProcess(false);
   tree=Game.World.Vegetation.Trees.Where(t=>t.Hp>0).OrderBy(t=>t.Position.LengthSquared()).First();
-  p.Position=tree.GlobalPosition+new Vector3(0,1.65f,3);tree.Hp=ResourceGenerator.MaxHp;Aim();await Frames();
+  p.Position=tree.GlobalPosition+new Vector3(0,1.65f,2.0f);tree.Hp=ResourceGenerator.MaxHp;Aim();await Frames();
   Check(Target()==tree,"center ray on visible trunk targets tree");Shot("trunk");
   var data=FileAccess.FileExists(Game.CurrentSavePath)?FileAccess.GetFileAsBytes(Game.CurrentSavePath):Array.Empty<byte>();
   Aim(.4f);await Frames();Check(Target()==null&&!Game.Ui.Reticle.Target,"off-trunk grass aim does not highlight");Shot("grass");
@@ -22,7 +22,7 @@ public partial class TreeTargetProbe:Node
   Aim(0,-1f);await Frames();Check(Target()==null,"ground below trunk is not a target");
   Aim(0,1.1f);await Frames();Check(Target()==null,"sky or canopy above trunk is not a target");
   p.Position=tree.GlobalPosition+new Vector3(0,1.65f,WorldSettings.Reach+1);Aim();await Frames();Check(Target()==null,"trunk beyond reach is not a target");
-  p.Position=tree.GlobalPosition+new Vector3(0,1.65f,3);Aim();await Frames();
+  p.Position=tree.GlobalPosition+new Vector3(0,1.65f,2.0f);Aim();await Frames();
   var at=GetViewport().GetVisibleRect().Size*new Vector2(.65f,.42f);
   Input.ParseInputEvent(new InputEventScreenTouch{Index=7,Position=at,Pressed=true});await Frames();Input.ParseInputEvent(new InputEventScreenTouch{Index=7,Position=at,Pressed=false});await Frames();Check(tree.Hp==hp&&Game.Wood==wood,"ordinary look tap never chops a targeted tree");
   string mode=Game.CurrentWorld.mode,difficulty=Game.CurrentWorld.difficulty;Game.CurrentWorld.mode="survival";Game.CurrentWorld.difficulty="normal";

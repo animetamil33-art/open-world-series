@@ -128,6 +128,8 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owssavetime")>=0)AddChild(new SaveTimeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsaxe")>=0)AddChild(new AxeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspickup")>=0)AddChild(new PickupProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstoneshow")>=0)AddChild(new StoneShowProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshit")>=0)AddChild(new HitProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshead")>=0)AddChild(new HeadProbe{Game=this});
@@ -463,19 +465,39 @@ public partial class Main : Node3D
     }
 
     // ---------------- game rules ----------------
+    public float StrikeDelay=System.Array.Exists(OS.GetCmdlineUserArgs(),x=>x.StartsWith("--ows")&&x!="--owshit")?0f:0.14f;double _strikeDue=-1,_strikeLock;
+    public bool StrikePending=>_strikeDue>=0;
+    /// <summary>How far the held tool actually reaches. Axe and pickaxe reach further than bare hands.</summary>
+    public float StrikeReach=>AxeEquipped||PickaxeEquipped?WorldSettings.ToolReach:WorldSettings.HandReach;
     public void Chop()
     {
         if (State != GameState.Game || WaitingForSpawnTerrain || Ui.PauseRoot.Visible || Ui.SettingsRoot.Visible || Ui.GameExitDlg.Visible || Ui.BackpackRoot.Visible) return;
-        PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
+        double now=Time.GetTicksMsec()/1000.0;
+        if (_strikeDue>=0||now<_strikeLock) return;
         var pick = Pickups?.Aimed(PlayerNode.Cam);
-        if (pick != null) { TakePickup(pick); return; }
-        var rock = Pickups?.AimedBoulder(PlayerNode.Cam, WorldSettings.Reach);
+        if (pick != null) { PlayerNode.Kick(-0.05f, 0.02f, 0.06f); TakePickup(pick); return; }
+        PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
+        if (AxeEquipped || PickaxeEquipped) PlayerNode.SwingAxe();
+        if (StrikeDelay <= 0f) { Strike(); return; }
+        _strikeDue = now + StrikeDelay; _strikeLock = now + 0.42;   // damage lands when the swing reaches its target, not on the button press
+    }
+
+    /// <summary>The moment of contact. Only a target the tool actually touches takes damage.</summary>
+    public void Strike()
+    {
+        if (State != GameState.Game) return;
+        float reach = StrikeReach;
+        var rock = Pickups?.AimedBoulder(PlayerNode.Cam, reach);
         if (rock != null) { MineBoulder(rock); return; }
-        var tr = PlayerNode.NearestTreeInView(World.Vegetation.Trees);
-        if (tr == null) { Ui.Say(Pickups!=null&&Pickups.Aimed(PlayerNode.Cam)==null?"Nothing in reach":"No tree in reach"); return; }
+        var tr = PlayerNode.NearestTreeInView(World.Vegetation.Trees, reach);
+        if (tr == null)
+        {
+            bool far = (Pickups?.AimedBoulder(PlayerNode.Cam, WorldSettings.Reach) != null) || PlayerNode.NearestTreeInView(World.Vegetation.Trees) != null;
+            Ui.Say(far ? "Too far. Step closer." : "Swing hit nothing.");
+            return;
+        }
         bool axeHit=AxeEquipped;
         if (!axeHit && HandsTooHurt) { Ui.Say("Too hurt to punch the tree. Rest, or use an axe."); return; }
-        if(axeHit)PlayerNode.SwingAxe();
         int damage=WorldRules.ChopDamage(_world)+(axeHit?WorldRules.AxeBonus:0);
         tr.Hp-=damage;
         ShakeTree(tr, PlayerNode.Position);
@@ -484,13 +506,15 @@ public partial class Main : Node3D
         if(!axeHit&&HasHealth){Health=Mathf.Max(0,Health-WorldRules.HandHurt);Ui.HurtFlash();}
 
         // wood chips fly back toward the player from the hit point
-        var hitPos = new Vector3(tr.X, TerrainNoise.HeightAtFar(tr.X, tr.Z) + 1.3f, tr.Z);
+        var hitPos = PlayerNode.LastHitPos;
         Vector3 toPlayer = PlayerNode.Position - hitPos;
         toPlayer.Y = 0;
         toPlayer = toPlayer.Normalized();
         Fx.Burst(this, hitPos + toPlayer * 0.35f, new Color("b98a52"), axeHit?24:12, axeHit?5.5f:4.5f, 0.07f, 0.55f,
             toPlayer + Vector3.Up * 0.5f, 55f);
         if(axeHit){Fx.Burst(this, hitPos + toPlayer * 0.3f, new Color("e0c08a"), 8, 3.2f, 0.045f, 0.4f, toPlayer + Vector3.Up * 0.8f, 70f);PlayerNode.Kick(-0.03f,0f,0.12f);}
+        Fx.Burst(this, hitPos + toPlayer * 0.15f, new Color("8a6a45"), 8, 2.2f, 0.12f, 0.5f, Vector3.Up * 0.3f + toPlayer * 0.3f, 90f, -1f);   // bark dust
+        Fx.Burst(this, new Vector3(tr.X, hitPos.Y + 2.2f, tr.Z), new Color("5fae52"), axeHit?10:5, 1.6f, 0.07f, 0.9f, Vector3.Down * 0.3f, 160f, 2.5f);   // leaves shaken loose
         Ui.Reticle.Hit();
 
         if (tr.Hp <= 0)
@@ -511,13 +535,15 @@ public partial class Main : Node3D
     public void MineBoulder(PickupField.Item rock)
     {
         if (!PickaxeEquipped) { Ui.Say(HasPickaxe ? "Select the pickaxe on a shortcut slot to break this stone." : "Too hard for bare hands. Craft a pickaxe."); return; }
-        PlayerNode.SwingAxe();
         rock.Hits++;
         int gained = Rng.Next(1, 4);
         Stone += gained;
         var centre = rock.Pos + Vector3.Up * rock.Radius * 0.55f;
         Vector3 toPlayer = PlayerNode.Position - centre; toPlayer.Y = 0; toPlayer = toPlayer.Normalized();
         Fx.Burst(this, centre + toPlayer * rock.Radius * 0.8f, new Color("b9b6ae"), 14, 4.5f, 0.06f, 0.5f, toPlayer + Vector3.Up * 0.5f, 60f);
+        Fx.Burst(this, centre + toPlayer * rock.Radius * 0.85f, new Color("ffe9a8"), 7, 6f, 0.035f, 0.25f, toPlayer + Vector3.Up * 0.3f, 80f);   // sparks
+        Fx.Burst(this, centre + toPlayer * rock.Radius * 0.85f, new Color("9d9a92"), 6, 2f, 0.14f, 0.6f, Vector3.Up * 0.3f + toPlayer * 0.3f, 90f, -1f);   // dust
+        
         PlayerNode.Kick(-0.03f, 0f, 0.12f);
         Ui.Reticle.Hit();
         if (rock.Hits >= PickupField.BoulderHits)
@@ -941,8 +967,9 @@ public partial class Main : Node3D
             var rt = Ui.Reticle;
             Pickups?.Tick(PlayerNode.Position,delta);
             var aimedPick = Pickups?.Aimed(PlayerNode.Cam);
-            var aimedRock = Pickups?.AimedBoulder(PlayerNode.Cam, WorldSettings.Reach);
-            rt.Target = aimedPick != null || aimedRock != null || PlayerNode.NearestTreeInView(World.Vegetation.Trees) != null;
+            if (_strikeDue >= 0 && Time.GetTicksMsec() / 1000.0 >= _strikeDue) { _strikeDue = -1; Strike(); }
+            var aimedRock = Pickups?.AimedBoulder(PlayerNode.Cam, StrikeReach);
+            rt.Target = aimedPick != null || aimedRock != null || PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach) != null;
             Ui.ChopBtn.Text = aimedPick != null ? "TAKE" : aimedRock != null ? "MINE" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
