@@ -99,7 +99,7 @@ public static class TerrainGenerator
                     var varyTo = biome == Biome.Forest
                         ? new Color("356a50")  // leaf-litter brown
                         : BiomeGenerator.GroundColor(Biome.DryPlains);
-                    c = c.Lerp(varyTo, (float)dry * 0.35f);
+                    c = c.Lerp(varyTo, (float)dry * (biome == Biome.Forest ? 0.2f : 0.06f));
                 }
                 float detail = (float)(TerrainNoise.VNoise(x * 0.5, z * 0.5) - 0.5) * 0.08f;
                 c = new Color(
@@ -234,7 +234,7 @@ void fragment() {
     float rough = 0.95; float snowAmt = 0.0; float bright = 0.0;
     vec3 patchCol = vec3(0.5); // Phase 4: per-biome patch tint
     if (b == 0)      { contrast = 1.10; patchAmt = 0.20; bumpAmt = 0.25; rough = 0.92; patchCol = vec3(0.89, 0.83, 0.62); } // beach: pale dry sand
-    else if (b == 1) { contrast = 1.00; patchAmt = 0.45; bumpAmt = 0.30; rough = 0.95; patchCol = vec3(0.42, 0.62, 0.28); } // grassland: light grass
+    else if (b == 1) { contrast = 0.80; patchAmt = 0.10; bumpAmt = 0.30; rough = 1.0; patchCol = vec3(0.42, 0.62, 0.28); } // grassland: light grass
     else if (b == 2) { contrast = 1.05; patchAmt = 0.45; bumpAmt = 0.35; rough = 0.95; patchCol = vec3(0.18, 0.40, 0.28); } // forest: brown leaf litter
     else if (b == 3) { contrast = 1.05; patchAmt = 0.40; bumpAmt = 0.45; rough = 0.93; patchCol = vec3(0.13, 0.42, 0.35); } // pine forest: dark needle floor
     else if (b == 4) { contrast = 1.20; patchAmt = 0.50; bumpAmt = 0.35; rough = 0.97; patchCol = vec3(0.82, 0.74, 0.42); } // dry plains: straw
@@ -267,7 +267,7 @@ void fragment() {
 
     ROUGHNESS = clamp(rough + (d2.g - 0.5) * 0.12, 0.0, 1.0);
     METALLIC = 0.0;
-    SPECULAR = 0.4;
+    SPECULAR = (b == 1 || b == 2 || b == 3) ? 0.1 : 0.4;
     ALBEDO = clamp(albedo, 0.0, 1.0);
 }
 ";

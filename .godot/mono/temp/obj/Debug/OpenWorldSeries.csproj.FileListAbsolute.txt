@@ -14,3 +14,4 @@
 /home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.pdb
 /home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/OpenWorldSeries.genruntimeconfig.cache
 /home/sandbox/ows/repo/.godot/mono/temp/obj/Debug/ref/OpenWorldSeries.dll
+/home/sandbox/ows/repo/.godot/mono/temp/bin/Debug/GodotSharpEditor.dll

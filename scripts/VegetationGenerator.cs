@@ -65,7 +65,7 @@ void vertex() {
 }
 
 void fragment() {
-    ALBEDO = COLOR.rgb * vec3(1.35, 1.22, 1.1); // vertex color x per-instance tint, as before
+    ALBEDO = COLOR.rgb * vec3(1.05, 1.12, 0.98); // vertex color x per-instance tint, as before
     ROUGHNESS = 1.0;
 }
 ";
@@ -159,7 +159,7 @@ void fragment(){float sun=0.65+0.35*max(dot(normalize(NORMAL),normalize(vec3(-0.
         _animeLeafMat = new ShaderMaterial { Shader = new Shader { Code = @"
 shader_type spatial;
 render_mode unshaded;
-void fragment(){ vec3 c = min(COLOR.rgb * 1.26,vec3(1.0)); float g = dot(c,vec3(0.299,0.587,0.114)); ALBEDO = mix(vec3(g),c,0.96); ROUGHNESS = 1.0; }
+void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 0.50 ? vec3(0.25,0.51,0.33) : (l < 0.68 ? vec3(0.37,0.67,0.37) : vec3(0.56,0.81,0.45)); ALBEDO = c; ROUGHNESS = 1.0; SPECULAR = 0.0; }
 " } };
         _grassMat = new ShaderMaterial { Shader = new Shader { Code = GrassWindShaderCode } };
 
@@ -261,11 +261,11 @@ void fragment(){ vec3 c = min(COLOR.rgb * 1.26,vec3(1.0)); float g = dot(c,vec3(
             float gs = 0.55f + (float)TerrainNoise.Hash2(i, 907) * 0.75f;
             var basis = new Basis(Vector3.Up, (float)TerrainNoise.Hash2(i, 941) * Mathf.Tau).Scaled(new Vector3(gs, gs, gs));
             // Phase 4: grass follows the biome under it (position math unchanged)
-            var gcol = new Color("6da244").Lerp(new Color("9cc25e"), (float)TerrainNoise.Hash2(i, 953));
+            var gcol = new Color("6da244").Lerp(new Color("86b650"), (float)TerrainNoise.VNoise(gx * 0.012 + 5, gz * 0.012 + 9) * 0.6f);
             var gbiome = BiomeGenerator.BiomeAt(gx, gz, gh, 0.2f);
             if(WorldSeedManager.GeneratorVersion>=2 && gbiome is Biome.Desert or Biome.Beach or Biome.Rocky or Biome.SnowPeaks)continue;
-            if (gbiome == Biome.DryPlains) gcol = gcol.Lerp(new Color("b3a45a"), 0.55f);
-            else if (gbiome == Biome.Forest) gcol = gcol.Lerp(new Color("4a7a34"), 0.40f);
+            if (gbiome == Biome.DryPlains) gcol = gcol.Lerp(new Color("a3ad56"), 0.25f);
+            else if (gbiome == Biome.Forest) gcol = gcol.Lerp(new Color("4a7a34"), 0.25f);
             else if (gbiome == Biome.PineForest) gcol = gcol.Lerp(new Color("5d8a4e"), 0.30f);
             int q = (gx >= 0 ? 1 : 0) + (gz >= 0 ? 2 : 0);
             quadT[q].Add(new Transform3D(basis, new Vector3(gx, gh, gz)));

@@ -1,12 +1,12 @@
 {
   "version": 2,
-  "dgSpecHash": "RNhetv3+6KI=",
+  "dgSpecHash": "uQoOTCZCoT8=",
   "success": true,
   "projectFilePath": "/home/sandbox/ows/repo/OpenWorldSeries.csproj",
   "expectedPackageFiles": [
     "/home/sandbox/.nuget/packages/godot.sourcegenerators/4.7.0/godot.sourcegenerators.4.7.0.nupkg.sha512",
     "/home/sandbox/.nuget/packages/godotsharp/4.7.0/godotsharp.4.7.0.nupkg.sha512",
-    "/home/sandbox/.nuget/packages/microsoft.netcore.app.runtime.mono.android-arm/9.0.23/microsoft.netcore.app.runtime.mono.android-arm.9.0.23.nupkg.sha512"
+    "/home/sandbox/.nuget/packages/godotsharpeditor/4.7.0/godotsharpeditor.4.7.0.nupkg.sha512"
   ],
   "logs": []
 }

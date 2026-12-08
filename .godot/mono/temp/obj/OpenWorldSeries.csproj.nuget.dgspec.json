@@ -54,6 +54,11 @@
               "target": "Package",
               "version": "[4.7.0, )",
               "autoReferenced": true
+            },
+            "GodotSharpEditor": {
+              "target": "Package",
+              "version": "[4.7.0, )",
+              "autoReferenced": true
             }
           },
           "imports": [
@@ -67,23 +72,12 @@
           ],
           "assetTargetFallback": true,
           "warn": true,
-          "downloadDependencies": [
-            {
-              "name": "Microsoft.NETCore.App.Runtime.Mono.android-arm",
-              "version": "[9.0.23, 9.0.23]"
-            }
-          ],
           "frameworkReferences": {
             "Microsoft.NETCore.App": {
               "privateAssets": "all"
             }
           },
           "runtimeIdentifierGraphPath": "/home/sandbox/ows/dotnet/sdk/9.0.321/PortableRuntimeIdentifierGraph.json"
-        }
-      },
-      "runtimes": {
-        "android-arm": {
-          "#import": []
         }
       }
     }
