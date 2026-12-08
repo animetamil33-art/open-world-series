@@ -111,6 +111,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsriver")>=0)AddChild(new RiverProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owssavetime")>=0)AddChild(new SaveTimeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsaxe")>=0)AddChild(new AxeProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
         ApplySave(WorldSaveManager.Load(CurrentSavePath), silent: true);
         SetState(GameState.Menu);
         if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
@@ -449,6 +450,7 @@ public partial class Main : Node3D
         PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
         var tr = PlayerNode.NearestTreeInView(World.Vegetation.Trees);
         if (tr == null) { Ui.Say("No tree in reach"); return; }
+        if(AxeEquipped)PlayerNode.SwingAxe();
         tr.Hp-=WorldRules.ChopDamage(_world)+(AxeEquipped?WorldRules.AxeBonus:0);
         ShakeTree(tr, PlayerNode.Position);
 
@@ -562,8 +564,22 @@ public partial class Main : Node3D
         g.CreateTween().TweenProperty(g, "scale", Vector3.One, 0.7).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
     }
 
+    public void NormalizeItems()
+    {
+        foreach(var item in new[]{"wood","campfire","axe"})
+        {
+            int count=item=="wood"?Wood:item=="campfire"?PackedCampfires:HasAxe?1:0;
+            bool kept=false;
+            for(int i=0;i<9;i++)if(HotbarItems[i]==item){if(count>0&&!kept)kept=true;else HotbarItems[i]="";}
+            for(int i=0;i<33;i++)if(InventoryItems[i]==item){if(count>0&&!kept)kept=true;else InventoryItems[i]=null;}
+            if(count>0&&!kept)for(int i=0;i<33;i++)if(string.IsNullOrEmpty(InventoryItems[i])){InventoryItems[i]=item;break;}
+        }
+        for(int i=0;i<9;i++)if(HotbarItems[i]!=""&&HotbarItems[i]!="wood"&&HotbarItems[i]!="campfire"&&HotbarItems[i]!="axe")HotbarItems[i]="";
+    }
     public void RefreshHud()
     {
+        NormalizeItems();
+        if(PlayerNode?.AxeView!=null)PlayerNode.AxeView.Visible=AxeEquipped&&State==GameState.Game;
         Ui.WoodLabel.Text = $"Wood: {Wood} / {WorldSettings.WoodNeed}";
         Ui.SetWoodCount(Wood);
         Ui.Quickbar.Refresh(this);Ui.BackpackRoot.Refresh();
@@ -690,6 +706,7 @@ public partial class Main : Node3D
         HotbarItems=new[]{"","","","","","","","",""};
         if(d.hotbarItems!=null)for(int i=0;i<Mathf.Min(9,d.hotbarItems.Length);i++)HotbarItems[i]=d.hotbarItems[i] is "wood" or "campfire" or "axe"?d.hotbarItems[i]:"";
         Won = d.won;
+        NormalizeItems();
         if (d.fire != null && Campfire == null) PlaceCampfire(d.fire.x, d.fire.z);
         RefreshHud();
         if (!silent) Ui.Say("Saved game loaded");

@@ -24,7 +24,7 @@ public partial class AxeProbe:Node
   Check(Game.HotbarItems[Game.SelectedSlot]=="axe"&&Game.AxeEquipped,"axe on first free shortcut and equipped");
   Check(ui.CraftAxeBtn.Disabled,"cannot craft a second axe");
   ui.Tab(0);ui.Refresh();await Frames(6);await Draw();Shot("3-satchel");
-  Check(Game.InventoryItems.Contains("axe"),"axe appears in satchel");
+  Check(Game.InventoryItems.Count(x=>x=="axe")+Game.HotbarItems.Count(x=>x=="axe")==1,"axe appears in exactly one place");
   ui.Hide();Game.Ui.BackpackRoot.Visible=false;await Frames(4);
   var tree=Game.World.Vegetation.Trees.OrderBy(t=>t.Position.DistanceSquaredTo(new Vector3(6,0,6))).First();
   var p=tree.GlobalPosition;tree.Basis=Basis.Identity;tree.Hp=3;tree.Visible=true;Game.PlayerNode.Position=p+new Vector3(0,1.65f,3);Game.PlayerNode.Cam.LookAt(p+Vector3.Up*1.2f);await Frames(35);
@@ -34,7 +34,7 @@ public partial class AxeProbe:Node
   Check(without>=1&&withAxe==without+WorldRules.AxeBonus,"axe adds exactly the bonus damage");
   tree.Hp=hp0;Game.SelectedSlot=Array.IndexOf(Game.HotbarItems,"axe");
   Check(Game.SaveGame(),"save with axe");var d=WorldSaveManager.Load(Game.CurrentSavePath);
-  Check(d.axe==true&&d.inventoryItems.Contains("axe")&&d.hotbarItems.Contains("axe"),"axe round-trips in save");
+  Check(d.axe==true&&d.inventoryItems.Count(x=>x=="axe")+d.hotbarItems.Count(x=>x=="axe")==1,"axe round-trips in save");
   Game.HasAxe=false;Game.ApplySave(d,true);Check(Game.HasAxe&&Game.AxeEquipped,"axe restored on load");
   var old=new WorldSaveManager.SaveData{wood=4,hotbarItems=new string[9],inventoryItems=new string[33]};
   string path="user://probe_axe_old.json";

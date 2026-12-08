@@ -49,6 +49,11 @@ public partial class Player : CharacterBody3D
         Cam = new Camera3D { Name = "PlayerCam", Fov = BaseFov, Near = 0.1f, Far = 600f, Current = false };
         Cam.CullMask=1; // Head/hair are layer2, never drawn inside our own camera.
         AddChild(Cam);
+        AxeView=new Node3D{Name="AxeView",Position=new Vector3(0.3f,-0.3f,-0.7f),Visible=false,Scale=Vector3.One*0.6f};
+        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.05f,0.52f,0.05f)},new Color("8a5c34"),new Vector3(0,0.06f,0)));
+        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.2f,0.16f,0.03f)},new Color("8f98a3"),new Vector3(-0.1f,0.26f,0)));
+        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.06f,0.15f,0.05f)},new Color("5d6670"),new Vector3(0.02f,0.27f,0)));
+        AxeView.RotationDegrees=new Vector3(8,-14,-18);Cam.AddChild(AxeView);
         Body=new ExplorerModel{Name="ExplorerBody",Position=new Vector3(0,-WorldSettings.EyeHeight,0f),FirstPerson=true};AddChild(Body);
         Position = WorldSpawnManager.SpawnPoint;
         Yaw = WorldSpawnManager.SpawnYaw;
@@ -63,6 +68,10 @@ public partial class Player : CharacterBody3D
     }
 
     /// <summary>Camera kick: a quick pitch/roll jolt that springs back, plus optional shake.</summary>
+    public Node3D AxeView;float _swingT=-1f;const float SwingTime=0.3f;
+    static MeshInstance3D AxePart(Mesh m,Color c,Vector3 pos)=>new MeshInstance3D{Mesh=m,Position=pos,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,MaterialOverride=new StandardMaterial3D{AlbedoColor=c,ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,NoDepthTest=true,RenderPriority=10}};
+    public void SwingAxe(){if(AxeView!=null&&AxeView.Visible)_swingT=0f;}
+    public void UpdateAxe(float dt){if(AxeView==null)return;float k=0;if(_swingT>=0){_swingT+=dt;if(_swingT>=SwingTime)_swingT=-1f;else k=Mathf.Sin(_swingT/SwingTime*Mathf.Pi);}AxeView.RotationDegrees=new Vector3(8-70*k,-14+10*k,-18-8*k);AxeView.Position=new Vector3(0.3f-0.08f*k,-0.3f+0.04f*k,-0.7f-0.1f*k);}
     public void Kick(float pitch, float roll = 0f, float shake = 0f)
     {
         _kickPitch += pitch;
@@ -74,6 +83,7 @@ public partial class Player : CharacterBody3D
 
     public override void _Process(double delta)
     {
+        UpdateAxe((float)delta);
         SolidContact = false;
         if (GetParent() is Main main && (main.WaitingForSpawnTerrain || main.State != GameState.Game || main.Ui.PauseRoot.Visible || main.Ui.SettingsRoot.Visible || main.Ui.GameExitDlg.Visible || main.Ui.BackpackRoot.Visible))
         { MoveX = MoveY = 0; WantsJump = false; return; }
