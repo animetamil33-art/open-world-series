@@ -24,7 +24,7 @@ public partial class Main : Node3D
     public float Health=WorldRules.MaxHealth;
     public bool Hurting;
     public System.Random Rng=new();
-    public PickupField Pickups;
+    public PickupField Pickups;public BuildSystem Build;
     public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick","pickaxe"};
     public static bool IsItemId(string s)=>System.Array.IndexOf(ItemIds,s)>=0;
     public int ItemCount(string item)=>item switch{"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"pickaxe"=>HasPickaxe?1:0,"stone"=>Stone,"stick"=>Stick,_=>0};
@@ -114,6 +114,7 @@ public partial class Main : Node3D
         _water = FindDeep<WaterGenerator>(World);
         Pickups = new PickupField { Name = "Pickups", Game = this };
         AddChild(Pickups);
+        Build=new BuildSystem{Name="Build",Game=this};AddChild(Build);
         Ui.Map.Who = PlayerNode; Ui.Map.Trees = World.Vegetation.Trees;
         Ui.WoodLabel.Visible = false;
         LoadSettings();
@@ -130,6 +131,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspickup")>=0)AddChild(new PickupProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstoneshow")>=0)AddChild(new StoneShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshit")>=0)AddChild(new HitProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuild")>=0)AddChild(new BuildProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshead")>=0)AddChild(new HeadProbe{Game=this});
@@ -381,6 +383,7 @@ public partial class Main : Node3D
         Ui.JumpBtn.ButtonDown += () => {PlayerNode.WantsJump = true;PlayerNode.FlyUp=true;};
         Ui.JumpBtn.ButtonUp+=()=>PlayerNode.FlyUp=false;
         Ui.CraftBtn.Pressed += Craft;
+        Build.BuildUi();
         Ui.BackpackRoot.Game=this;
         Ui.BackpackRoot.Craft.Pressed+=CraftPacked;
         Ui.BackpackRoot.Place.Pressed+=PlacePacked;
@@ -692,7 +695,7 @@ public partial class Main : Node3D
         {
             x = PlayerNode.X, z = PlayerNode.Z,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
-            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
         if (Campfire != null)
             d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
@@ -795,7 +798,7 @@ public partial class Main : Node3D
         if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;
-        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);
+        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);Build?.Reset(d.structures);
         if (d.gameMinutes.HasValue && d.gameMinutes.Value >= 0) GameMinutes = d.gameMinutes.Value;
         PackedCampfires=Mathf.Clamp(d.packedCampfires,0,1);SelectedSlot=Mathf.Clamp(d.selectedSlot,0,8);
         InventoryItems=new string[33];
