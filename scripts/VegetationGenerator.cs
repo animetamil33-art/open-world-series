@@ -159,7 +159,7 @@ void fragment(){float sun=0.65+0.35*max(dot(normalize(NORMAL),normalize(vec3(-0.
         _animeLeafMat = new ShaderMaterial { Shader = new Shader { Code = @"
 shader_type spatial;
 render_mode unshaded;
-void fragment(){ ALBEDO = min(COLOR.rgb * 1.32,vec3(1.0)); ROUGHNESS = 1.0; }
+void fragment(){ vec3 c = min(COLOR.rgb * 1.26,vec3(1.0)); float g = dot(c,vec3(0.299,0.587,0.114)); ALBEDO = mix(vec3(g),c,0.96); ROUGHNESS = 1.0; }
 " } };
         _grassMat = new ShaderMaterial { Shader = new Shader { Code = GrassWindShaderCode } };
 
@@ -776,7 +776,7 @@ void fragment(){ ALBEDO = min(COLOR.rgb * 1.32,vec3(1.0)); ROUGHNESS = 1.0; }
         }
 
         public static Color AnimeLeafColor(float up,double seed){
-            var dark=new Color("246d5c");var middle=new Color("59b940");var sun=new Color("d2fa67");
+            var dark=new Color("3f8a58");var middle=new Color("62b95e");var sun=new Color("b2e07e");
             float t=Mathf.Clamp((up+.45f)/1.4f,0,1);
             var color=t<.48f?dark.Lerp(middle,t/.48f):middle.Lerp(sun,(t-.48f)/.52f);
             return color.Lightened((float)TerrainNoise.Hash2(seed,91)*.08f);
