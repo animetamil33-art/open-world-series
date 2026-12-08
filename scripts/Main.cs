@@ -20,11 +20,21 @@ public partial class Main : Node3D
     public GameState State = GameState.Menu;
 
     public const float StickZoneRight = 0.33f, StickZoneTop = 0.51f;   // fractions of the viewport (from the user's marked screenshot)
-    public int Wood;
+    public int Wood,Stone,Stick;
+    public float Health=WorldRules.MaxHealth;
+    public bool Hurting;
+    public System.Random Rng=new();
+    public PickupField Pickups;
+    public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick"};
+    public static bool IsItemId(string s)=>System.Array.IndexOf(ItemIds,s)>=0;
+    public int ItemCount(string item)=>item switch{"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"stone"=>Stone,"stick"=>Stick,_=>0};
+    public bool HasHealth=>!Creative;
+    public bool HandsTooHurt=>HasHealth&&Health<=WorldRules.HurtFloor;
     public bool HasAxe;
     public bool AxeEquipped=>HasAxe&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="axe";
     public int AxeCost=>WorldRules.AxeCost(_world);
-    public bool CraftAxe(){if(HasAxe||Wood<AxeCost)return false;Wood-=AxeCost;HasAxe=true;for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="axe";SelectedSlot=i;break;}RefreshHud();return true;}
+    public int AxeStoneCost=>WorldRules.AxeStoneCost(_world);
+    public bool CraftAxe(){if(HasAxe||Wood<AxeCost||Stone<AxeStoneCost)return false;Wood-=AxeCost;Stone-=AxeStoneCost;HasAxe=true;for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="axe";SelectedSlot=i;break;}RefreshHud();return true;}
     public int PackedCampfires,SelectedSlot;
     public string[] InventoryItems=new string[33];
     public string[] HotbarItems={"","","","","","","","",""};
@@ -98,6 +108,8 @@ public partial class Main : Node3D
         AddChild(_menuCam);
 
         _water = FindDeep<WaterGenerator>(World);
+        Pickups = new PickupField { Name = "Pickups", Game = this };
+        AddChild(Pickups);
         Ui.Map.Who = PlayerNode; Ui.Map.Trees = World.Vegetation.Trees;
         Ui.WoodLabel.Visible = false;
         LoadSettings();
@@ -111,6 +123,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsriver")>=0)AddChild(new RiverProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owssavetime")>=0)AddChild(new SaveTimeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsaxe")>=0)AddChild(new AxeProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspickup")>=0)AddChild(new PickupProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshead")>=0)AddChild(new HeadProbe{Game=this});
         ApplySave(WorldSaveManager.Load(CurrentSavePath), silent: true);
@@ -449,18 +462,25 @@ public partial class Main : Node3D
     {
         if (State != GameState.Game || WaitingForSpawnTerrain || Ui.PauseRoot.Visible || Ui.SettingsRoot.Visible || Ui.GameExitDlg.Visible || Ui.BackpackRoot.Visible) return;
         PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
+        var pick = Pickups?.Aimed(PlayerNode.Cam);
+        if (pick != null) { TakePickup(pick); return; }
         var tr = PlayerNode.NearestTreeInView(World.Vegetation.Trees);
-        if (tr == null) { Ui.Say("No tree in reach"); return; }
-        if(AxeEquipped)PlayerNode.SwingAxe();
-        tr.Hp-=WorldRules.ChopDamage(_world)+(AxeEquipped?WorldRules.AxeBonus:0);
+        if (tr == null) { Ui.Say(Pickups!=null&&Pickups.Aimed(PlayerNode.Cam)==null?"Nothing in reach":"No tree in reach"); return; }
+        bool axeHit=AxeEquipped;
+        if (!axeHit && HandsTooHurt) { Ui.Say("Too hurt to punch the tree. Rest, or use an axe."); return; }
+        if(axeHit)PlayerNode.SwingAxe();
+        int damage=WorldRules.ChopDamage(_world)+(axeHit?WorldRules.AxeBonus:0);
+        tr.Hp-=damage;
         ShakeTree(tr, PlayerNode.Position);
+        int gained=Creative?WorldRules.WoodYield(_world):axeHit?WorldRules.AxeWood(Rng):WorldRules.HandWood(Rng);
+        Wood+=gained;
+        if(!axeHit&&HasHealth){Health=Mathf.Max(0,Health-WorldRules.HandHurt);Ui.HurtFlash();}
 
         // wood chips fly back toward the player from the hit point
         var hitPos = new Vector3(tr.X, TerrainNoise.HeightAtFar(tr.X, tr.Z) + 1.3f, tr.Z);
         Vector3 toPlayer = PlayerNode.Position - hitPos;
         toPlayer.Y = 0;
         toPlayer = toPlayer.Normalized();
-        bool axeHit=AxeEquipped;
         Fx.Burst(this, hitPos + toPlayer * 0.35f, new Color("b98a52"), axeHit?24:12, axeHit?5.5f:4.5f, 0.07f, 0.55f,
             toPlayer + Vector3.Up * 0.5f, 55f);
         if(axeHit){Fx.Burst(this, hitPos + toPlayer * 0.3f, new Color("e0c08a"), 8, 3.2f, 0.045f, 0.4f, toPlayer + Vector3.Up * 0.8f, 70f);PlayerNode.Kick(-0.03f,0f,0.12f);}
@@ -469,14 +489,26 @@ public partial class Main : Node3D
         if (tr.Hp <= 0)
         {
             tr.Visible = false;
-            Wood += WorldRules.WoodYield(_world);
             FellTree(tr);
-            Ui.Say($"+{WorldRules.WoodYield(_world)} wood");
+            Ui.Say($"+{gained} wood. Tree down");
         }
         else
         {
-            Ui.Say($"Chop! ({tr.Hp} left)");
+            int left=Mathf.CeilToInt(tr.Hp/(float)damage);
+            Ui.Say($"+{gained} wood  ({left} more {(left==1?"hit":"hits")})");
         }
+        RefreshHud();
+    }
+
+    /// <summary>Hand pickup of a small stone or stick lying on the ground.</summary>
+    public void TakePickup(PickupField.Item it)
+    {
+        int n=1;
+        if(it.Kind=="stone")Stone+=n;else Stick+=n;
+        Pickups.Remove(it);
+        Fx.Burst(this, it.Pos+Vector3.Up*0.15f, it.Kind=="stone"?new Color("b5b1a8"):new Color("a77c4d"), 8, 2.2f, 0.04f, 0.4f, Vector3.Up, 60f);
+        Ui.Reticle.Hit();
+        Ui.Say($"+{n} {it.Kind}");
         RefreshHud();
     }
 
@@ -569,15 +601,15 @@ public partial class Main : Node3D
 
     public void NormalizeItems()
     {
-        foreach(var item in new[]{"wood","campfire","axe"})
+        foreach(var item in ItemIds)
         {
-            int count=item=="wood"?Wood:item=="campfire"?PackedCampfires:HasAxe?1:0;
+            int count=ItemCount(item);
             bool kept=false;
             for(int i=0;i<9;i++)if(HotbarItems[i]==item){if(count>0&&!kept)kept=true;else HotbarItems[i]="";}
             for(int i=0;i<33;i++)if(InventoryItems[i]==item){if(count>0&&!kept)kept=true;else InventoryItems[i]=null;}
             if(count>0&&!kept)for(int i=0;i<33;i++)if(string.IsNullOrEmpty(InventoryItems[i])){InventoryItems[i]=item;break;}
         }
-        for(int i=0;i<9;i++)if(HotbarItems[i]!=""&&HotbarItems[i]!="wood"&&HotbarItems[i]!="campfire"&&HotbarItems[i]!="axe")HotbarItems[i]="";
+        for(int i=0;i<9;i++)if(HotbarItems[i]!=""&&!IsItemId(HotbarItems[i]))HotbarItems[i]="";
     }
     public void RefreshHud()
     {
@@ -598,7 +630,7 @@ public partial class Main : Node3D
         {
             x = PlayerNode.X, z = PlayerNode.Z,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
-            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
         if (Campfire != null)
             d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
@@ -701,13 +733,13 @@ public partial class Main : Node3D
         if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;
-        Wood = d.wood;HasAxe=d.axe==true;
+        Wood = d.wood;HasAxe=d.axe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);
         if (d.gameMinutes.HasValue && d.gameMinutes.Value >= 0) GameMinutes = d.gameMinutes.Value;
         PackedCampfires=Mathf.Clamp(d.packedCampfires,0,1);SelectedSlot=Mathf.Clamp(d.selectedSlot,0,8);
         InventoryItems=new string[33];
-        if(d.inventoryItems!=null)for(int i=0;i<Mathf.Min(33,d.inventoryItems.Length);i++)InventoryItems[i]=d.inventoryItems[i] is "wood" or "campfire" or "axe"?d.inventoryItems[i]:null;
+        if(d.inventoryItems!=null)for(int i=0;i<Mathf.Min(33,d.inventoryItems.Length);i++)InventoryItems[i]=IsItemId(d.inventoryItems[i])?d.inventoryItems[i]:null;
         HotbarItems=new[]{"","","","","","","","",""};
-        if(d.hotbarItems!=null)for(int i=0;i<Mathf.Min(9,d.hotbarItems.Length);i++)HotbarItems[i]=d.hotbarItems[i] is "wood" or "campfire" or "axe"?d.hotbarItems[i]:"";
+        if(d.hotbarItems!=null)for(int i=0;i<Mathf.Min(9,d.hotbarItems.Length);i++)HotbarItems[i]=IsItemId(d.hotbarItems[i])?d.hotbarItems[i]:"";
         Won = d.won;
         NormalizeItems();
         if (d.fire != null && Campfire == null) PlaceCampfire(d.fire.x, d.fire.z);
@@ -871,7 +903,12 @@ public partial class Main : Node3D
             Sun.Position = new Vector3(PlayerNode.X, 0, PlayerNode.Z);
             // crosshair reacts to what the player is doing
             var rt = Ui.Reticle;
-            rt.Target = PlayerNode.NearestTreeInView(World.Vegetation.Trees) != null;
+            Pickups?.Tick(PlayerNode.Position,delta);
+            var aimedPick = Pickups?.Aimed(PlayerNode.Cam);
+            rt.Target = aimedPick != null || PlayerNode.NearestTreeInView(World.Vegetation.Trees) != null;
+            Ui.ChopBtn.Text = aimedPick != null ? "TAKE" : "CHOP";
+            if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
+            Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);
             // splash when the player wades into the sea
             bool wet = TerrainNoise.HeightAtFar(PlayerNode.X, PlayerNode.Z) < WorldSettings.WaterY;

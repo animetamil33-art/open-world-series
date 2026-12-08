@@ -22,6 +22,9 @@ public partial class GameUI : CanvasLayer
     public Button BackpackClose;
     private readonly System.Collections.Generic.List<Label> _woodCounts = new();
     public Crosshair Reticle;
+    public HealthBar Health;
+    public void SetHealth(float fraction,bool show){if(Health==null)return;Health.Fraction=fraction;Health.Visible=show&&Reticle!=null&&Reticle.Visible;}
+    public void HurtFlash()=>Health?.Flash();
     // menu
     public Control MenuRoot, WorldsRoot;
     public VBoxContainer WorldsList;
@@ -198,6 +201,8 @@ public partial class GameUI : CanvasLayer
         CrossLabel.Visible = false;   // replaced by the animated Crosshair below
         Reticle = new Crosshair { Name = "Reticle" };
         _hud.AddChild(Reticle);
+        Health = new HealthBar { Name = "HealthBar", Visible = false };
+        _hud.AddChild(Health);
 
         MsgLabel = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         MsgLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);

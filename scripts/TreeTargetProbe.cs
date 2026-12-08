@@ -14,7 +14,7 @@ public partial class TreeTargetProbe:Node
  {
   await Frames(12);Game.SetState(GameState.Game);p=Game.PlayerNode;p.SetProcess(false);
   tree=Game.World.Vegetation.Trees.Where(t=>t.Hp>0).OrderBy(t=>t.Position.LengthSquared()).First();
-  p.Position=tree.GlobalPosition+new Vector3(0,1.65f,3);tree.Hp=3;Aim();await Frames();
+  p.Position=tree.GlobalPosition+new Vector3(0,1.65f,3);tree.Hp=ResourceGenerator.MaxHp;Aim();await Frames();
   Check(Target()==tree,"center ray on visible trunk targets tree");Shot("trunk");
   var data=FileAccess.FileExists(Game.CurrentSavePath)?FileAccess.GetFileAsBytes(Game.CurrentSavePath):Array.Empty<byte>();
   Aim(.4f);await Frames();Check(Target()==null&&!Game.Ui.Reticle.Target,"off-trunk grass aim does not highlight");Shot("grass");
@@ -26,10 +26,12 @@ public partial class TreeTargetProbe:Node
   var at=GetViewport().GetVisibleRect().Size*new Vector2(.65f,.42f);
   Input.ParseInputEvent(new InputEventScreenTouch{Index=7,Position=at,Pressed=true});await Frames();Input.ParseInputEvent(new InputEventScreenTouch{Index=7,Position=at,Pressed=false});await Frames();Check(tree.Hp==hp&&Game.Wood==wood,"ordinary look tap never chops a targeted tree");
   string mode=Game.CurrentWorld.mode,difficulty=Game.CurrentWorld.difficulty;Game.CurrentWorld.mode="survival";Game.CurrentWorld.difficulty="normal";
-  Aim();await Frames();Game.Ui.ChopBtn.EmitSignal(BaseButton.SignalName.Pressed);Check(tree.Hp==2&&Game.Wood==wood,"normal survival first deliberate CHOP leaves tree standing");
-  await Frames(35);Aim();await Frames();Game.Ui.ChopBtn.EmitSignal(BaseButton.SignalName.Pressed);Check(tree.Hp==1&&Game.Wood==wood,"normal survival second deliberate CHOP leaves tree standing");
-  await Frames(35);Aim();await Frames();Game.Ui.ChopBtn.EmitSignal(BaseButton.SignalName.Pressed);Check(tree.Hp<=0&&Game.Wood==wood+3,"normal survival third deliberate CHOP harvests once");
-  await Frames(35);tree.Basis=Basis.Identity;tree.Hp=3;tree.Visible=true;Game.CurrentWorld.mode="creative";Aim();await Frames();Game.Chop();Check(tree.Hp<=0,"existing creative instant-harvest rule retained");
+  Game.Health=WorldRules.MaxHealth;int hits=0,h0=(int)Game.Health;bool leftStanding=true;
+  for(;hits<30&&tree.Hp>0;hits++){await Frames(hits==0?1:35);Aim();await Frames();int before=tree.Hp;Game.Ui.ChopBtn.EmitSignal(BaseButton.SignalName.Pressed);if(tree.Hp<=0&&hits<ResourceGenerator.MaxHp-1)leftStanding=false;if(tree.Hp!=before-1)leftStanding=false;}
+  Check(hits==ResourceGenerator.MaxHp&&tree.Hp<=0&&leftStanding,$"normal survival bare hands need exactly {ResourceGenerator.MaxHp} hits (took {hits})");
+  Check(Game.Wood>=wood+hits&&Game.Wood<=wood+3*hits,$"bare-hand wood is 1-3 per hit (got {Game.Wood-wood} in {hits} hits)");
+  Check(Game.Health<h0-15,$"bare-hand hits cost health (100 -> {Game.Health:0.0})");
+  await Frames(35);tree.Basis=Basis.Identity;tree.Hp=ResourceGenerator.MaxHp;tree.Visible=true;Game.CurrentWorld.mode="creative";Aim();await Frames();Game.Chop();Check(tree.Hp<=0,"existing creative instant-harvest rule retained");
   Game.CurrentWorld.mode=mode;Game.CurrentWorld.difficulty=difficulty;
   Check(data.Length==0?!FileAccess.FileExists(Game.CurrentSavePath):data.SequenceEqual(FileAccess.GetFileAsBytes(Game.CurrentSavePath)),"aim and action checks do not write saved gameplay");
   GD.Print($"OWSAIMDONE pass={pass} fail={fail}");GetTree().Quit(fail==0?0:1);

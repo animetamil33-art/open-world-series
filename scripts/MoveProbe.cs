@@ -54,7 +54,7 @@ public partial class MoveProbe:Node
   ui.Visible=false;Game.Ui.BackpackRoot.Visible=false;Game.HasAxe=true;Game.HotbarItems=new[]{"axe","","","","","","","",""};Game.SelectedSlot=0;Game.Wood=3;Game.RefreshHud();
   Check(Game.PlayerNode.AxeView.Visible,"axe view shown when axe equipped");
   var tree=Game.World.Vegetation.Trees.OrderBy(t=>t.Position.DistanceSquaredTo(new Vector3(6,0,6))).First();var p=tree.GlobalPosition;
-  tree.Basis=Basis.Identity;tree.Hp=3;tree.Visible=true;Game.PlayerNode.Position=p+new Vector3(0,1.65f,3);Game.PlayerNode.Cam.LookAt(p+Vector3.Up*1.2f);await Frames(35);await Draw();Shot("b52-axe-idle");
+  tree.Basis=Basis.Identity;tree.Hp=ResourceGenerator.MaxHp;tree.Visible=true;Game.PlayerNode.Position=p+new Vector3(0,1.65f,3);Game.PlayerNode.Cam.LookAt(p+Vector3.Up*1.2f);await Frames(35);await Draw();Shot("b52-axe-idle");
   Game.Chop();Game.PlayerNode.UpdateAxe(0.15f);await Frames(2);await Draw();Shot("b52-axe-swing");
   await Frames(30);
   Game.SelectedSlot=1;Game.RefreshHud();Check(!Game.PlayerNode.AxeView.Visible,"axe view hidden when another slot selected");

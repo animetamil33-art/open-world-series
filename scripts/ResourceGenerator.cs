@@ -6,7 +6,7 @@ namespace OpenWorldSeries;
 public partial class ResourceGenerator : Node3D
 {
     public int Id;
-    public const int MaxHp = 3;
+    public const int MaxHp = 8;
     /// <summary>UTC ms when the tree was felled, 0 while standing. Drives regrowth.</summary>
     public long FelledAtMs;
     private int _hp = MaxHp;

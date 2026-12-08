@@ -13,21 +13,23 @@ public partial class AxeProbe:Node
  {
   await Frames(12);Game.SetState(GameState.Game);Game.PlayerNode.SetProcess(false);Game.World.Vegetation.SwayEnabled=false;
   string sp=Game.CurrentSavePath;byte[] orig=sp!=null&&FileAccess.FileExists(sp)?FileAccess.GetFileAsBytes(sp):null;
-  Game.HasAxe=false;Game.Wood=Game.AxeCost-1;
+  Game.HasAxe=false;Game.Stone=Game.AxeStoneCost;Game.Wood=Game.AxeCost-1;
   if(Game.AxeCost>0)Check(!Game.CraftAxe()&&!Game.HasAxe,"cannot craft without enough wood");
-  Game.Wood=9;Game.HasAxe=false;for(int i=0;i<9;i++)Game.HotbarItems[i]="";
+  Game.Wood=9;Game.Stone=Game.AxeStoneCost-1;Game.HasAxe=false;for(int i=0;i<9;i++)Game.HotbarItems[i]="";
+  if(Game.AxeStoneCost>0)Check(!Game.CraftAxe()&&!Game.HasAxe,"cannot craft with wood but not enough stone");
+  Game.Stone=Game.AxeStoneCost+1;
   var ui=Game.Ui.BackpackRoot;ui.Open();ui.Tab(1);await Frames(6);await Draw();Shot("1-blueprints");
   ui.AxeChoice.EmitSignal(Button.SignalName.Pressed);await Frames(6);await Draw();Shot("2-axe-recipe");
   Check(!ui.CraftAxeBtn.Disabled,"craft button enabled with wood");
   ui.CraftAxeBtn.EmitSignal(Button.SignalName.Pressed);await Frames(6);
-  Check(Game.HasAxe&&Game.Wood==9-Game.AxeCost,"axe crafted and wood spent");
+  Check(Game.HasAxe&&Game.Wood==9-Game.AxeCost&&Game.Stone==1,"axe crafted, wood and stone spent");
   Check(Game.HotbarItems[Game.SelectedSlot]=="axe"&&Game.AxeEquipped,"axe on first free shortcut and equipped");
   Check(ui.CraftAxeBtn.Disabled,"cannot craft a second axe");
   ui.Tab(0);ui.Refresh();await Frames(6);await Draw();Shot("3-satchel");
   Check(Game.InventoryItems.Count(x=>x=="axe")+Game.HotbarItems.Count(x=>x=="axe")==1,"axe appears in exactly one place");
   ui.Hide();Game.Ui.BackpackRoot.Visible=false;await Frames(4);
   var tree=Game.World.Vegetation.Trees.OrderBy(t=>t.Position.DistanceSquaredTo(new Vector3(6,0,6))).First();
-  var p=tree.GlobalPosition;tree.Basis=Basis.Identity;tree.Hp=3;tree.Visible=true;Game.PlayerNode.Position=p+new Vector3(0,1.65f,3);Game.PlayerNode.Cam.LookAt(p+Vector3.Up*1.2f);await Frames(35);
+  var p=tree.GlobalPosition;tree.Basis=Basis.Identity;tree.Hp=ResourceGenerator.MaxHp;tree.Visible=true;Game.PlayerNode.Position=p+new Vector3(0,1.65f,3);Game.PlayerNode.Cam.LookAt(p+Vector3.Up*1.2f);await Frames(35);
   int hp0=tree.Hp;Game.Chop();int withAxe=hp0-tree.Hp;
   tree.Hp=hp0;Game.SelectedSlot=8;Game.RefreshHud();Check(!Game.AxeEquipped,"axe not equipped on another slot");Game.Chop();int without=hp0-tree.Hp;
   GD.Print($"OWSAXE damage without={without} with={withAxe}");
