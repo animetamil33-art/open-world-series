@@ -30,6 +30,7 @@ public static class WorldSaveManager
         public string[] hotbarItems { get; set; }
         public string[] inventoryItems { get; set; }
         public int selectedSlot { get; set; }
+        public int? gameMinutes { get; set; } // optional: older saves omit it and start at 06:30
         public FirePos fire { get; set; }
         public List<int> chopped { get; set; } = new();
         public Dictionary<string, long> choppedAt { get; set; } = new();

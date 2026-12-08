@@ -105,6 +105,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsshots")>=0)AddChild(new GameplayShotsProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsdaynight")>=0)AddChild(new DayNightProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsriver")>=0)AddChild(new RiverProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owssavetime")>=0)AddChild(new SaveTimeProbe{Game=this});
         ApplySave(WorldSaveManager.Load(CurrentSavePath), silent: true);
         SetState(GameState.Menu);
         if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
@@ -573,7 +574,7 @@ public partial class Main : Node3D
         {
             x = PlayerNode.X, z = PlayerNode.Z,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
-            wood = Wood, won = Won,packedCampfires=PackedCampfires,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
         if (Campfire != null)
             d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
@@ -677,6 +678,7 @@ public partial class Main : Node3D
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;
         Wood = d.wood;
+        if (d.gameMinutes.HasValue && d.gameMinutes.Value >= 0) GameMinutes = d.gameMinutes.Value;
         PackedCampfires=Mathf.Clamp(d.packedCampfires,0,1);SelectedSlot=Mathf.Clamp(d.selectedSlot,0,8);
         InventoryItems=new string[33];
         if(d.inventoryItems!=null)for(int i=0;i<Mathf.Min(33,d.inventoryItems.Length);i++)InventoryItems[i]=d.inventoryItems[i] is "wood" or "campfire"?d.inventoryItems[i]:null;
