@@ -183,10 +183,10 @@ public partial class Player : CharacterBody3D
             var hit=MoveAndCollide(new Vector3(nx,y,nz)-Position);SolidContact=hit!=null;
             Speed=new Vector2(Position.X-p0.X,Position.Z-p0.Z).Length()/Mathf.Max(dt,.0001f);Rotation=new Vector3(0,Yaw,0);AnimateCamera(dt,kx);return;
         }
-        var limited=TerrainWalk.Limit(new Vector2(Position.X,Position.Z),new Vector2(nx,nz),TerrainNoise.HeightAtFar);
+        var limited=TerrainWalk.Limit(new Vector2(Position.X,Position.Z),new Vector2(nx,nz),GroundHeight);
         nx=limited.X;nz=limited.Y;
         // ---- vertical motion: terrain-following while grounded, gravity while airborne ----
-        float gyNew = TerrainNoise.HeightAtFar(nx, nz) + WorldSettings.EyeHeight;
+        float gyNew = GroundHeight(nx, nz) + WorldSettings.EyeHeight;
         bool jump = WantsJump || Input.IsKeyPressed(Key.Space);
         WantsJump = false;
         if (jump && Grounded)
@@ -238,7 +238,7 @@ public partial class Player : CharacterBody3D
             motion = hit.GetRemainder().Slide(hit.GetNormal());
         }
 
-        float gy = TerrainNoise.HeightAtFar(Position.X, Position.Z) + WorldSettings.EyeHeight;
+        float gy = GroundHeight(Position.X, Position.Z) + WorldSettings.EyeHeight;
         if (Grounded || Position.Y < gy)
         {
             if (!Grounded) { Grounded = true; VelY = 0f; }
@@ -297,6 +297,14 @@ public partial class Player : CharacterBody3D
 
     /// <summary>Nearest living tree within reach that the player is looking at (JS rule).</summary>
     public Vector3 LastHitPos;
+    /// <summary>Terrain height, or a stair/upper-floor surface the player can step onto.</summary>
+    public float GroundHeight(float x, float z)
+    {
+        float t = TerrainNoise.HeightAtFar(x, z);
+        var b = (GetParent() as Main)?.Build;
+        if (b != null && b.Count > 0 && b.Surface(x, z, Position.Y - WorldSettings.EyeHeight, out float h) && h > t) return h;
+        return t;
+    }
     public ResourceGenerator NearestTreeInView(System.Collections.Generic.List<ResourceGenerator> trees, float reach = WorldSettings.Reach)
     {
         // Use the same rendered center ray for the reticle and the CHOP action.

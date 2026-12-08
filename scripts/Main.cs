@@ -479,6 +479,8 @@ public partial class Main : Node3D
         if (_strikeDue>=0||now<_strikeLock) return;
         var pick = Pickups?.Aimed(PlayerNode.Cam);
         if (pick != null) { PlayerNode.Kick(-0.05f, 0.02f, 0.06f); TakePickup(pick); return; }
+        var door = Build?.AimedDoor(PlayerNode.Cam, 3.0f);
+        if (door != null) { Build.ToggleDoor(door); Ui.Reticle.Hit(); return; }
         PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
         if (AxeEquipped || PickaxeEquipped) PlayerNode.SwingAxe();
         if (StrikeDelay <= 0f) { Strike(); return; }
@@ -973,7 +975,9 @@ public partial class Main : Node3D
             if (_strikeDue >= 0 && Time.GetTicksMsec() / 1000.0 >= _strikeDue) { _strikeDue = -1; Strike(); }
             var aimedRock = Pickups?.AimedBoulder(PlayerNode.Cam, StrikeReach);
             rt.Target = aimedPick != null || aimedRock != null || PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach) != null;
-            Ui.ChopBtn.Text = aimedPick != null ? "TAKE" : aimedRock != null ? "MINE" : "CHOP";
+            var aimedDoor = aimedPick == null ? Build?.AimedDoor(PlayerNode.Cam, 3.0f) : null;
+            if (aimedDoor != null) rt.Target = true;
+            Ui.ChopBtn.Text = aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);
