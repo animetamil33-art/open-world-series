@@ -69,40 +69,41 @@ public partial class Player : CharacterBody3D
     static MeshInstance3D AxeSolid(Mesh m,Color c,Vector3 pos,Vector3? rot=null,Vector3? scale=null){var mi=AxePart(m,c,pos);if(rot.HasValue)mi.RotationDegrees=rot.Value;if(scale.HasValue)mi.Scale=scale.Value;return mi;}
     static void BuildAxe(Node3D root)
     {
-        // Smooth hand axe: tapered round handle, leather grip, round pommel, steel collar, curved bevelled blade with a bright edge.
-        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.021f,BottomRadius=0.027f,Height=0.70f,RadialSegments=16},new Color("a06f3c"),new Vector3(0,0.0f,0)));
-        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.031f,BottomRadius=0.031f,Height=0.2f,RadialSegments=16},new Color("4a2f1c"),new Vector3(0,-0.2f,0)));
-        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=14,Rings=8},new Color("4a2f1c"),new Vector3(0,-0.36f,0),null,new Vector3(0.036f,0.03f,0.036f)));
-        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.034f,BottomRadius=0.034f,Height=0.1f,RadialSegments=16},new Color("59616b"),new Vector3(0,0.27f,0)));
-        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=14,Rings=8},new Color("3d444c"),new Vector3(0.045f,0.27f,0),null,new Vector3(0.036f,0.055f,0.034f)));
-        var bl=AxePart(BladeMesh(),Colors.White,new Vector3(-0.03f,0.27f,0));bl.Scale=new Vector3(0.82f,0.82f,1f);root.AddChild(bl);
+        // Smooth hand axe: round tapered handle, leather grip with rounded ends, capsule collar, domed poll, lens-shaped blade with a rounded outline.
+        var wood=new Color("a06f3c");var leather=new Color("4a2f1c");var iron=new Color("59616b");
+        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.02f,BottomRadius=0.026f,Height=0.70f,RadialSegments=28},wood,new Vector3(0,0.0f,0)));
+        root.AddChild(AxeSolid(new CapsuleMesh{Radius=0.031f,Height=0.26f,RadialSegments=24,Rings=8},leather,new Vector3(0,-0.2f,0)));
+        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=24,Rings=12},leather,new Vector3(0,-0.345f,0),null,new Vector3(0.038f,0.03f,0.038f)));
+        root.AddChild(AxeSolid(new CapsuleMesh{Radius=0.036f,Height=0.115f,RadialSegments=24,Rings=8},iron,new Vector3(0,0.27f,0)));
+        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=24,Rings=12},new Color("464d55"),new Vector3(0.048f,0.27f,0),null,new Vector3(0.034f,0.05f,0.03f)));
+        var bl=AxePart(BladeMesh(),Colors.White,new Vector3(-0.03f,0.27f,0),0.3f,0.35f);bl.Scale=new Vector3(0.9f,0.9f,1f);root.AddChild(bl);
     }
+    static Vector2 Cr(Vector2 a,Vector2 b,Vector2 c,Vector2 d,float t){float t2=t*t,t3=t2*t;return 0.5f*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3);}
     static ArrayMesh BladeMesh()
     {
-        // 2D profile in XY: leaves the collar at x=0, flares and curves out to a rounded cutting edge at x~-0.2.
-        var pts=new System.Collections.Generic.List<Vector2>();
-        pts.Add(new Vector2(0,0.05f));pts.Add(new Vector2(-0.06f,0.10f));pts.Add(new Vector2(-0.13f,0.14f));
-        for(int i=0;i<=10;i++){float t=1f-i/5f;float ang=t*Mathf.Pi/2f;pts.Add(new Vector2(-0.15f-0.06f*Mathf.Cos(ang),0.14f*Mathf.Sin(ang)*1.0f));}
-        pts.Add(new Vector2(-0.13f,-0.14f));pts.Add(new Vector2(-0.06f,-0.10f));pts.Add(new Vector2(0,-0.05f));
+        var ctrl=new[]{new Vector2(0,0.045f),new Vector2(-0.06f,0.05f),new Vector2(-0.12f,0.085f),new Vector2(-0.18f,0.15f),new Vector2(-0.225f,0.15f),new Vector2(-0.238f,0.07f),new Vector2(-0.24f,0),new Vector2(-0.238f,-0.07f),new Vector2(-0.225f,-0.15f),new Vector2(-0.18f,-0.15f),new Vector2(-0.12f,-0.085f),new Vector2(-0.06f,-0.05f),new Vector2(0,-0.045f),new Vector2(0.012f,0)};
+        int n=ctrl.Length;var outline=new System.Collections.Generic.List<Vector2>();
+        for(int k=0;k<n;k++){var a=ctrl[(k+n-1)%n];var b=ctrl[k];var c=ctrl[(k+1)%n];var d=ctrl[(k+2)%n];for(int sdiv=0;sdiv<8;sdiv++)outline.Add(Cr(a,b,c,d,sdiv/8f));}
+        int m=outline.Count;var centre=new Vector2(-0.14f,0);const int Rings=7;
         var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
-        Color Col(Vector2 v){float k=Mathf.Clamp((-v.X-0.04f)/0.2f,0,1);return new Color("8e99a5").Lerp(new Color("f2f7fb"),k*k);}
-        float Th(Vector2 v){return 0.028f*Mathf.Clamp(1f-(-v.X)/0.215f,0.04f,1f);}
+        Vector3 P(int ring,int idx,int face){float sc=1f-ring/(float)Rings;var o=outline[idx%m];var v=centre+(o-centre)*sc;float taper=Mathf.Clamp(1f-(-v.X)/0.25f,0.12f,1f);float th=0.02f*taper*Mathf.Sqrt(Mathf.Max(0,1f-sc*sc))*(1f-0.12f*sc);return new Vector3(v.X,v.Y,face*th);}
+        Color C(int ring){float sc=1f-ring/(float)Rings;return new Color("b3bec9").Lerp(new Color("ffffff"),Mathf.Pow(sc,4f));}
+        Vector3 N(int ring,int idx,int face){float sc=1f-ring/(float)Rings;var o=outline[idx%m];var rad=(o-centre).Normalized();float rim=Mathf.Pow(sc,3f);var nrm=new Vector3(rad.X*rim*0.9f,rad.Y*rim*0.9f,face*(1f-0.7f*rim));return nrm.Normalized();}
         for(int face=-1;face<=1;face+=2)
         {
-            // fan from the centre-left point, ordered so the winding faces outward
-            var c=new Vector2(-0.07f,0);
-            for(int i=0;i<pts.Count-1;i++)
+            for(int r=0;r<Rings;r++)for(int i=0;i<m;i++)
             {
-                var a=pts[i];var b=pts[i+1];
-                Vector3 A=new Vector3(a.X,a.Y,face*Th(a)),B=new Vector3(b.X,b.Y,face*Th(b)),C=new Vector3(c.X,c.Y,face*Th(c));
-                if(face>0){st.SetColor(Col(c));st.AddVertex(C);st.SetColor(Col(a));st.AddVertex(A);st.SetColor(Col(b));st.AddVertex(B);}
-                else{st.SetColor(Col(c));st.AddVertex(C);st.SetColor(Col(b));st.AddVertex(B);st.SetColor(Col(a));st.AddVertex(A);}
+                int i2=i+1;
+                Vector3 a=P(r,i,face),b=P(r,i2,face),c=P(r+1,i,face),d=P(r+1,i2,face);
+                void V(Vector3 pt,int rr,int ii){st.SetColor(C(rr));st.SetNormal(N(rr,ii,face));st.AddVertex(pt);}
+                if(face<0){V(a,r,i);V(b,r,i2);V(c,r+1,i);V(b,r,i2);V(d,r+1,i2);V(c,r+1,i);}
+                else{V(a,r,i);V(c,r+1,i);V(b,r,i2);V(b,r,i2);V(c,r+1,i);V(d,r+1,i2);}
             }
         }
-        var mesh=st.Commit();return mesh;
+        return st.Commit();
     }
     public Node3D AxeView;float _swingT=-1f;const float SwingTime=0.3f;
-    static MeshInstance3D AxePart(Mesh m,Color c,Vector3 pos)=>new MeshInstance3D{Mesh=m,Position=pos,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,MaterialOverride=new StandardMaterial3D{AlbedoColor=c,VertexColorUseAsAlbedo=true,CullMode=BaseMaterial3D.CullModeEnum.Disabled,ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,NoDepthTest=true,RenderPriority=10}};
+    static MeshInstance3D AxePart(Mesh m,Color c,Vector3 pos,float rough=0.6f,float metal=0f)=>new MeshInstance3D{Mesh=m,Position=pos,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,MaterialOverride=new StandardMaterial3D{AlbedoColor=c,VertexColorUseAsAlbedo=true,CullMode=BaseMaterial3D.CullModeEnum.Disabled,Roughness=rough,Metallic=metal,EmissionEnabled=true,Emission=c*0.3f,NoDepthTest=true,RenderPriority=10}};
     public void SwingAxe(){if(AxeView!=null&&AxeView.Visible)_swingT=0f;}
     public void UpdateAxe(float dt){if(AxeView==null)return;float k=0;if(_swingT>=0){_swingT+=dt;if(_swingT>=SwingTime)_swingT=-1f;else k=Mathf.Sin(_swingT/SwingTime*Mathf.Pi);}AxeView.RotationDegrees=new Vector3(8-70*k,-14+10*k,-18-8*k);AxeView.Position=new Vector3(0.3f-0.08f*k,-0.3f+0.04f*k,-0.7f-0.1f*k);}
     public void Kick(float pitch, float roll = 0f, float shake = 0f)
