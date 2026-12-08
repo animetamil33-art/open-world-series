@@ -50,9 +50,14 @@ public partial class Player : CharacterBody3D
         Cam.CullMask=1; // Head/hair are layer2, never drawn inside our own camera.
         AddChild(Cam);
         AxeView=new Node3D{Name="AxeView",Position=new Vector3(0.3f,-0.3f,-0.7f),Visible=false,Scale=Vector3.One*0.6f};
-        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.05f,0.52f,0.05f)},new Color("8a5c34"),new Vector3(0,0.06f,0)));
-        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.2f,0.16f,0.03f)},new Color("8f98a3"),new Vector3(-0.1f,0.26f,0)));
-        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.06f,0.15f,0.05f)},new Color("5d6670"),new Vector3(0.02f,0.27f,0)));
+        // Wooden-handled steel axe: long handle, leather grip wraps, iron head block, wedge blade with a bright cutting edge.
+        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.05f,0.66f,0.05f)},new Color("9a6a3a"),new Vector3(0,0.0f,0)));
+        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.062f,0.05f,0.062f)},new Color("5a3a20"),new Vector3(0,-0.3f,0)));
+        for(int g=0;g<3;g++)AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.058f,0.025f,0.058f)},new Color("3b2616"),new Vector3(0,-0.12f-g*0.05f,0)));
+        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.085f,0.2f,0.07f)},new Color("4b535c"),new Vector3(0,0.27f,0)));
+        var blade=AxePart(new PrismMesh{Size=new Vector3(0.26f,0.14f,0.04f),LeftToRight=0.5f},new Color("a9b4bf"),new Vector3(-0.115f,0.27f,0));blade.RotationDegrees=new Vector3(0,0,-90);AxeView.AddChild(blade);
+        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.016f,0.26f,0.045f)},new Color("eef4f9"),new Vector3(-0.185f,0.27f,0)));
+        AxeView.AddChild(AxePart(new BoxMesh{Size=new Vector3(0.05f,0.1f,0.06f)},new Color("363d44"),new Vector3(0.062f,0.27f,0)));
         AxeView.RotationDegrees=new Vector3(8,-14,-18);Cam.AddChild(AxeView);
         Body=new ExplorerModel{Name="ExplorerBody",Position=new Vector3(0,-WorldSettings.EyeHeight,0f),FirstPerson=true};AddChild(Body);
         Position = WorldSpawnManager.SpawnPoint;
