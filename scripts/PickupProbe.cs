@@ -62,11 +62,36 @@ public partial class PickupProbe:Node
   // creative
   Game.CurrentWorld.mode="creative";tree.Hp=ResourceGenerator.MaxHp;tree.Visible=true;Game.Health=WorldRules.MaxHealth;Game.HasAxe=false;Game.RefreshHud();await Frames(35);Game.Chop();Check(tree.Hp<=0&&Game.Health==WorldRules.MaxHealth,"creative: instant harvest, no health cost");
   Game.CurrentWorld.mode="survival";
+  // big stones and pickaxe
+  Game.Pickups.Reset(null);pl.Position=new Vector3(0,TerrainNoise.HeightAtFar(0,0)+1.65f,0);Game.Pickups.Tick(pl.Position,5);await Frames(4);
+  var boulders=Game.Pickups.Nearby().Where(i=>i.Kind=="boulder").OrderBy(i=>i.Pos.DistanceSquaredTo(pl.Position)).ToList();
+  GD.Print($"OWSPICK info boulders={boulders.Count}");Check(boulders.Count>=4,"big stones are scattered around the player");
+  var rock=boulders[0];var rc=rock.Pos+Vector3.Up*rock.Radius*0.55f;
+  Game.Stone=0;Game.Wood=0;Game.HasPickaxe=false;Game.HasAxe=false;Game.HotbarItems=new[]{"","","","","","","","",""};Game.Health=WorldRules.MaxHealth;
+  pl.Position=rc+new Vector3(0,1.55f-rock.Radius*0.55f,2.8f+rock.Radius);pl.Cam.LookAt(rc);await Frames(8);await Draw();Shot("b58-boulder");
+  Check(Game.Pickups.AimedBoulder(pl.Cam,WorldSettings.Reach)==rock,"crosshair on a big stone aims it");
+  await Frames(3);Check(Game.Ui.ChopBtn.Text=="MINE","button reads MINE on a big stone");
+  Game.Chop();Check(Game.Stone==0&&rock.Hits==0&&rock.Node!=null,"bare hands cannot break a big stone");
+  Game.HasAxe=true;Game.HotbarItems[0]="axe";Game.SelectedSlot=0;Game.RefreshHud();Game.Chop();Check(Game.Stone==0&&rock.Hits==0,"axe cannot break a big stone either");
+  Game.HasAxe=false;Game.HotbarItems[0]="";Game.Wood=Game.PickWoodCost-1;Game.Stone=Game.PickStoneCost;Check(!Game.CraftPickaxe()&&!Game.HasPickaxe,"pickaxe needs wood and stone");
+  Game.Wood=5;Game.Stone=5;Check(Game.CraftPickaxe()&&Game.HasPickaxe&&Game.Wood==5-Game.PickWoodCost&&Game.Stone==5-Game.PickStoneCost,"pickaxe crafted, wood and stone spent");
+  Check(Game.PickaxeEquipped&&Game.PlayerNode.PickView.Visible&&!Game.PlayerNode.AxeView.Visible,"pickaxe equipped and shown in hand");
+  await Frames(6);await Draw();Shot("b58-pickaxe-idle");
+  Game.Stone=0;var gains=new System.Collections.Generic.List<int>();
+  for(int h=0;h<PickupField.BoulderHits;h++){int s0=Game.Stone;Game.Chop();gains.Add(Game.Stone-s0);if(h==0){pl.UpdateAxe(0.001f);pl.UpdateAxe(0.12f);await Draw();Shot("b58-pickaxe-swing");}await Frames(2);}
+  GD.Print("OWSPICK info boulderGains="+string.Join(",",gains));
+  Check(gains.All(g=>g>=1&&g<=3)&&rock.Node==null&&Game.Pickups.Picked.Contains(rock.Id),$"big stone breaks after {PickupField.BoulderHits} pickaxe hits, 1-3 stone each, then is gone");
+  Check(Game.Health==WorldRules.MaxHealth,"mining costs no health");
+  Game.Pickups.Reset(Game.Pickups.Picked);Game.Pickups.Tick(pl.Position,5);Check(!Game.Pickups.Nearby().Any(i=>i.Id==rock.Id),"broken big stone stays gone");
+  Check(Game.SaveGame(),"save with pickaxe");var d2=WorldSaveManager.Load(Game.CurrentSavePath);Check(d2.pickaxe==true,"pickaxe round-trips in save");
+  Game.HasPickaxe=false;Game.ApplySave(d2,true);Check(Game.HasPickaxe&&Game.InventoryItems.Concat(Game.HotbarItems).Count(x=>x=="pickaxe")==1,"pickaxe restored on load, in exactly one place");
+  Game.ApplySave(o,true);Check(!Game.HasPickaxe,"old save gives no pickaxe");
   // screenshots
+  Game.Pickups.Reset(null);pl.Position=new Vector3(0,TerrainNoise.HeightAtFar(0,0)+1.65f,0);Game.Pickups.Tick(pl.Position,5);await Frames(4);
   Game.Wood=5;Game.Stone=2;Game.Stick=4;Game.HasAxe=false;Game.HotbarItems=new[]{"wood","stone","stick","","","","","",""};Game.InventoryItems=new string[33];Game.Health=64;Game.RefreshHud();
-  Look(stone.Pos+new Vector3(2,0,0),3,1.6f);var st2=Game.Pickups.Nearby().Where(i=>i.Kind=="stone").OrderBy(i=>i.Pos.DistanceSquaredTo(pl.Position)).First();Look(st2.Pos,1.8f);await Frames(10);await Draw();Shot("b57-hud-health");
-  var ui=Game.Ui.BackpackRoot;Game.HotbarItems=new[]{"wood","","","","","","","",""};Game.InventoryItems=new string[33];Game.RefreshHud();ui.Open();ui.Tab(0);await Frames(6);await Draw();Shot("b57-satchel");
-  ui.Tab(1);ui.AxeChoice.EmitSignal(Button.SignalName.Pressed);await Frames(6);await Draw();Shot("b57-axe-recipe");
+  Look(stone.Pos+new Vector3(2,0,0),3,1.6f);var st2=Game.Pickups.Nearby().Where(i=>i.Kind=="stone").OrderBy(i=>i.Pos.DistanceSquaredTo(pl.Position)).First();Look(st2.Pos,0.9f,1.2f);await Frames(10);await Draw();Shot("b58-stone-close");
+  var ui=Game.Ui.BackpackRoot;Game.HotbarItems=new[]{"wood","","","","","","","",""};Game.InventoryItems=new string[33];Game.RefreshHud();ui.Open();ui.Tab(0);await Frames(6);await Draw();Shot("b58-satchel");
+  ui.Tab(1);ui.AxeChoice.EmitSignal(Button.SignalName.Pressed);await Frames(6);await Draw();Shot("b58-axe-recipe");ui.Tab(1);ui.PickChoice.EmitSignal(Button.SignalName.Pressed);await Frames(6);await Draw();Shot("b58-pick-recipe");
   Check(!ui.CraftAxeBtn.Disabled,"axe recipe enabled with wood and stone");
   ui.Hide();Game.Ui.BackpackRoot.Visible=false;
   Game.CurrentWorld.mode=mode;Game.CurrentWorld.difficulty=diff;

@@ -25,12 +25,16 @@ public partial class Main : Node3D
     public bool Hurting;
     public System.Random Rng=new();
     public PickupField Pickups;
-    public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick"};
+    public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick","pickaxe"};
     public static bool IsItemId(string s)=>System.Array.IndexOf(ItemIds,s)>=0;
-    public int ItemCount(string item)=>item switch{"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"stone"=>Stone,"stick"=>Stick,_=>0};
+    public int ItemCount(string item)=>item switch{"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"pickaxe"=>HasPickaxe?1:0,"stone"=>Stone,"stick"=>Stick,_=>0};
     public bool HasHealth=>!Creative;
     public bool HandsTooHurt=>HasHealth&&Health<=WorldRules.HurtFloor;
-    public bool HasAxe;
+    public bool HasAxe,HasPickaxe;
+    public bool PickaxeEquipped=>HasPickaxe&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="pickaxe";
+    public int PickWoodCost=>_world.mode=="creative"?0:3;
+    public int PickStoneCost=>_world.mode=="creative"?0:3;
+    public bool CraftPickaxe(){if(HasPickaxe||Wood<PickWoodCost||Stone<PickStoneCost)return false;Wood-=PickWoodCost;Stone-=PickStoneCost;HasPickaxe=true;for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="pickaxe";SelectedSlot=i;break;}RefreshHud();return true;}
     public bool AxeEquipped=>HasAxe&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="axe";
     public int AxeCost=>WorldRules.AxeCost(_world);
     public int AxeStoneCost=>WorldRules.AxeStoneCost(_world);
@@ -464,6 +468,8 @@ public partial class Main : Node3D
         PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
         var pick = Pickups?.Aimed(PlayerNode.Cam);
         if (pick != null) { TakePickup(pick); return; }
+        var rock = Pickups?.AimedBoulder(PlayerNode.Cam, WorldSettings.Reach);
+        if (rock != null) { MineBoulder(rock); return; }
         var tr = PlayerNode.NearestTreeInView(World.Vegetation.Trees);
         if (tr == null) { Ui.Say(Pickups!=null&&Pickups.Aimed(PlayerNode.Cam)==null?"Nothing in reach":"No tree in reach"); return; }
         bool axeHit=AxeEquipped;
@@ -496,6 +502,34 @@ public partial class Main : Node3D
         {
             int left=Mathf.CeilToInt(tr.Hp/(float)damage);
             Ui.Say($"+{gained} wood  ({left} more {(left==1?"hit":"hits")})");
+        }
+        RefreshHud();
+    }
+
+    /// <summary>Big stones can only be broken with the pickaxe. Each hit drops a random 1 to 3 stone; the stone breaks after a few hits.</summary>
+    public void MineBoulder(PickupField.Item rock)
+    {
+        if (!PickaxeEquipped) { Ui.Say(HasPickaxe ? "Select the pickaxe on a shortcut slot to break this stone." : "Too hard for bare hands. Craft a pickaxe."); return; }
+        PlayerNode.SwingAxe();
+        rock.Hits++;
+        int gained = Rng.Next(1, 4);
+        Stone += gained;
+        var centre = rock.Pos + Vector3.Up * rock.Radius * 0.55f;
+        Vector3 toPlayer = PlayerNode.Position - centre; toPlayer.Y = 0; toPlayer = toPlayer.Normalized();
+        Fx.Burst(this, centre + toPlayer * rock.Radius * 0.8f, new Color("b9b6ae"), 14, 4.5f, 0.06f, 0.5f, toPlayer + Vector3.Up * 0.5f, 60f);
+        PlayerNode.Kick(-0.03f, 0f, 0.12f);
+        Ui.Reticle.Hit();
+        if (rock.Hits >= PickupField.BoulderHits)
+        {
+            Fx.Burst(this, centre, new Color("a9a69e"), 30, 5f, 0.1f, 0.8f, Vector3.Up, 140f, -6f);
+            Pickups.Remove(rock);
+            Ui.Say($"+{gained} stone. Stone broken");
+        }
+        else
+        {
+            if (rock.Node != null) rock.Node.Scale = Vector3.One * (1f - 0.07f * rock.Hits);
+            int left = PickupField.BoulderHits - rock.Hits;
+            Ui.Say($"+{gained} stone  ({left} more {(left == 1 ? "hit" : "hits")})");
         }
         RefreshHud();
     }
@@ -615,6 +649,7 @@ public partial class Main : Node3D
     {
         NormalizeItems();
         if(PlayerNode?.AxeView!=null)PlayerNode.AxeView.Visible=AxeEquipped&&State==GameState.Game;
+        if(PlayerNode?.PickView!=null)PlayerNode.PickView.Visible=PickaxeEquipped&&State==GameState.Game;
         Ui.WoodLabel.Text = $"Wood: {Wood} / {WorldSettings.WoodNeed}";
         Ui.SetWoodCount(Wood);
         Ui.Quickbar.Refresh(this);Ui.BackpackRoot.Refresh();
@@ -630,7 +665,7 @@ public partial class Main : Node3D
         {
             x = PlayerNode.X, z = PlayerNode.Z,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
-            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
         if (Campfire != null)
             d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
@@ -733,7 +768,7 @@ public partial class Main : Node3D
         if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;
-        Wood = d.wood;HasAxe=d.axe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);
+        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);
         if (d.gameMinutes.HasValue && d.gameMinutes.Value >= 0) GameMinutes = d.gameMinutes.Value;
         PackedCampfires=Mathf.Clamp(d.packedCampfires,0,1);SelectedSlot=Mathf.Clamp(d.selectedSlot,0,8);
         InventoryItems=new string[33];
@@ -905,8 +940,9 @@ public partial class Main : Node3D
             var rt = Ui.Reticle;
             Pickups?.Tick(PlayerNode.Position,delta);
             var aimedPick = Pickups?.Aimed(PlayerNode.Cam);
-            rt.Target = aimedPick != null || PlayerNode.NearestTreeInView(World.Vegetation.Trees) != null;
-            Ui.ChopBtn.Text = aimedPick != null ? "TAKE" : "CHOP";
+            var aimedRock = Pickups?.AimedBoulder(PlayerNode.Cam, WorldSettings.Reach);
+            rt.Target = aimedPick != null || aimedRock != null || PlayerNode.NearestTreeInView(World.Vegetation.Trees) != null;
+            Ui.ChopBtn.Text = aimedPick != null ? "TAKE" : aimedRock != null ? "MINE" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);

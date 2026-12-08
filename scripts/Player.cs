@@ -52,6 +52,7 @@ public partial class Player : CharacterBody3D
         AxeView=new Node3D{Name="AxeView",Position=new Vector3(0.3f,-0.3f,-0.7f),Visible=false,Scale=Vector3.One*0.6f};
         BuildAxe(AxeView);
         AxeView.RotationDegrees=new Vector3(8,-14,-18);Cam.AddChild(AxeView);
+        PickView=new Node3D{Name="PickView",Position=new Vector3(0.3f,-0.3f,-0.7f),Visible=false,Scale=Vector3.One*0.6f};BuildPick(PickView);PickView.RotationDegrees=new Vector3(8,-14,-18);Cam.AddChild(PickView);
         Body=new ExplorerModel{Name="ExplorerBody",Position=new Vector3(0,-WorldSettings.EyeHeight,0f),FirstPerson=true};AddChild(Body);
         Position = WorldSpawnManager.SpawnPoint;
         Yaw = WorldSpawnManager.SpawnYaw;
@@ -77,6 +78,38 @@ public partial class Player : CharacterBody3D
         root.AddChild(AxeSolid(new CapsuleMesh{Radius=0.036f,Height=0.115f,RadialSegments=24,Rings=8},iron,new Vector3(0,0.27f,0)));
         root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=24,Rings=12},new Color("464d55"),new Vector3(0.048f,0.27f,0),null,new Vector3(0.034f,0.05f,0.03f)));
         var bl=AxePart(BladeMesh(),Colors.White,new Vector3(-0.03f,0.27f,0),0.3f,0.35f);bl.Scale=new Vector3(0.9f,0.9f,1f);root.AddChild(bl);
+    }
+    static void BuildPick(Node3D root)
+    {
+        // Smooth pickaxe: round handle and grip, steel collar, and a curved double-ended head made of tapering rounded segments.
+        var wood=new Color("a06f3c");var leather=new Color("4a2f1c");
+        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.02f,BottomRadius=0.026f,Height=0.74f,RadialSegments=28},wood,new Vector3(0,0.0f,0)));
+        root.AddChild(AxeSolid(new CapsuleMesh{Radius=0.031f,Height=0.26f,RadialSegments=24,Rings=8},leather,new Vector3(0,-0.2f,0)));
+        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=24,Rings=12},leather,new Vector3(0,-0.365f,0),null,new Vector3(0.038f,0.03f,0.038f)));
+        var head=AxePart(PickHeadMesh(),Colors.White,new Vector3(0,0,0),0.4f,0.2f);root.AddChild(head);
+        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=24,Rings=12},new Color("7b8590"),new Vector3(0,0.37f,0),null,new Vector3(0.05f,0.05f,0.045f)));
+    }
+    public Node3D PickView;
+    /// <summary>One smooth curved head: a tube swept along an arc, thick in the middle and tapering to rounded points at both ends.</summary>
+    static ArrayMesh PickHeadMesh()
+    {
+        const int Steps=28,Sides=14;var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
+        Vector3 C(float t)=>new Vector3(0.27f*t,0.37f-0.085f*t*t,0);
+        Vector3 Pt(int i,int k,out Color col)
+        {
+            float t=-1f+2f*i/Steps;float taper=Mathf.Pow(Mathf.Max(0,1f-Mathf.Pow(Mathf.Abs(t),2.2f)),0.55f);float r=0.006f+0.032f*taper;
+            float dt=0.001f;var tan=(C(t+dt)-C(t-dt)).Normalized();var n1=new Vector3(-tan.Y,tan.X,0);var n2=Vector3.Back;
+            float a=k*Mathf.Tau/Sides;var o=n1*Mathf.Cos(a)*r*1.0f+n2*Mathf.Sin(a)*r*0.9f;
+            float shade=0.62f+0.3f*(Mathf.Cos(a)*0.5f+0.5f)*(1f-0.3f*Mathf.Abs(t));col=new Color(shade*0.93f,shade*0.97f,shade);
+            return C(t)+o;
+        }
+        for(int i=0;i<Steps;i++)for(int k=0;k<Sides;k++)
+        {
+            var a=Pt(i,k,out var ca);var b=Pt(i,k+1,out var cb);var c=Pt(i+1,k,out var cc);var d=Pt(i+1,k+1,out var cd);
+            st.SetColor(ca);st.AddVertex(a);st.SetColor(cb);st.AddVertex(b);st.SetColor(cc);st.AddVertex(c);
+            st.SetColor(cb);st.AddVertex(b);st.SetColor(cd);st.AddVertex(d);st.SetColor(cc);st.AddVertex(c);
+        }
+        st.GenerateNormals();return st.Commit();
     }
     static Vector2 Cr(Vector2 a,Vector2 b,Vector2 c,Vector2 d,float t){float t2=t*t,t3=t2*t;return 0.5f*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3);}
     static ArrayMesh BladeMesh()
@@ -104,8 +137,8 @@ public partial class Player : CharacterBody3D
     }
     public Node3D AxeView;float _swingT=-1f;const float SwingTime=0.3f;
     static MeshInstance3D AxePart(Mesh m,Color c,Vector3 pos,float rough=0.6f,float metal=0f)=>new MeshInstance3D{Mesh=m,Position=pos,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,MaterialOverride=new StandardMaterial3D{AlbedoColor=c,VertexColorUseAsAlbedo=true,CullMode=BaseMaterial3D.CullModeEnum.Disabled,Roughness=rough,Metallic=metal,EmissionEnabled=true,Emission=c*0.3f,NoDepthTest=true,RenderPriority=10}};
-    public void SwingAxe(){if(AxeView!=null&&AxeView.Visible)_swingT=0f;}
-    public void UpdateAxe(float dt){if(AxeView==null)return;float k=0;if(_swingT>=0){_swingT+=dt;if(_swingT>=SwingTime)_swingT=-1f;else k=Mathf.Sin(_swingT/SwingTime*Mathf.Pi);}AxeView.RotationDegrees=new Vector3(8-70*k,-14+10*k,-18-8*k);AxeView.Position=new Vector3(0.3f-0.08f*k,-0.3f+0.04f*k,-0.7f-0.1f*k);}
+    public void SwingAxe(){if((AxeView!=null&&AxeView.Visible)||(PickView!=null&&PickView.Visible))_swingT=0f;}
+    public void UpdateAxe(float dt){if(AxeView==null)return;float k=0;if(_swingT>=0){_swingT+=dt;if(_swingT>=SwingTime)_swingT=-1f;else k=Mathf.Sin(_swingT/SwingTime*Mathf.Pi);}foreach(var v in new[]{AxeView,PickView}){if(v==null)continue;v.RotationDegrees=new Vector3(8-70*k,-14+10*k,-18-8*k);v.Position=new Vector3(0.3f-0.08f*k,-0.3f+0.04f*k,-0.7f-0.1f*k);}}
     public void Kick(float pitch, float roll = 0f, float shake = 0f)
     {
         _kickPitch += pitch;

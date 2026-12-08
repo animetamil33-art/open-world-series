@@ -34,7 +34,8 @@ public static class WorldSaveManager
         public int? stick { get; set; }
         public int? health { get; set; }
         public List<string> picked { get; set; }
-        public bool? axe { get; set; } // optional: wooden axe crafted; older saves omit it
+        public bool? axe { get; set; }
+        public bool? pickaxe { get; set; } // optional: wooden axe crafted; older saves omit it
         public int? gameMinutes { get; set; } // optional: older saves omit it and start at 06:30
         public FirePos fire { get; set; }
         public List<int> chopped { get; set; } = new();
