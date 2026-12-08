@@ -459,8 +459,10 @@ public partial class Main : Node3D
         Vector3 toPlayer = PlayerNode.Position - hitPos;
         toPlayer.Y = 0;
         toPlayer = toPlayer.Normalized();
-        Fx.Burst(this, hitPos + toPlayer * 0.35f, new Color("b98a52"), 12, 4.5f, 0.07f, 0.55f,
+        bool axeHit=AxeEquipped;
+        Fx.Burst(this, hitPos + toPlayer * 0.35f, new Color("b98a52"), axeHit?24:12, axeHit?5.5f:4.5f, 0.07f, 0.55f,
             toPlayer + Vector3.Up * 0.5f, 55f);
+        if(axeHit){Fx.Burst(this, hitPos + toPlayer * 0.3f, new Color("e0c08a"), 8, 3.2f, 0.045f, 0.4f, toPlayer + Vector3.Up * 0.8f, 70f);PlayerNode.Kick(-0.03f,0f,0.12f);}
         Ui.Reticle.Hit();
 
         if (tr.Hp <= 0)
