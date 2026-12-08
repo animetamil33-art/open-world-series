@@ -14,6 +14,7 @@ public partial class Main : Node3D
     public DirectionalLight3D Sun;
     private ProceduralSkyMaterial _skyMat;
     private AnimeClouds _clouds;
+    private NightStars _stars;
     private int _skyMinute = -1;
     public WaterGenerator WaterNode => _water;
     public GameState State = GameState.Menu;
@@ -149,6 +150,8 @@ public partial class Main : Node3D
         AddChild(new WorldEnvironment { Environment = env });
         _clouds = new AnimeClouds{Name="AnimeClouds"};
         AddChild(_clouds);
+        _stars = new NightStars{Name="NightStars"};
+        AddChild(_stars);
 
         Sun = new DirectionalLight3D
         {
@@ -211,6 +214,8 @@ public partial class Main : Node3D
             Sun.RotationDegrees = new Vector3(LerpF(_skySunPitch), -33, 0);
         }
         _clouds?.SetSkyTint(Lerp(_skyCloud));
+        float night = 1f - Mathf.Clamp((LerpF(_skyAmb) - 0.28f) / (0.5f - 0.28f), 0f, 1f);
+        _stars?.SetNight(night);
     }
 
     // ---------------- settings ----------------

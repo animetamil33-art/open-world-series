@@ -5,7 +5,7 @@ public partial class DayNightProbe:Node
 {
  public Main Game;
  async System.Threading.Tasks.Task Frames(int n=4){for(int i=0;i<n;i++)await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);}
- void Shot(string name)=>Game.GetViewport().GetTexture().GetImage().SavePng("/downloads/ows-b46-sun-"+name+".png");
+ void Shot(string name)=>Game.GetViewport().GetTexture().GetImage().SavePng("/downloads/ows-b47-"+name+".png");
  public override async void _Ready()
  {
   await Frames(12);Game.SetState(GameState.Game);
@@ -17,6 +17,7 @@ public partial class DayNightProbe:Node
   {
    Game.GameMinutes=kv.Item1;await Frames(6);Shot(kv.Item2);
   }
+  Game.GameMinutes=1300;p.Pitch=0.55f;p.Cam.Rotation=new Vector3(p.Pitch,p.Yaw,0);await Frames(6);Shot("nightup");
   GD.Print("OWSDAYNIGHTDONE");GetTree().Quit(0);
  }
 }
