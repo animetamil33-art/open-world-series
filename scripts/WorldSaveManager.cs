@@ -30,6 +30,7 @@ public static class WorldSaveManager
         public string[] hotbarItems { get; set; }
         public string[] inventoryItems { get; set; }
         public int selectedSlot { get; set; }
+        public bool? axe { get; set; } // optional: wooden axe crafted; older saves omit it
         public int? gameMinutes { get; set; } // optional: older saves omit it and start at 06:30
         public FirePos fire { get; set; }
         public List<int> chopped { get; set; } = new();

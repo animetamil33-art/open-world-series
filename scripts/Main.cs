@@ -21,6 +21,10 @@ public partial class Main : Node3D
 
     public const float StickZoneRight = 0.33f, StickZoneTop = 0.51f;   // fractions of the viewport (from the user's marked screenshot)
     public int Wood;
+    public bool HasAxe;
+    public bool AxeEquipped=>HasAxe&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="axe";
+    public int AxeCost=>WorldRules.AxeCost(_world);
+    public bool CraftAxe(){if(HasAxe||Wood<AxeCost)return false;Wood-=AxeCost;HasAxe=true;for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="axe";SelectedSlot=i;break;}RefreshHud();return true;}
     public int PackedCampfires,SelectedSlot;
     public string[] InventoryItems=new string[33];
     public string[] HotbarItems={"","","","","","","","",""};
@@ -106,6 +110,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsdaynight")>=0)AddChild(new DayNightProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsriver")>=0)AddChild(new RiverProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owssavetime")>=0)AddChild(new SaveTimeProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsaxe")>=0)AddChild(new AxeProbe{Game=this});
         ApplySave(WorldSaveManager.Load(CurrentSavePath), silent: true);
         SetState(GameState.Menu);
         if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
@@ -444,7 +449,7 @@ public partial class Main : Node3D
         PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
         var tr = PlayerNode.NearestTreeInView(World.Vegetation.Trees);
         if (tr == null) { Ui.Say("No tree in reach"); return; }
-        tr.Hp-=WorldRules.ChopDamage(_world);
+        tr.Hp-=WorldRules.ChopDamage(_world)+(AxeEquipped?WorldRules.AxeBonus:0);
         ShakeTree(tr, PlayerNode.Position);
 
         // wood chips fly back toward the player from the hit point
@@ -574,7 +579,7 @@ public partial class Main : Node3D
         {
             x = PlayerNode.X, z = PlayerNode.Z,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
-            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
         if (Campfire != null)
             d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
@@ -677,13 +682,13 @@ public partial class Main : Node3D
         if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;
-        Wood = d.wood;
+        Wood = d.wood;HasAxe=d.axe==true;
         if (d.gameMinutes.HasValue && d.gameMinutes.Value >= 0) GameMinutes = d.gameMinutes.Value;
         PackedCampfires=Mathf.Clamp(d.packedCampfires,0,1);SelectedSlot=Mathf.Clamp(d.selectedSlot,0,8);
         InventoryItems=new string[33];
-        if(d.inventoryItems!=null)for(int i=0;i<Mathf.Min(33,d.inventoryItems.Length);i++)InventoryItems[i]=d.inventoryItems[i] is "wood" or "campfire"?d.inventoryItems[i]:null;
+        if(d.inventoryItems!=null)for(int i=0;i<Mathf.Min(33,d.inventoryItems.Length);i++)InventoryItems[i]=d.inventoryItems[i] is "wood" or "campfire" or "axe"?d.inventoryItems[i]:null;
         HotbarItems=new[]{"","","","","","","","",""};
-        if(d.hotbarItems!=null)for(int i=0;i<Mathf.Min(9,d.hotbarItems.Length);i++)HotbarItems[i]=d.hotbarItems[i] is "wood" or "campfire"?d.hotbarItems[i]:"";
+        if(d.hotbarItems!=null)for(int i=0;i<Mathf.Min(9,d.hotbarItems.Length);i++)HotbarItems[i]=d.hotbarItems[i] is "wood" or "campfire" or "axe"?d.hotbarItems[i]:"";
         Won = d.won;
         if (d.fire != null && Campfire == null) PlaceCampfire(d.fire.x, d.fire.z);
         RefreshHud();
