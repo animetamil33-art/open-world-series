@@ -30,31 +30,37 @@ public static readonly string[] RockTypes={"granite","sandstone","mossy","slate"
  static Mesh MakeRock(int type,int variant,int segs,int rings)
  {
   var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);var pal=Pal[type];
-  float amp=type switch{0=>0.3f,1=>0.18f,2=>0.34f,3=>0.42f,_=>0.4f};float flat=type switch{0=>0.78f,1=>0.8f,2=>0.85f,3=>0.5f,_=>1.05f};
-  float expo=type==1?0.55f:1f;Vector3 stretch=type switch{3=>new Vector3(1.25f,1f,1.0f),4=>new Vector3(0.85f,1f,0.85f),_=>Vector3.One};
+  // One shape family per type. Variants only differ by a few percent of surface wobble.
+  float amp=type switch{0=>.07f,1=>.05f,2=>.08f,3=>.06f,_=>.07f}*(variant%2==0?1f:1.3f);
+  float expo=type==1?.62f:1f;
+  Vector3 S=type switch{0=>new Vector3(1f,.78f,.9f),1=>new Vector3(1f,.72f,1f),2=>new Vector3(1f,1.05f,1f),3=>new Vector3(1.4f,.38f,1.05f),_=>new Vector3(.66f,1.3f,.7f)};
+  float bottom=type switch{0=>.55f,1=>.25f,2=>.12f,3=>.6f,_=>.45f};
+  Vector3 Dir(int ring,int seg){int sg=seg%segs;float v=ring/(float)rings,u=sg/(float)segs;float phi=v*Mathf.Pi,th=u*Mathf.Tau;var d=new Vector3(Mathf.Sin(phi)*Mathf.Cos(th),Mathf.Cos(phi),Mathf.Sin(phi)*Mathf.Sin(th));
+   if(expo!=1f)d=new Vector3(Mathf.Sign(d.X)*Mathf.Pow(Mathf.Abs(d.X),expo),Mathf.Sign(d.Y)*Mathf.Pow(Mathf.Abs(d.Y),expo),Mathf.Sign(d.Z)*Mathf.Pow(Mathf.Abs(d.Z),expo))*.88f;return d;}
   Vector3 P(int ring,int seg)
   {
-   int sg=seg%segs;bool pole=ring==0||ring==rings;float v=ring/(float)rings,u=sg/(float)segs;float phi=v*Mathf.Pi,th=u*Mathf.Tau;
-   float lump=pole?1f:1f-amp*0.5f+amp*(float)TerrainNoise.Hash2(variant*31+type*101+sg*7+ring*3,variant*17+type*13+ring*11+sg*5);
-   var d=new Vector3(Mathf.Sin(phi)*Mathf.Cos(th),Mathf.Cos(phi),Mathf.Sin(phi)*Mathf.Sin(th));
-   if(expo!=1f)d=new Vector3(Mathf.Sign(d.X)*Mathf.Pow(Mathf.Abs(d.X),expo),Mathf.Sign(d.Y)*Mathf.Pow(Mathf.Abs(d.Y),expo),Mathf.Sign(d.Z)*Mathf.Pow(Mathf.Abs(d.Z),expo))*0.85f;
-   var p=d*lump;p.Y=p.Y>0?p.Y*flat:p.Y*flat*0.3f;return p*stretch;
+   int sg=seg%segs;bool pole=ring==0||ring==rings;
+   float lump=pole?1f:1f-amp*.5f+amp*(float)TerrainNoise.Hash2(variant*31+type*101+sg*7+ring*3,variant*17+type*13+ring*11+sg*5);
+   var p=Dir(ring,seg)*lump;p.Y=p.Y>0?p.Y:p.Y*bottom;return p*S;
   }
+  Vector3 N(int ring,int seg){var d=Dir(ring,seg);var q=new Vector3(d.X/(S.X*S.X),(d.Y>0?d.Y/(S.Y*S.Y):d.Y/(S.Y*S.Y*bottom*bottom)),d.Z/(S.Z*S.Z));return q.Normalized();}
   int tid=0;
   for(int r=0;r<rings;r++)for(int s=0;s<segs;s++)
   {
    var a=P(r,s);var b=P(r,s+1);var c=P(r+1,s);var d=P(r+1,s+1);
+   var na=N(r,s);var nb=N(r,s+1);var nc=N(r+1,s);var nd=N(r+1,s+1);
    for(int t=0;t<2;t++)
    {
-    var (x,y,z)=t==0?(a,c,b):(b,c,d);var n=-(y-x).Cross(z-x);if(n.LengthSquared()<1e-10f){tid++;continue;}n=n.Normalized();
+    var (x,y,z)=t==0?(a,c,b):(b,c,d);var (nx,ny,nz)=t==0?(na,nc,nb):(nb,nc,nd);
+    var fn=-(y-x).Cross(z-x);if(fn.LengthSquared()<1e-10f){tid++;continue;}fn=fn.Normalized();
     var cen=(x+y+z)/3f;double h=TerrainNoise.Hash2(variant*53+type*7+tid*3,tid*5+variant+type*29);double h2=TerrainNoise.Hash2(tid*11+variant*3,type*3+tid);
-    float up=n.Y;Color col=up>0.45f?pal[0]:up>-0.2f?pal[1]:pal[2];col=Tint(col,h,0.16f);
-    if(type==1){int band=(int)Mathf.Floor((cen.Y+1f)*3.2f);if(band%2==0&&up<0.6f)col=Tint(pal[3],h,0.12f);}
-    if(type==2&&(up>0.5f||(up>0.15f&&h2>0.5)))col=Tint(up>0.75f?new Color("74b043"):new Color("578f35"),h,0.2f);
-    if(type==4&&h2>0.88)col=pal[3];
-    if(type==0&&h2>0.9)col=pal[3];
-    if(type==3&&h2>0.9)col=pal[3];
-    st.SetColor(col);st.SetNormal(n);st.AddVertex(x);st.SetColor(col);st.SetNormal(n);st.AddVertex(y);st.SetColor(col);st.SetNormal(n);st.AddVertex(z);
+    float up=(nx.Y+ny.Y+nz.Y)/3f;Color col=up>0.5f?pal[0]:up>-0.15f?pal[1]:pal[2];col=Tint(col,h,0.1f);
+    if(type==1){int band=(int)Mathf.Floor((cen.Y/S.Y+1f)*3.2f);if(band%2==0&&up<0.6f)col=Tint(pal[3],h,0.08f);}
+    if(type==2&&(up>0.55f||(up>0.2f&&h2>0.5)))col=Tint(up>0.8f?new Color("74b043"):new Color("578f35"),h,0.15f);
+    if(type==4&&h2>0.965)col=pal[3];
+    if(type==0&&h2>0.93)col=pal[3];
+    if(type==3&&h2>0.92)col=pal[3];
+    st.SetColor(col);st.SetNormal(nx);st.AddVertex(x);st.SetColor(col);st.SetNormal(ny);st.AddVertex(y);st.SetColor(col);st.SetNormal(nz);st.AddVertex(z);
     tid++;
    }
   }
@@ -96,7 +102,7 @@ public static readonly string[] RockTypes={"granite","sandstone","mossy","slate"
  public static Mesh BigMesh(int type,int v){Rocks();return type==5?_crystals[v%2]:_big[type][v%2];}
  static void Rocks()
  {
-  if(_small==null){_small=new Mesh[5][];_big=new Mesh[5][];for(int t=0;t<5;t++){_small[t]=new[]{MakeRock(t,1,9,6),MakeRock(t,2,9,6)};_big[t]=new[]{MakeRock(t,11,13,9),MakeRock(t,12,13,9)};}_crystals=new[]{MakeCrystal(0),MakeCrystal(1)};}
+  if(_small==null){_small=new Mesh[5][];_big=new Mesh[5][];for(int t=0;t<5;t++){_small[t]=new[]{MakeRock(t,1,12,8),MakeRock(t,2,12,8)};_big[t]=new[]{MakeRock(t,11,16,10),MakeRock(t,12,16,10)};}_crystals=new[]{MakeCrystal(0),MakeCrystal(1)};}
   _rockMat??=new StandardMaterial3D{AlbedoColor=Colors.White,VertexColorUseAsAlbedo=true,Roughness=1f,MetallicSpecular=0f,Metallic=0f};
  }
  /// <summary>Rock type by hash of position: granite 25%, sandstone 20%, mossy 20%, slate 15%, rust 10%, crystal 10%.</summary>

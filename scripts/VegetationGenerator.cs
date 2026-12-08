@@ -529,7 +529,9 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
 
         // ---- trunk: root flare + tapered (optionally bent or twin) bole, static ----
         var tb = new MeshBuilder();
-        tb.AddFrustum(new Vector3(0, 0, 0), Vector3.Up, 0.44f * ts, 0.30f * ts, 0.55f, 9, trunkCol.Darkened(0.12f));
+        // smooth flared base: sinks below the ground and narrows into the trunk, no separate roots
+        tb.AddFrustum(new Vector3(0, -0.2f, 0), Vector3.Up, 0.78f * ts, 0.46f * ts, 0.38f, 9, trunkCol.Darkened(0.12f));
+        tb.AddFrustum(new Vector3(0, 0.17f, 0), Vector3.Up, 0.46f * ts, 0.30f * ts, 0.40f, 9, trunkCol.Darkened(0.06f));
         if (D.Bend > 0.01f)
         {
             // three segments that curve toward the drift direction
@@ -548,15 +550,6 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             var dir = new Vector3(Mathf.Cos((float)baseAng + 2.2f) * 0.36f, 1f, Mathf.Sin((float)baseAng + 2.2f) * 0.36f).Normalized();
             tb.AddFrustum(new Vector3(0, 0.5f, 0), dir, 0.22f, 0.1f, trunkH * 0.85f, 8, trunkCol.Darkened(0.05f));
             tb.AddFrustum(new Vector3(0, 0.5f, 0), dir, 0.22f, 0.1f, 0.01f, 8, trunkCol);
-        }
-        int roots = pine ? Mathf.Max(3, D.Roots) : D.Roots;
-        for (int k = 0; k < roots; k++)
-        {
-            float angle = k * Mathf.Tau / roots + (float)jitter + (k % 2) * 0.12f;
-            float rl = D.RootSpread * (0.85f + 0.3f * (float)TerrainNoise.Hash2(x + k * 5, z + 2));
-            var root = new Vector3(Mathf.Cos(angle) * rl, .03f, Mathf.Sin(angle) * rl);
-            var end = new Vector3(0, .65f, 0); var d = end - root;
-            tb.AddFrustum(root, d.Normalized(), .10f * ts + .02f, .19f * ts, d.Length(), 6, trunkCol.Lightened(.12f));
         }
         var trunk = new MeshInstance3D { Mesh = tb.Build(), MaterialOverride = pine ? _treeMat : _animeBarkMat };
         g.AddChild(trunk);
