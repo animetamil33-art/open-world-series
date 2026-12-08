@@ -465,6 +465,43 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         return tree;
     }
 
+    /// <summary>One tree design. Crown fields describe broadleaf lobes, or pine tiers (Tiers, Radius, TierH, Spread=tier length).</summary>
+    private readonly struct TreeDesign
+    {
+        public readonly int Tiers,Lobes,Roots,Branches,Sprays;public readonly float Radius,Spread,BaseY,TierH,TopScale,YScale,TrunkScale,RootSpread,Bend,BranchLen,SprayLo,SprayHi,Tint;public readonly bool Twin;public readonly string TintColor;
+        public TreeDesign(int tiers,int lobes,float radius,float spread,float baseY,float tierH,float topScale,float yScale,float trunk,int roots,float rootSpread,float bend,bool twin,int branches,float branchLen,float sprayLo,float sprayHi,int sprays,float tint=0f,string tintColor="a8b44c")
+        {Tiers=tiers;Lobes=lobes;Radius=radius;Spread=spread;BaseY=baseY;TierH=tierH;TopScale=topScale;YScale=yScale;TrunkScale=trunk;Roots=roots;RootSpread=rootSpread;Bend=bend;Twin=twin;Branches=branches;BranchLen=branchLen;SprayLo=sprayLo;SprayHi=sprayHi;Sprays=sprays;Tint=tint;TintColor=tintColor;}
+    }
+    // 0-9 broadleaf, 10-13 pine. Matte 3-tone look comes from the shared materials; designs only change shape and a little leaf tint.
+    private static readonly TreeDesign[] Designs =
+    {
+        new(3,5,1.25f,1.75f,.25f,.88f,.70f,.55f,1.00f,5,.90f,0f,false,5,1.65f,-.25f,.95f,9),                 // 0 classic round crown
+        new(1,6,1.45f,2.30f,.55f,0f,1f,.38f,.85f,3,1.15f,.35f,false,5,2.4f,-.10f,.60f,8,.18f),               // 1 flat umbrella crown, wide spread
+        new(4,3,1.00f,.80f,.10f,.95f,.65f,.80f,.90f,4,.80f,0f,false,3,1.1f,-.20f,1.0f,7),                    // 2 tall oval crown
+        new(2,6,1.15f,1.70f,.20f,.70f,.80f,.70f,1.00f,5,.90f,.15f,false,5,1.8f,-1.0f,-.20f,12,.15f,"1f7a5c"), // 3 weeping, drooping leaves
+        new(2,4,1.60f,1.00f,.30f,1.00f,.80f,.70f,1.35f,7,1.0f,0f,false,4,1.2f,-.25f,.95f,10),                // 4 low bushy crown, thick trunk, many roots
+        new(2,5,1.20f,1.90f,.30f,.90f,.70f,.55f,.90f,5,.90f,.10f,true,4,1.8f,-.25f,.95f,8,.30f),             // 5 twin trunk, yellow-green
+        new(3,4,1.00f,1.50f,.35f,.80f,.70f,.50f,1.10f,6,1.25f,.60f,false,6,2.0f,-.25f,.95f,7),               // 6 gnarled bent trunk, big roots
+        new(2,3,.75f,1.50f,.50f,.90f,.70f,.55f,.80f,4,.90f,.40f,false,6,2.2f,-.25f,.95f,4,.40f),             // 7 sparse dry crown, long bare branches
+        new(4,4,1.15f,1.90f,.20f,.70f,.50f,.35f,1.00f,5,1.0f,0f,false,5,1.7f,-.25f,.95f,8),                  // 8 layered wide cloud crown
+        new(5,3,.70f,.50f,.00f,.80f,.60f,.90f,.70f,3,.70f,0f,false,2,.7f,-.20f,1.0f,6),                      // 9 slim poplar column
+        new(6,5,1.35f,1.20f,0f,.70f,1f,1f,.80f,3,.8f,0f,false,0,0f,0f,0f,0),                                  // 10 tall slim pine
+        new(4,5,2.20f,1.60f,0f,.95f,1f,1f,1.10f,4,1.0f,0f,false,0,0f,0f,0f,0),                                // 11 broad fir
+        new(5,5,1.80f,1.42f,0f,.83f,1f,1f,1.00f,3,.9f,0f,false,0,0f,0f,0f,0),                                 // 12 classic pine
+        new(7,5,1.10f,1.00f,0f,.60f,1f,1f,.75f,3,.7f,0f,false,0,0f,0f,0f,0),                                  // 13 spire pine
+    };
+    private static int PickDesign(float x, float z, bool pine)
+    {
+        if (ForceDesign >= 0) return ForceDesign;
+        double h = TerrainNoise.Hash2(x * 1.7 + 3, z * 2.3 + 5);
+        return pine ? 10 + (int)(h * 4) % 4 : (int)(h * 10) % 10;
+    }
+    public static int ForceDesign = -1;
+    public static int DesignCount => Designs.Length;
+    /// <summary>Harness: build one tree of a given design for screenshots. Not part of the world.</summary>
+    public Node3D BuildTreePreview(int design, float x, float z){ForceDesign=design;try{return MakeTreeVisual(x,z,false);}finally{ForceDesign=-1;}}
+    public static int DesignFor(float x, float z, bool pine) => PickDesign(x, z, pine);
+
     private Node3D MakeTreeVisual(float x, float z, bool track = true)
     {
         var g = new Node3D();
@@ -483,61 +520,92 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         var trunkCol = TrunkColor.Lerp(TrunkDark, jitter * 0.6f);
 
         float trunkH = 2.6f + (float)TerrainNoise.Hash2(x + 9, z + 3) * 1.4f;
+        var D = Designs[PickDesign(x, z, pine)];
+        if (D.Tint > 0) leafCol = leafCol.Lerp(new Color(D.TintColor), D.Tint);
+        float ts = D.TrunkScale;
+        double baseAng=TerrainNoise.Hash2(x+5,z+11)*Mathf.Tau;
+        // lateral drift of the bole top. The collider stays at the base, so the drift is kept small.
+        var drift = new Vector3(Mathf.Cos((float)baseAng) * D.Bend * 0.5f, 0, Mathf.Sin((float)baseAng) * D.Bend * 0.5f);
 
-        // ---- trunk: root flare + tapered bole, static ----
+        // ---- trunk: root flare + tapered (optionally bent or twin) bole, static ----
         var tb = new MeshBuilder();
-        tb.AddFrustum(new Vector3(0, 0, 0), Vector3.Up, 0.44f, 0.30f, 0.55f, 9, trunkCol.Darkened(0.12f));
-        tb.AddFrustum(new Vector3(0, 0.45f, 0), Vector3.Up, 0.30f, 0.15f, trunkH, 9, trunkCol);
-        if(!pine)for(int k=0;k<5;k++){
-            float angle=k*Mathf.Tau/5+(float)jitter;
-            var root=new Vector3(Mathf.Cos(angle)*.9f,.03f,Mathf.Sin(angle)*.9f);
-            var end=new Vector3(0,.65f,0);var d=end-root;
-            tb.AddFrustum(root,d.Normalized(),.11f,.19f,d.Length(),6,trunkCol.Lightened(.12f));
+        tb.AddFrustum(new Vector3(0, 0, 0), Vector3.Up, 0.44f * ts, 0.30f * ts, 0.55f, 9, trunkCol.Darkened(0.12f));
+        if (D.Bend > 0.01f)
+        {
+            // three segments that curve toward the drift direction
+            var p0 = new Vector3(0, 0.45f, 0);
+            for (int sg = 0; sg < 3; sg++)
+            {
+                float f0 = sg / 3f, f1 = (sg + 1) / 3f;
+                var a0 = p0 + new Vector3(drift.X * f0 * f0, trunkH * f0, drift.Z * f0 * f0);
+                var a1 = p0 + new Vector3(drift.X * f1 * f1, trunkH * f1, drift.Z * f1 * f1);
+                tb.AddFrustum(a0 - new Vector3(0, 0.02f, 0), (a1 - a0).Normalized(), Mathf.Lerp(0.30f, 0.15f, f0) * ts, Mathf.Lerp(0.30f, 0.15f, f1) * ts, a0.DistanceTo(a1) + 0.04f, 9, trunkCol);
+            }
         }
-        var trunk = new MeshInstance3D { Mesh = tb.Build(), MaterialOverride = pine?_treeMat:_animeBarkMat };
+        else tb.AddFrustum(new Vector3(0, 0.45f, 0), Vector3.Up, 0.30f * ts, 0.15f * ts, trunkH, 9, trunkCol);
+        if (D.Twin)
+        {
+            var dir = new Vector3(Mathf.Cos((float)baseAng + 2.2f) * 0.36f, 1f, Mathf.Sin((float)baseAng + 2.2f) * 0.36f).Normalized();
+            tb.AddFrustum(new Vector3(0, 0.5f, 0), dir, 0.22f, 0.1f, trunkH * 0.85f, 8, trunkCol.Darkened(0.05f));
+            tb.AddFrustum(new Vector3(0, 0.5f, 0), dir, 0.22f, 0.1f, 0.01f, 8, trunkCol);
+        }
+        int roots = pine ? Mathf.Max(3, D.Roots) : D.Roots;
+        for (int k = 0; k < roots; k++)
+        {
+            float angle = k * Mathf.Tau / roots + (float)jitter + (k % 2) * 0.12f;
+            float rl = D.RootSpread * (0.85f + 0.3f * (float)TerrainNoise.Hash2(x + k * 5, z + 2));
+            var root = new Vector3(Mathf.Cos(angle) * rl, .03f, Mathf.Sin(angle) * rl);
+            var end = new Vector3(0, .65f, 0); var d = end - root;
+            tb.AddFrustum(root, d.Normalized(), .10f * ts + .02f, .19f * ts, d.Length(), 6, trunkCol.Lightened(.12f));
+        }
+        var trunk = new MeshInstance3D { Mesh = tb.Build(), MaterialOverride = pine ? _treeMat : _animeBarkMat };
         g.AddChild(trunk);
 
         // Broadleaf branches remain static and opaque; the leaf crown sways as one mesh.
         var cb = new MeshBuilder();
-        var pivot = new Node3D { Position = new Vector3(0, trunkH, 0) };
-        double baseAng=TerrainNoise.Hash2(x+5,z+11)*Mathf.Tau;
-        if(!pine){
-            for(int k=0;k<5;k++){
-                float an=(float)baseAng+k*Mathf.Tau/5;
-                var tip=new Vector3(Mathf.Cos(an)*1.65f,trunkH+.48f+(k%2)*.42f,Mathf.Sin(an)*1.65f);
-                var elbow=new Vector3(Mathf.Cos(an)*.63f,trunkH-.25f,Mathf.Sin(an)*.63f);
-                var origin=new Vector3(0,trunkH-1.0f,0);
-                tb.AddFrustum(origin,(elbow-origin).Normalized(),.18f,.115f,origin.DistanceTo(elbow),7,new Color("966132"));
-                tb.AddFrustum(elbow,(tip-elbow).Normalized(),.115f,.035f,elbow.DistanceTo(tip),6,new Color("b17b42"));
+        var pivot = new Node3D { Position = new Vector3(drift.X, trunkH, drift.Z) };
+        if (!pine)
+        {
+            for (int k = 0; k < D.Branches; k++)
+            {
+                float an = (float)baseAng + k * Mathf.Tau / D.Branches;
+                float bl = D.BranchLen;
+                var tip = drift + new Vector3(Mathf.Cos(an) * bl, trunkH + .48f + (k % 2) * .42f, Mathf.Sin(an) * bl);
+                var elbow = drift + new Vector3(Mathf.Cos(an) * bl * .38f, trunkH - .25f, Mathf.Sin(an) * bl * .38f);
+                var origin = drift * 0.6f + new Vector3(0, trunkH - 1.0f, 0);
+                tb.AddFrustum(origin, (elbow - origin).Normalized(), .18f * Mathf.Min(ts, 1.1f), .115f, origin.DistanceTo(elbow), 7, new Color("966132"));
+                tb.AddFrustum(elbow, (tip - elbow).Normalized(), .115f, .035f, elbow.DistanceTo(tip), 6, new Color("b17b42"));
             }
-            trunk.Mesh=tb.Build();
+            trunk.Mesh = tb.Build();
         }
         void Crown(MeshBuilder mesh,bool low){
-         if(pine){for(int tier=0;tier<5;tier++){float radius=1.8f-tier*.29f;float y=-1.1f+tier*.83f;mesh.AddFrustum(new Vector3(0,y,0),Vector3.Up,radius,.05f,1.42f,low?8:12,leafCol.Darkened(.14f-tier*.035f));for(int k=0;k<5;k++){float an=(float)baseAng+k*Mathf.Tau/5+tier*.6f;mesh.AddBlob(new Vector3(Mathf.Cos(an)*radius*.5f,y+.22f,Mathf.Sin(an)*radius*.5f),radius*.57f,.23f,low?5:7,low?3:4,leafCol.Lightened(tier*.018f),k+tier*7+x);}}}
+         if(pine){for(int tier=0;tier<D.Tiers;tier++){float radius=D.Radius-tier*D.Radius*(0.78f/D.Tiers);float y=-1.1f+tier*D.TierH;mesh.AddFrustum(new Vector3(0,y,0),Vector3.Up,radius,.05f,D.Spread,low?8:12,leafCol.Darkened(.14f-tier*.035f));for(int k=0;k<5;k++){float an=(float)baseAng+k*Mathf.Tau/5+tier*.6f;mesh.AddBlob(new Vector3(Mathf.Cos(an)*radius*.5f,y+.22f,Mathf.Sin(an)*radius*.5f),radius*.57f,.23f,low?5:7,low?3:4,leafCol.Lightened(tier*.018f),k+tier*7+x);}}}
          else{
-          for(int tier=0;tier<3;tier++){
-           int lobes=tier==2?3:5;float radius=tier==0?1.25f:tier==1?1.12f:.88f;
+          for(int tier=0;tier<D.Tiers;tier++){
+           int lobes=tier==D.Tiers-1&&D.Tiers>1?Mathf.Max(1,D.Lobes-2):D.Lobes;
+           float t=D.Tiers==1?0f:tier/(float)(D.Tiers-1);
+           float radius=Mathf.Lerp(D.Radius,D.Radius*D.TopScale,t);
            for(int k=0;k<lobes;k++){
             float an=(float)baseAng+k*Mathf.Tau/lobes+tier*.63f;
-            float spread=tier==0?1.75f:tier==1?1.30f:.62f;
-            var c=new Vector3(Mathf.Cos(an)*spread,.25f+tier*.88f+Mathf.Sin(an*2)*.16f,Mathf.Sin(an)*spread);
+            float spread=Mathf.Lerp(D.Spread,D.Spread*D.TopScale*.6f,t);
+            var c=new Vector3(Mathf.Cos(an)*spread,D.BaseY+tier*D.TierH+Mathf.Sin(an*2)*.16f,Mathf.Sin(an)*spread);
             float seed=x+z+k*13+tier*7;
-            mesh.AddBlob(c,radius,.55f,low?6:8,low?3:4,leafCol,seed,true);
+            mesh.AddBlob(c,radius,D.YScale,low?6:8,low?3:4,leafCol,seed,true);
             for(int q=0;q<(low?4:6);q++){
                 float qa=q*Mathf.Tau/(low?4:6)+an;
                 var sub=c+new Vector3(Mathf.Cos(qa)*radius*.83f,.16f+Mathf.Sin(qa*3)*.13f,Mathf.Sin(qa)*radius*.83f);
                 mesh.AddBlob(sub,radius*.38f,.60f,low?5:6,3,leafCol,seed+q*11,true);
             }
             // Opaque pointed leaves create a broken, leafy silhouette instead of smooth discs.
-            int sprays=low?5:9;
+            int sprays=low?Mathf.Max(3,D.Sprays/2):D.Sprays;
             for(int j=0;j<sprays;j++){
-             float az=j*2.399963f+an;float ny=-.25f+1.2f*(float)TerrainNoise.Hash2(seed+j*3,57);
+             float az=j*2.399963f+an;float ny=D.SprayLo+(D.SprayHi-D.SprayLo)*(float)TerrainNoise.Hash2(seed+j*3,57);
              var normal=new Vector3(Mathf.Cos(az)*Mathf.Sqrt(1-ny*ny),ny,Mathf.Sin(az)*Mathf.Sqrt(1-ny*ny));
              var root=c+new Vector3(normal.X*radius*.92f,normal.Y*radius*.52f,normal.Z*radius*.92f);
              int petals=low?3:4;
              for(int v=0;v<petals;v++){
               float angle=az+v*Mathf.Tau/petals;
-              var axis=new Vector3(Mathf.Cos(angle),.25f+ny*.35f,Mathf.Sin(angle)).Normalized()*(.24f+.13f*(float)TerrainNoise.Hash2(seed+j,v));
+              var axis=new Vector3(Mathf.Cos(angle),(ny<-.3f?-.55f:.25f)+ny*.35f,Mathf.Sin(angle)).Normalized()*(.24f+.13f*(float)TerrainNoise.Hash2(seed+j,v)+(ny<-.3f?.12f:0f));
               var color=MeshBuilder.AnimeLeafColor(ny*.7f+.2f,seed+j+v*.3f);
               mesh.AddTreeLeaf(root,axis,low?.085f:.095f,color);
              }
