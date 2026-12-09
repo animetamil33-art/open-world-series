@@ -95,21 +95,27 @@ public partial class ReloadProbe : Node
         Stand(lx - (float)WorldOrigin.X + 7000f, lz - (float)WorldOrigin.Z);
         await Settle();
         int reb = Game.RebaseCount;
-        float cx = lx - (float)WorldOrigin.X, cz = lz - (float)WorldOrigin.Z;
-        Stand(cx + 1.1f, cz + 0.8f);
-        await Settle();
-        // Coverage is the thing to distinguish here: no streamed trees at the return point means
-        // either the chunk never rebuilt (probe timing) or the tree is genuinely gone (a real gap).
-        for (int round = 0; round < 6; round++)
+        // A teleport can trigger more than one rebase, and each one moves the player's LOCAL
+        // coordinates. The target's local position is therefore recomputed here, after the outward
+        // trip has settled, and recomputed again if the origin moves while settling. That stale
+        // conversion is what made the b73 and b74 runs report no tree at the return point.
+        for (int attempt = 0; attempt < 4; attempt++)
         {
-            var st = Streamer;
-            var here = new Vector2(Game.PlayerNode.X, Game.PlayerNode.Z);
-            int streamedTrees = Game.World.Vegetation.Trees.Count(t => GodotObject.IsInstanceValid(t) && Streamed(t));
-            GD.Print($"OWSRELOAD rebaseState round={round} settled={st.Settled} building={st.CoverageBuilding} " +
-                     $"coverage={st.HasCompleteCoverage(here)} tiles={st.LiveCount} streamedTrees={streamedTrees} origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0})");
-            if (st.HasCompleteCoverage(here) && streamedTrees > 0) break;
-            for (int i = 0; i < 200; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            double ox0 = WorldOrigin.X, oz0 = WorldOrigin.Z;
+            float tx = lx - (float)WorldOrigin.X, tz = lz - (float)WorldOrigin.Z;
+            Stand(tx + 1.1f, tz + 0.8f);
+            p.Cam.LookAt(new Vector3(tx, TerrainNoise.HeightAtFar(tx, tz) + 1.6f, tz));
+            await Settle();
+            float plx = Game.PlayerNode.X + (float)WorldOrigin.X, plz = Game.PlayerNode.Z + (float)WorldOrigin.Z;
+            GD.Print($"OWSRELOAD rebaseAttempt attempt={attempt} originMoved={(ox0 != WorldOrigin.X || oz0 != WorldOrigin.Z)} " +
+                     $"playerLogical=({plx:F0},{plz:F0}) target=({lx:F0},{lz:F0}) origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0})");
+            if (ox0 == WorldOrigin.X && oz0 == WorldOrigin.Z) break;
         }
+        var st2 = Streamer;
+        var here = new Vector2(Game.PlayerNode.X, Game.PlayerNode.Z);
+        int streamedTrees = Game.World.Vegetation.Trees.Count(t => GodotObject.IsInstanceValid(t) && Streamed(t));
+        GD.Print($"OWSRELOAD rebaseState settled={st2.Settled} coverage={st2.HasCompleteCoverage(here)} tiles={st2.LiveCount} streamedTrees={streamedTrees}");
+        float cx = lx - (float)WorldOrigin.X, cz = lz - (float)WorldOrigin.Z;
         var again2 = Game.World.Vegetation.Trees.FirstOrDefault(t => GodotObject.IsInstanceValid(t) && t.Id == tid);
         int near = Game.World.Vegetation.Trees.Count(t => GodotObject.IsInstanceValid(t) && Streamed(t) && new Vector2(t.X - cx, t.Z - cz).LengthSquared() < 900f);
         GD.Print($"OWSRELOAD rebase rebases={reb} near={near} found={again2 != null} felled={again2 != null && again2.Hp <= 0} visible={again2?.Visible} origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0})");

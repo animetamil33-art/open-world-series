@@ -98,10 +98,15 @@ public static class BiomeGenerator
     {
         // Climate comes mostly from a coarse field so regions are large, with a little
         // fine detail so the inside of a region is not flat.
-        float tC = (float)TerrainNoise.VNoise(x * 0.0013 + 311, z * 0.0013 + 97);
-        float tF = (float)TerrainNoise.VNoise(x * 0.006 + 131, z * 0.006 + 257);
-        float mC = (float)TerrainNoise.VNoise(x * 0.0015 + 53, z * 0.0015 + 701);
-        float mF = (float)TerrainNoise.VNoise(x * 0.007 + 811, z * 0.007 + 409);
+        // b76: the climate fields are a function of LOGICAL position. At origin 0 that is the same
+        // number as before, so every existing world looks identical; after a floating-origin rebase
+        // it keeps the biome (and so the trees, plants and colours) at the same place instead of
+        // letting it change as the player walks far enough for the origin to shift.
+        float lx = x + (float)WorldOrigin.X, lz = z + (float)WorldOrigin.Z;
+        float tC = (float)TerrainNoise.VNoise(lx * 0.0013 + 311, lz * 0.0013 + 97);
+        float tF = (float)TerrainNoise.VNoise(lx * 0.006 + 131, lz * 0.006 + 257);
+        float mC = (float)TerrainNoise.VNoise(lx * 0.0015 + 53, lz * 0.0015 + 701);
+        float mF = (float)TerrainNoise.VNoise(lx * 0.007 + 811, lz * 0.007 + 409);
         float temp = 0.78f * tC + 0.22f * tF;
         float moist = 0.78f * mC + 0.22f * mF;
 
