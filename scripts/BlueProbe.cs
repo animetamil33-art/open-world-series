@@ -51,6 +51,30 @@ public partial class BlueProbe : Node
             GD.Print($"OWSBLUE shore water=({wx:F0},{wz:F0}) width={xr - xl:F0} bank=({bx:F0},{bz:F0}) eye={by + 2.4f:F1}");
             GD.Print($"OWSBLUE shore water=({wx:F0},{wz:F0}) bank=({bx:F0},{bz:F0}) eye={by + WorldSettings.EyeHeight:F1}");
         }
+        if (got)
+        {
+            float wl = Gen10Terrain.WaterLevel(wx, wz);
+            int found2 = 0;
+            void Scan(Node n, int depth)
+            {
+                foreach (var ch in n.GetChildren())
+                {
+                    if (found2 < 24 && ch is Node3D n3)
+                    {
+                        var g = n3.GlobalPosition;
+                        float dl = new Vector2(g.X - (wx - (float)WorldOrigin.X), g.Z - (wz - (float)WorldOrigin.Z)).Length();
+                        if (dl < 40f && g.Y > wl - 1.2f && g.Y < wl + 2.5f && n3.IsVisibleInTree())
+                        {
+                            GD.Print($"OWSNEAR name={n3.Name} parent={n3.GetParent().Name} local=({g.X:F1},{g.Y:F2},{g.Z:F1}) d={dl:F1} wl={wl:F2}");
+                            found2++;
+                        }
+                    }
+                    if (depth < 6) Scan(ch, depth + 1);
+                }
+            }
+            Scan(GetTree().Root, 0);
+            GD.Print($"OWSNEAR total={found2}");
+        }
         var stream = GetTree().Root.FindChild("TerrainFar", true, false) as FarTerrainStreamer;
         int farVisible = 0, farTotal = 0;
         foreach (var n in GetTree().Root.FindChildren("Far_*", "MeshInstance3D", true, false)) { farTotal++; if (n is MeshInstance3D fm && fm.IsVisibleInTree()) farVisible++; }

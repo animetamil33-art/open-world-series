@@ -20,7 +20,7 @@ public static class WaterSurface
                 Code = @"shader_type spatial;
 render_mode blend_mix,cull_disabled;
 uniform vec3 shallow=vec3(0.44,0.74,0.82);uniform vec3 deep=vec3(0.12,0.40,0.62);
-void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.2);c=mix(c,vec3(0.86,0.94,0.97),f*0.60);ALBEDO=c;ALPHA=mix(0.80,0.93,d)*(1.0-f*0.15);ROUGHNESS=0.12;METALLIC=0.0;SPECULAR=0.55;}
+void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.2);c=mix(c,vec3(0.86,0.94,0.97),f*0.60);ALBEDO=c;ALPHA=1.0;ROUGHNESS=0.12;METALLIC=0.0;SPECULAR=0.55;}
 "
             }
         };

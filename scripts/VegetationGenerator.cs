@@ -258,8 +258,10 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         {
             float gx = (float)(TerrainNoise.Hash2(i, 811) - 0.5) * WorldSettings.WorldSize * 0.92f;
             float gz = (float)(TerrainNoise.Hash2(i, 877) - 0.5) * WorldSettings.WorldSize * 0.92f;
-            float gh = TerrainNoise.HeightAt(gx, gz);
+            // Generator 10 carves river beds, so grass stands on the carved ground and never in the water.
+            float gh = WorldSeedManager.GeneratorVersion >= 10 ? Gen10Terrain.HeightD(gx, gz) : TerrainNoise.HeightAt(gx, gz);
             if (gh < 1.2f || gh > 10.5f) continue;
+            if (WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.WetD(gx, gz)) continue;
             float gs = 0.55f + (float)TerrainNoise.Hash2(i, 907) * 0.75f;
             var basis = new Basis(Vector3.Up, (float)TerrainNoise.Hash2(i, 941) * Mathf.Tau).Scaled(new Vector3(gs, gs, gs));
             // Phase 4: grass follows the biome under it (position math unchanged)
