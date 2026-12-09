@@ -48,6 +48,7 @@ public static class WorldSaveManager
         public List<string> pickedPlants { get; set; } // optional (b75): ids of flowers and mushrooms already collected; older saves omit it
         public int? flowers { get; set; } // optional: flowers carried
         public int? mushrooms { get; set; } // optional: mushrooms carried
+        public int? stews { get; set; } // optional (b77): mushroom stews cooked
         public double? originX { get; set; } // optional (generator 7): origin offset; x/z below are local to it. Older saves omit it (origin 0).
         public double? originZ { get; set; }
     }
