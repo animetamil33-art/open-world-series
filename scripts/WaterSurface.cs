@@ -19,8 +19,8 @@ public static class WaterSurface
             {
                 Code = @"shader_type spatial;
 render_mode blend_mix,cull_disabled;
-uniform vec3 shallow=vec3(0.44,0.74,0.82);uniform vec3 deep=vec3(0.12,0.40,0.62);
-void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.2);c=mix(c,vec3(0.86,0.94,0.97),f*0.60);ALBEDO=c;ALPHA=1.0;ROUGHNESS=0.12;METALLIC=0.0;SPECULAR=0.55;}
+uniform vec3 shallow=vec3(0.62,0.86,0.85);uniform vec3 mid=vec3(0.32,0.64,0.78);uniform vec3 deep=vec3(0.12,0.40,0.62);
+void fragment(){float d=clamp(UV.y,0.0,1.0)*6.0;vec3 c=mix(shallow,mid,smoothstep(0.12,0.85,d));c=mix(c,deep,smoothstep(1.1,3.6,d));float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.2);c=mix(c,vec3(0.86,0.94,0.97),f*0.60);ALBEDO=c;ALPHA=1.0;ROUGHNESS=0.12;METALLIC=0.0;SPECULAR=0.55;}
 "
             }
         };
@@ -38,17 +38,17 @@ void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float f=p
     private static void Add(SurfaceTool st, float x, float y, float z, float dep)
     {
         st.SetNormal(Vector3.Up);
-        st.SetUV(new Vector2(0.5f, Mathf.Clamp(dep / 2.0f, 0f, 1f)));
+        st.SetUV(new Vector2(0.5f, Mathf.Clamp(dep / 6.0f, 0f, 1f)));
         st.AddVertex(new Vector3(x, y, z));
     }
 
     private static void Emit(SurfaceTool st, float x0, float z0, float ex, float ez,
-        int[] ax, int[] az, float[,] lvl, float[,] sd, int k, int kn, int kp)
+        int[] ax, int[] az, float[,] lvl, float[,] sd, float[,] dp, int k, int kn, int kp)
     {
         int i0 = ax[k], j0 = az[k], in1 = ax[kn], jn1 = az[kn], ip1 = ax[kp], jp1 = az[kp];
         float t1 = sd[i0, j0] / (sd[i0, j0] - sd[in1, jn1]);
         float t2 = sd[i0, j0] / (sd[i0, j0] - sd[ip1, jp1]);
-        Add(st, x0 + i0 * ex, lvl[i0, j0], z0 + j0 * ez, sd[i0, j0]);
+        Add(st, x0 + i0 * ex, lvl[i0, j0], z0 + j0 * ez, dp[i0, j0]);
         Add(st, x0 + (i0 + (in1 - i0) * t1) * ex, Mathf.Lerp(lvl[i0, j0], lvl[in1, jn1], t1), z0 + (j0 + (jn1 - j0) * t1) * ez, 0f);
         Add(st, x0 + (i0 + (ip1 - i0) * t2) * ex, Mathf.Lerp(lvl[i0, j0], lvl[ip1, jp1], t2), z0 + (j0 + (jp1 - j0) * t2) * ez, 0f);
     }
@@ -61,12 +61,15 @@ void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float f=p
         int n = seg + 1;
         var lvl = new float[n, n];
         var sd = new float[n, n];
+        var dp = new float[n, n];
         for (int iz = 0; iz < n; iz++)
             for (int ix = 0; ix < n; ix++)
             {
                 float x = x0 + ix * ex, z = z0 + iz * ez;
                 lvl[ix, iz] = Gen10Terrain.WaterLevel(x, z);
                 sd[ix, iz] = (float)Gen10Terrain.Signed(x, z);
+                // the tint follows the real bed under the drawn surface, not the channel metric
+                dp[ix, iz] = Mathf.Max(0f, lvl[ix, iz] - (float)Gen10Terrain.Height(x, z));
             }
 
         int quads = 0;
@@ -84,12 +87,12 @@ void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float f=p
 
                 if (pos == 4)
                 {
-                    Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, sd[ax[0], az[0]]);
-                    Add(st, x0 + ax[1] * ex, lvl[ax[1], az[1]], z0 + az[1] * ez, sd[ax[1], az[1]]);
-                    Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, sd[ax[2], az[2]]);
-                    Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, sd[ax[0], az[0]]);
-                    Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, sd[ax[2], az[2]]);
-                    Add(st, x0 + ax[3] * ex, lvl[ax[3], az[3]], z0 + az[3] * ez, sd[ax[3], az[3]]);
+                    Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, dp[ax[0], az[0]]);
+                    Add(st, x0 + ax[1] * ex, lvl[ax[1], az[1]], z0 + az[1] * ez, dp[ax[1], az[1]]);
+                    Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, dp[ax[2], az[2]]);
+                    Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, dp[ax[0], az[0]]);
+                    Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, dp[ax[2], az[2]]);
+                    Add(st, x0 + ax[3] * ex, lvl[ax[3], az[3]], z0 + az[3] * ez, dp[ax[3], az[3]]);
                     quads++;
                     continue;
                 }
@@ -99,7 +102,7 @@ void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float f=p
                     for (int k = 0; k < 4; k++)
                     {
                         if (sd[ax[k], az[k]] <= 0) continue;
-                        Emit(st, x0, z0, ex, ez, ax, az, lvl, sd, k, (k + 1) % 4, (k + 3) % 4);
+                        Emit(st, x0, z0, ex, ez, ax, az, lvl, sd, dp, k, (k + 1) % 4, (k + 3) % 4);
                     }
                     quads++;
                     continue;
@@ -112,7 +115,7 @@ void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float f=p
                     int i0 = ax[k], j0 = az[k], i1 = ax[k2], j1 = az[k2];
                     if (sd[i0, j0] > 0)
                     {
-                        px[m] = x0 + i0 * ex; pz[m] = z0 + j0 * ez; py[m] = lvl[i0, j0]; pd[m] = sd[i0, j0]; m++;
+                        px[m] = x0 + i0 * ex; pz[m] = z0 + j0 * ez; py[m] = lvl[i0, j0]; pd[m] = dp[i0, j0]; m++;
                     }
                     if ((sd[i0, j0] > 0) != (sd[i1, j1] > 0))
                     {

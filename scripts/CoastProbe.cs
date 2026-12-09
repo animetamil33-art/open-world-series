@@ -100,11 +100,21 @@ public partial class CoastProbe : Node
         float camY = by + 14f;
         p.Position = new Vector3((float)(bx - WorldOrigin.X), camY, (float)(bz - WorldOrigin.Z));
         p.Cam.LookAt(new Vector3((float)(wx + dirX * 18f + sideX * 26f - WorldOrigin.X), sea, (float)(wz + dirZ * 18f + sideZ * 26f - WorldOrigin.Z)));
+        GD.Print($"OWSCOAST depthAt10m={Gen10Terrain.HeightD(wx + dirX * 10f, wz + dirZ * 10f) - sea:F2} depthAt20m={Gen10Terrain.HeightD(wx + dirX * 20f, wz + dirZ * 20f) - sea:F2}");
         GD.Print($"OWSCOAST camera at=({bx:F0},{bz:F0}) ground={by:F2} camY={camY:F2} waterline=({wx:F0},{wz:F0})");
 
         await Settle();
         await Frames(10);
-        using (var im = Game.GetViewport().GetTexture().GetImage()) im.SavePng("/downloads/b83-coast.png");
+        using (var im = Game.GetViewport().GetTexture().GetImage()) im.SavePng("/downloads/b84-coast.png");
+        // from above and out over the water, looking back at the beach: the pale shallow band along the
+        // waterline fading into deeper blue, which is what the depth tint has to show
+        float offX = -dirX, offZ = -dirZ;
+        if (Gen10Terrain.HeightD(wx + offX * 40f, wz + offZ * 40f) > Gen10Terrain.HeightD(wx - offX * 40f, wz - offZ * 40f)) { offX = dirX; offZ = dirZ; }
+        p.Position = new Vector3((float)(wx + offX * 55f - WorldOrigin.X), sea + 26f, (float)(wz + offZ * 55f - WorldOrigin.Z));
+        p.Cam.LookAt(new Vector3((float)(wx - offX * 12f - WorldOrigin.X), sea, (float)(wz - offZ * 12f - WorldOrigin.Z)));
+        await Frames(45);
+        using (var im2 = Game.GetViewport().GetTexture().GetImage()) im2.SavePng("/downloads/b84-shelf.png");
+        GD.Print("OWSCOAST shelf shot saved");
         GD.Print($"OWSCOAST shot saved at=({bx:F0},{bz:F0})");
 
         GD.Print($"OWSCOASTDONE pass={pass} fail={fail}");
