@@ -45,8 +45,8 @@ public partial class WaterProbe : Node
 
         // how much of the land carries water: 200 m grid over a 2 km square
         int sampleWet = 0, sampleN = 0;
-        for (float dz = -1000; dz <= 1000; dz += 25)
-            for (float dx = -1000; dx <= 1000; dx += 25)
+        for (float dz = -600; dz <= 600; dz += 60)
+            for (float dx = -600; dx <= 600; dx += 60)
             { sampleN++; if (Gen10Terrain.Wet(sx + dx, sz + dz, out _, out _)) sampleWet++; }
         GD.Print($"OWSWATER coverage wet={sampleWet}/{sampleN} = {(100.0 * sampleWet / sampleN):F1}%");
 
@@ -54,8 +54,8 @@ public partial class WaterProbe : Node
         bool found = false;
         Vector2 best = Vector2.Zero;
         float bestDist = 0;
-        for (float dz = -3000; dz <= 3000; dz += 40)
-            for (float dx = -3000; dx <= 3000; dx += 40)
+        for (float dz = -2000; dz <= 2000; dz += 80)
+            for (float dx = -2000; dx <= 2000; dx += 80)
             {
                 float x = dx, z = dz;
                 if (!Gen10Terrain.Wet(x, z, out double lv0, out double d) || d <= 0.25 || lv0 < 2.0) continue;

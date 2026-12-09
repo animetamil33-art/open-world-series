@@ -25,8 +25,27 @@ public partial class BlueProbe : Node
         p.Cam.LookAt(new Vector3(lx - (float)WorldOrigin.X, h, lz - (float)WorldOrigin.Z));
         await Settle(600);
         await Frames(6);
-        using var im = Game.GetViewport().GetTexture().GetImage();
-        im.SavePng("/downloads/b78-blue-" + Tag + ".png");
+        using (var im = Game.GetViewport().GetTexture().GetImage()) im.SavePng("/downloads/b78-blue-" + Tag + ".png");
+
+        float wx = lx, wz = lz; bool got = false;
+        for (float r = 0; r <= 160 && !got; r += 4)
+            for (float a = 0; a < Mathf.Tau; a += Mathf.Pi / 24)
+            {
+                float cx = lx + Mathf.Cos(a) * r, cz = lz + Mathf.Sin(a) * r;
+                if (Gen10Terrain.Wet(cx, cz, out _, out double d) && d > 0.25) { wx = cx; wz = cz; got = true; break; }
+            }
+        if (got)
+        {
+            float bx = wx, bz = wz;
+            for (float r = 3; r < 40; r += 1f) if (!Gen10Terrain.Wet(wx + r, wz, out _, out _)) { bx = wx + r; bz = wz; break; }
+            float by = Gen10Terrain.Height(bx, bz);
+            p.Position = new Vector3(bx - (float)WorldOrigin.X, by + WorldSettings.EyeHeight, bz - (float)WorldOrigin.Z);
+            p.Cam.LookAt(new Vector3(wx - (float)WorldOrigin.X, Gen10Terrain.WaterLevel(wx, wz), wz - (float)WorldOrigin.Z));
+            await Frames(10);
+            using var im2 = Game.GetViewport().GetTexture().GetImage();
+            im2.SavePng("/downloads/b78-shore-" + Tag + ".png");
+            GD.Print($"OWSBLUE shore water=({wx:F0},{wz:F0}) bank=({bx:F0},{bz:F0}) eye={by + WorldSettings.EyeHeight:F1}");
+        }
         var stream = GetTree().Root.FindChild("TerrainFar", true, false) as FarTerrainStreamer;
         int farVisible = 0, farTotal = 0;
         foreach (var n in GetTree().Root.FindChildren("Far_*", "MeshInstance3D", true, false)) { farTotal++; if (n is MeshInstance3D fm && fm.IsVisibleInTree()) farVisible++; }

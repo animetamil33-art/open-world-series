@@ -10,7 +10,7 @@ namespace OpenWorldSeries;
 public static class Gen10Terrain
 {
     public const double DryBelow = 0.35;   // water surface sits this far under the smoothed ground
-    public const double BedDepth = 2.0;    // bed depth at the middle of a channel or lake
+    public const double BedDepth = 2.00;    // bed depth at the middle of a channel or lake
     const double Lattice = 96.0;           // smoothing lattice for the water level
 
     static double S(double t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
@@ -44,10 +44,24 @@ public static class Gen10Terrain
         double lvl = Level(x, z);
         double land = S((lvl - 1.4) / 3.0);
         if (land <= 0) return 0;
-        double big = Channel(x, z, 1150, 2201, 0.0200);
-        double small = Channel(x, z, 410, 2207, 0.0160) * 0.85;
+        double big = Channel(x, z, 1150, 2201, 0.0100);
+        double small = Channel(x, z, 410, 2207, 0.0120) * 0.85;
         double lake = S((NewWorldTerrain.Noise(x / 380, z / 380, 2213) - 0.735) / 0.015) * S((14 - lvl) / 5);
         return Math.Max(Math.Max(big, small), lake) * land;
+    }
+
+    /// <summary>Cheap test used before building a water mesh: could any water fall inside this logical
+    /// rectangle? Samples the channel and lake masks only, never the ground, so dry tiles cost almost nothing.</summary>
+    public static bool AnyWater(float x0, float z0, float x1, float z1)
+    {
+        for (int j = 0; j <= 4; j++)
+            for (int i = 0; i <= 4; i++)
+            {
+                float x = x0 + (x1 - x0) * (i / 4f) + (float)WorldOrigin.X;
+                float z = z0 + (z1 - z0) * (j / 4f) + (float)WorldOrigin.Z;
+                if (Mask(x, z) > 0.02) return true;
+            }
+        return false;
     }
 
     public static float WaterLevel(float x, float z) => (float)(Level(x + WorldOrigin.X, z + WorldOrigin.Z) - DryBelow);
