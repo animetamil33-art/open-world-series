@@ -90,6 +90,7 @@ public partial class Main : Node3D
         _worldIdx = WorldStore.EnsureReady();
         _world = WorldStore.Current(_worldIdx);
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen8walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen8",name="probe",seed=7,generator=8,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsapples")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen6",name="probe",seed=7,generator=6,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen7",name="probe",seed=7,generator=7,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -143,6 +144,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuild")>=0)AddChild(new BuildProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsterrainstats")>=0){TerrainStats();return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen8walk")>=0)AddChild(new BiomeWalkProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsapples")>=0)AddChild(new AppleProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0)AddChild(new Gen6WalkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});

@@ -240,6 +240,7 @@ void fragment() {
     else if (b == 4) { contrast = 1.20; patchAmt = 0.50; bumpAmt = 0.35; rough = 0.97; patchCol = vec3(0.82, 0.74, 0.42); } // dry plains: straw
     else if (b == 5) { contrast = 1.25; patchAmt = 0.30; bumpAmt = 0.90; rough = 0.88; patchCol = vec3(0.48, 0.47, 0.44); } // rocky
     else if (b == 7) { contrast = 1.05; patchAmt = 0.22; bumpAmt = 0.25; rough = 0.96; patchCol = vec3(0.86, 0.68, 0.38); } // desert
+    else if (b == 6) { contrast = 0.42; patchAmt = 0.06; bumpAmt = 0.18; rough = 0.94; snowAmt = 1.0; bright = 0.01; patchCol = vec3(0.95, 0.98, 1.0); } // tundra snow (generator 9)
     else             { contrast = 0.50; patchAmt = 0.10; bumpAmt = 0.15; rough = 0.55; snowAmt = 1.0; bright = 0.06; patchCol = vec3(0.98, 0.99, 1.0); } // snow peaks
 
     vec3 albedo = base * (1.0 + grain * 0.22 * contrast + patches * 0.12 * patchAmt) + bright;

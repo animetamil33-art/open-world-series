@@ -491,6 +491,54 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         return tree;
     }
 
+    static SphereMesh _appleMesh;
+    static StandardMaterial3D _appleMat;
+
+    /// <summary>Generator 9: an apple tree from the spawn registry. Same broadleaf visual family as
+    /// the forest (fixed design so every apple tree reads as an apple tree), plus fruit in the crown.
+    /// Local coordinates, like CreateFarTree.</summary>
+    public ResourceGenerator CreateAppleTree(int id, float x, float z, float scale, float yaw,
+        float colliderRadius = 0.30f, float colliderHeight = 4.0f)
+    {
+        var tree = new ResourceGenerator { Id = id, X = x, Z = z, Name = $"AppleTree_{id}",
+            Position = new Vector3(x, TerrainNoise.HeightAtFar(x, z), z) };
+        tree.Visual = MakeTreeVisual(x, z, false, id, 4);
+        tree.Visual.Scale = Vector3.One * scale;
+        tree.Visual.Rotation = new Vector3(0, yaw, 0);
+        tree.AddChild(tree.Visual);
+        float h = colliderHeight / Mathf.Max(0.2f, scale);
+        tree.SolidTrunk = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
+        tree.SolidTrunk.AddChild(new CollisionShape3D {
+            Shape = new CylinderShape3D { Radius = colliderRadius / Mathf.Max(0.2f, scale), Height = h + 0.45f },
+            Position = new Vector3(0, (h + 0.45f) / 2f, 0) });
+        tree.Visual.AddChild(tree.SolidTrunk);
+        AddApples(tree.Visual, id);
+        Trees.Add(tree);
+        return tree;
+    }
+
+    /// <summary>Fruit sits on the crown shell so it reads from a distance without adding much geometry.</summary>
+    private static void AddApples(Node3D visual, int id)
+    {
+        _appleMesh ??= new SphereMesh { Radius = 0.17f, Height = 0.34f, RadialSegments = 8, Rings = 4 };
+        _appleMat ??= new StandardMaterial3D {
+            AlbedoColor = new Color("e04a35"), Roughness = 0.66f, MetallicSpecular = 0.15f,
+            // Fruit hangs inside the crown, where it would read as a dark blob. A little self
+            // lighting keeps it legible as an apple without making it glow.
+            EmissionEnabled = true, Emission = new Color("7a1d12"), EmissionEnergyMultiplier = 1.0f };
+        int n = 11 + (int)(TerrainNoise.Hash2(id % 977, 97) * 6);
+        for (int i = 0; i < n; i++)
+        {
+            float a = (float)(TerrainNoise.Hash2(id % 983 + i * 13, 211) * Mathf.Tau);
+            float r = 1.05f + (float)TerrainNoise.Hash2(id % 991 + i * 17, 223) * 0.95f;
+            float y = 1.35f + (float)TerrainNoise.Hash2(id % 997 + i * 19, 227) * 1.30f;
+            visual.AddChild(new MeshInstance3D {
+                Mesh = _appleMesh, MaterialOverride = _appleMat,
+                Position = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+    }
+
     /// <summary>One tree design. Crown fields describe broadleaf lobes, or pine tiers (Tiers, Radius, TierH, Spread=tier length).</summary>
     private readonly struct TreeDesign
     {
@@ -534,7 +582,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         if(WorldSeedManager.GeneratorVersion>=7&&id>=0){hx=(id*0.7548776662f)%977f;hz=(id*0.5698402910f)%983f+0.37f;}
         else{hx=x;hz=z;}
     }
-    private Node3D MakeTreeVisual(float x, float z, bool track = true, int key = -1)
+    private Node3D MakeTreeVisual(float x, float z, bool track = true, int key = -1, int design = -1)
     {
         TreeKey(key,x,z,out float hx,out float hz);
         var g = new Node3D();
@@ -553,7 +601,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         var trunkCol = TrunkColor.Lerp(TrunkDark, jitter * 0.6f);
 
         float trunkH = 2.6f + (float)TerrainNoise.Hash2(hx + 9, hz + 3) * 1.4f;
-        var D = Designs[PickDesign(hx, hz, pine)];
+        var D = Designs[design >= 0 && design < Designs.Length ? design : PickDesign(hx, hz, pine)];
         if (D.Tint > 0) leafCol = leafCol.Lerp(new Color(D.TintColor), D.Tint);
         float ts = D.TrunkScale;
         double baseAng=TerrainNoise.Hash2(hx+5,hz+11)*Mathf.Tau;

@@ -34,6 +34,19 @@ public partial class FarTerrainStreamer : Node3D
     public DistantTerrainShell Shell => _shell;
     private readonly Dictionary<Vector2I, List<ResourceGenerator>> _trees = new();
     private readonly Dictionary<int, (int hp, long felled)> _treeState = new();
+    private readonly List<SpawnRegistry.Hit> _spawnHits = new();
+    /// <summary>Probe support: every registry asset currently streamed, in LOGICAL world coordinates.</summary>
+    public void RegistrySpawns(List<(int id, float wx, float wz)> into)
+    {
+        into.Clear();
+        foreach (var kv in _trees)
+            foreach (var tr in kv.Value)
+                if (tr.Id >= SpawnRegistry.IdBase && GodotObject.IsInstanceValid(tr))
+                    into.Add((tr.Id, tr.X + (float)WorldOrigin.X, tr.Z + (float)WorldOrigin.Z));
+        into.Sort((a, b) => a.id.CompareTo(b.id));
+    }
+    /// <summary>Probe/report counter: registered assets built for the current coverage.</summary>
+    public int SpawnedCount {get{int n=0;foreach(var list in _trees.Values)foreach(var tr in list)if(tr.Id>=SpawnRegistry.IdBase)n++;return n;}}
     public const int FarIdStart = 1000;
     public int ResourceCount {get{int n=0;foreach(var list in _trees.Values)n+=list.Count;return n;}}
     public double MaxTileBuildMs { get; private set; }
@@ -171,6 +184,21 @@ public partial class FarTerrainStreamer : Node3D
                     int id=WorldSeedManager.GeneratorVersion>=2?NewWorldTerrain.TreeId(k.X,k.Y,slot):ResourceId(k.X,k.Y);
                     var tr=_vegetation.CreateFarTree(id,rp.X,rp.Y);RestoreTree(tr);mi.AddChild(tr);list.Add(tr);
                     if(_shellEnabled){tr.SolidTrunk.CollisionLayer=0;_vegetation.Trees.Remove(tr);}
+                }
+                if(WorldSeedManager.GeneratorVersion>=9)
+                {
+                    // Data-driven spawn registry (generator 9+): pure hash of the logical chunk, so
+                    // the same orchard grows back at the same place after any rebase or reload.
+                    _spawnHits.Clear();
+                    SpawnRegistry.Fill(k.X,k.Y,_spawnHits);
+                    foreach(var sh in _spawnHits)
+                    {
+                        var tr=_vegetation.CreateAppleTree(sh.Id,sh.X,sh.Z,sh.Scale,sh.Yaw,
+                            sh.Def.CollisionRadius,sh.Def.CollisionHeight);
+                        RestoreTree(tr);mi.AddChild(tr);list.Add(tr);
+                        if(_shellEnabled){tr.SolidTrunk.CollisionLayer=0;_vegetation.Trees.Remove(tr);}
+                    }
+                    _spawnHits.Clear();
                 }
                 if(list.Count>0)_trees[k]=list;
             }

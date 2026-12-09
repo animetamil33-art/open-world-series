@@ -24,6 +24,7 @@ public static class BiomeGenerator
     private static readonly Color Woodland = new("4f9f52");
     private static readonly Color Wetland = new("4c8a55");
     private static readonly Color SnowField = new("dcebf7");
+    private static readonly Color SnowTundra = new("eef6fd");
 
     public static int BiomeCount => 11;
 
@@ -34,7 +35,7 @@ public static class BiomeGenerator
     {
         Biome.Woodland => 1,
         Biome.Wetlands => 2,
-        Biome.SnowRegion => 1,
+        Biome.SnowRegion => WorldSeedManager.GeneratorVersion>=9 ? 6 : 1,
         _ => (int)b,
     };
 
@@ -161,7 +162,7 @@ public static class BiomeGenerator
         Biome.Rocky => new Color("7c859c"),
         Biome.Woodland => Woodland,
         Biome.Wetlands => Wetland,
-        Biome.SnowRegion => SnowField,
+        Biome.SnowRegion => WorldSeedManager.GeneratorVersion>=9 ? SnowTundra : SnowField,
         _ => GroundColor(b),
     };
 
