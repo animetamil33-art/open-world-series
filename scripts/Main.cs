@@ -89,6 +89,7 @@ public partial class Main : Node3D
         // worlds: pick the current world and its seed BEFORE generating terrain or trees
         _worldIdx = WorldStore.EnsureReady();
         _world = WorldStore.Current(_worldIdx);
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen6",name="probe",seed=7,generator=6,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
         WorldSpawnManager.Configure(_world);
         WaitingForSpawnTerrain=_world.generator>=3;
@@ -133,6 +134,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshit")>=0)AddChild(new HitProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuild")>=0)AddChild(new BuildProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsterrainstats")>=0){TerrainStats();return;}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0)AddChild(new Gen6WalkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshead")>=0)AddChild(new HeadProbe{Game=this});
@@ -580,27 +582,46 @@ public partial class Main : Node3D
     }
 
     /// <summary>The felled tree gives a puff of leaves (no log pieces; the wood goes straight to the counter). It regrows after RegrowMs.</summary>
+    Vector2 _peak;
     void TerrainStats()
     {
-        foreach(int gv in new[]{4,5})foreach(int seed in new[]{1,7,12345})
         {
-            WorldSeedManager.SetWorld(seed,gv);float mx=-999,sum=0;int n=0,above100=0,above118=0;float maxSlope=0;
-            for(int zi=-2000;zi<=2000;zi+=20)for(int xi=-2000;xi<=2000;xi+=20)
-            {float h=NewWorldTerrain.Height(xi,zi);if(h>mx)mx=h;if(h>1){sum+=h;n++;}if(h>100)above100++;if(h>118)above118++;
-             float sl=Mathf.Abs(NewWorldTerrain.Height(xi+20,zi)-h)/20f;if(h>1&&sl>maxSlope)maxSlope=sl;}
+            int ok=0,fail=0,dupe=0;var ids=new System.Collections.Generic.HashSet<int>();float minSpawnH=999;
+            for(int seed=1;seed<=30;seed++)
+            {
+                var w=new WorldStore.WorldEntry{seed=seed*7919,generator=6};
+                try{WorldSpawnManager.ChooseFor(w);WorldSeedManager.SetWorld(w.seed,6);float h=TerrainNoise.HeightAtFar(w.spawnX,w.spawnZ);if(h>=2.2f){ok++;minSpawnH=Mathf.Min(minSpawnH,h);}else fail++;}catch{fail++;}
+            }
+            WorldSeedManager.SetWorld(7,6);
+            foreach(var (i,j) in new[]{(-2850,-2850),(2849,2849),(0,0),(-2850,2849),(2849,-2850),(100,-100),(-1,-1)})for(int slot=0;slot<9;slot++)if(!ids.Add(NewWorldTerrain.TreeId(i,j,slot)))dupe++;
+            float a=NewWorldTerrain.Height(90000.5f,-90000.25f),b=NewWorldTerrain.Height(90000.5f,-90000.25f);
+            GD.Print($"OWSGEN6 spawnOk={ok} spawnFail={fail} minSpawnH={minSpawnH:F1} treeIdDupes={dupe} treeIdMax={NewWorldTerrain.TreeId(2849,2849,8)} deterministic={a==b} far90km={a:F1}");
+        }
+        foreach(int gv in new[]{5,6})foreach(int seed in new[]{1,7,12345})
+        {
+            WorldSeedManager.SetWorld(seed,gv);float mx=-999,sum=0,mxX=0,mxZ=0;int n=0,above100=0,above118=0;float maxSlope=0;
+            for(int zi=-10000;zi<=10000;zi+=50)for(int xi=-10000;xi<=10000;xi+=50)
+            {float h=NewWorldTerrain.Height(xi,zi);if(h>mx){mx=h;mxX=xi;mxZ=zi;}if(h>1){sum+=h;n++;}if(h>100)above100++;if(h>118)above118++;
+             float sl=Mathf.Abs(NewWorldTerrain.Height(xi+50,zi)-h)/50f;if(h>1&&sl>maxSlope)maxSlope=sl;}
+            if(gv==6&&seed==7)_peak=new Vector2(mxX,mxZ);
             GD.Print($"OWSTERRAIN gen={gv} seed={seed} maxH={mx:F0} meanLandH={sum/System.Math.Max(n,1):F0} cells>100={above100} cells>118={above118} maxSlope={maxSlope:F2}");
         }
-        foreach(int gv in new[]{4,5})
+        foreach(int gv in new[]{5,6})
         {
             WorldSeedManager.SetWorld(7,gv);using var im=Image.CreateEmpty(500,250,false,Image.Format.Rgb8);
             for(int py=0;py<250;py++)for(int px=0;px<500;px++)
-            {float wx=-2500+px*10,wz=-1250+py*10,h=NewWorldTerrain.Height(wx,wz);
+            {float wx=(gv>=6?-10000+px*40:-2500+px*10),wz=(gv>=6?-5000+py*40:-1250+py*10),h=NewWorldTerrain.Height(wx,wz);
              var c=h<WorldSettings.WaterY?new Color("1679aa"):BiomeGenerator.GroundColor(BiomeGenerator.BiomeAt(wx,wz,h,.2f));
-             float sh=Mathf.Clamp(.85f+(NewWorldTerrain.Height(wx-10,wz-10)-h)*.02f,.5f,1.2f);im.SetPixel(px,py,c*sh);}
-            im.SavePng($"/downloads/b65-terrain-gen{gv}.png");
+             float sh=Mathf.Clamp(.85f+(NewWorldTerrain.Height(wx-(gv>=6?40:10),wz-(gv>=6?40:10))-h)*(gv>=6?.005f:.02f),.5f,1.2f);im.SetPixel(px,py,c*sh);}
+            im.SavePng($"/downloads/b66-terrain-gen{gv}.png");
+            if(gv==6){using var z2=Image.CreateEmpty(500,250,false,Image.Format.Rgb8);
+             for(int py=0;py<250;py++)for(int px=0;px<500;px++){float wx=_peak.X-2500+px*10,wz=_peak.Y-1250+py*10,h=NewWorldTerrain.Height(wx,wz);
+              var c=h<WorldSettings.WaterY?new Color("1679aa"):BiomeGenerator.GroundColor(BiomeGenerator.BiomeAt(wx,wz,h,.2f));
+              float sh=Mathf.Clamp(.85f+(NewWorldTerrain.Height(wx-10,wz-10)-h)*.02f,.5f,1.2f);z2.SetPixel(px,py,c*sh);}
+             z2.SavePng("/downloads/b66-range-gen6.png");GD.Print($"OWSPEAK at {_peak}");}
             using var pr=Image.CreateEmpty(500,200,false,Image.Format.Rgb8);pr.Fill(new Color("bfe3f5"));
             for(int px=0;px<500;px++){float h=NewWorldTerrain.Height(-2500+px*10,0);int top=199-(int)Mathf.Clamp(h/2f,-5,199);for(int y=Mathf.Max(top,0);y<200;y++)pr.SetPixel(px,y,h>74?new Color("f2f5f8"):new Color("5a9a4a"));}
-            pr.SavePng($"/downloads/b65-profile-gen{gv}.png");
+            pr.SavePng($"/downloads/b66-profile-gen{gv}.png");
         }
         GetTree().Quit();
     }

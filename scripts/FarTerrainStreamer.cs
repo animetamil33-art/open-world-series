@@ -108,7 +108,8 @@ public partial class FarTerrainStreamer : Node3D
     /// <summary>Far tiles exclude the original square; numerical safety boundary is +/-32760.</summary>
     public static bool IsFarTile(int i, int j)
     {
-        if (i < -780 || i > 779 || j < -780 || j > 779) return false; // numerical safety region +/-32760
+        int tl=WorldSeedManager.GeneratorVersion>=6?2850:780;
+        if (i < -tl || i > tl-1 || j < -tl || j > tl-1) return false; // numerical safety region +/-32760
         bool center = i >= -5 && i <= 4 && j >= -5 && j <= 4;       // [-210, 210]
         return !center;
     }

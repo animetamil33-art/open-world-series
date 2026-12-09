@@ -30,7 +30,7 @@ public static class NewWorldTerrain
   var biome=BiomeGenerator.BiomeAt(x,z,h,.2f);
   return biome switch{Biome.Forest=>.82,Biome.PineForest=>.70,Biome.Grassland=>.16,Biome.DryPlains=>.035,_=>0};
  }
- public static int TreeId(int i,int j,int slot)=>1000+((i+780)*1560+j+780)*9+slot;
+ public static int TreeId(int i,int j,int slot)=>WorldSeedManager.GeneratorVersion>=6?1000+((i+2850)*5700+j+2850)*9+slot:1000+((i+780)*1560+j+780)*9+slot;
  public static bool TreePosition(int i,int j,int slot,out Godot.Vector2 p)
  {
   float x=i*42+(slot%3)*14+3+(float)Hash(i*3+slot,j,617)*8;
@@ -40,6 +40,7 @@ public static class NewWorldTerrain
  }
  public static float Height(float x,float z)
  {
+  if(WorldSeedManager.GeneratorVersion>=6)return Gen6Terrain.Height(x,z);
   if(WorldSeedManager.GeneratorVersion>=4)return BroadMountainTerrain.Height(x,z);
   if(WorldSeedManager.GeneratorVersion>=3)return IslandTerrain.Height(x,z);
   Warp(x,z,out var a,out var b);

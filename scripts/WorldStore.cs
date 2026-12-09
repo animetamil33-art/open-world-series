@@ -93,7 +93,7 @@ public static class WorldStore
             name = string.IsNullOrWhiteSpace(name)?"World " + (idx.worlds.Count + 1):name.Trim(),
             mode=mode=="creative"?"creative":"survival",difficulty=difficulty is "easy" or "hard"?difficulty:"normal",treeRegrowth=treeRegrowth,clockRunning=clockRunning,showCoordinates=showCoordinates,
             seed = seed,
-            generator = 5,
+            generator = 6,
             created = Now(),
         };
         WorldSpawnManager.ChooseFor(e);

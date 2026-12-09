@@ -13,5 +13,6 @@ public static class WorldSettings
     public const int TreeSlots = 170;
     public const float WaterY = -0.6f;
     public const float PlayLimit = WorldSize * 0.48f;
+    public const float Gen6PlayLimit = 119700f; // generator 6 bound (2850 chunks); floating origin not implemented yet
     public const float FarPlayLimit = 32700f; // numerical safety boundary, not an endless-world claim
 }
