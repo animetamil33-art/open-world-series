@@ -29,8 +29,8 @@ public static class DistantTerrain
             var n = new Vector3(-(H(x + 1, z) - H(x - 1, z)) / 2f, 1,
                 -(H(x, z + 1) - H(x, z - 1)) / 2f).Normalized();
             var biome = BiomeGenerator.BiomeAt(x, z, h, 1f - n.Y);
-            var c = BiomeGenerator.GroundColor(biome);
-            if(WorldSeedManager.GeneratorVersion>=3&&biome==Biome.Rocky)c=new Color("7c859c");
+            var c = BiomeGenerator.GroundColorAt(x, z, h, 1f - n.Y);
+            if(WorldSeedManager.GeneratorVersion>=3&&WorldSeedManager.GeneratorVersion<8&&biome==Biome.Rocky)c=new Color("7c859c");
             if (biome is Biome.Grassland or Biome.Forest)
             {
                 var to = biome == Biome.Forest ? new Color("356a50") : BiomeGenerator.GroundColor(Biome.DryPlains);

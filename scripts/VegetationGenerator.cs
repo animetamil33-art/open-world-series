@@ -205,6 +205,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             float bh = TerrainNoise.HeightAt(bx, bz);
             if (bh < 1.2f || bh > 10.5f) continue;
             if(WorldSeedManager.GeneratorVersion>=2&&BiomeGenerator.BiomeAt(bx,bz,bh,.2f) is Biome.Desert or Biome.Beach or Biome.SnowPeaks)continue;
+            if(WorldSeedManager.GeneratorVersion>=8&&BiomeGenerator.BiomeAt(bx,bz,bh,.2f)==Biome.SnowRegion)continue;
             var bush = new MeshInstance3D { Mesh = MakeBushMesh(i), MaterialOverride = _treeMat };
             float bs = 0.6f + (float)TerrainNoise.Hash2(i, 401) * 0.9f;
             bush.Scale = new Vector3(bs, bs * 0.8f, bs);
@@ -265,6 +266,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             var gcol = new Color("6da244").Lerp(new Color("86b650"), (float)TerrainNoise.VNoise(gx * 0.012 + 5, gz * 0.012 + 9) * 0.6f);
             var gbiome = BiomeGenerator.BiomeAt(gx, gz, gh, 0.2f);
             if(WorldSeedManager.GeneratorVersion>=2 && gbiome is Biome.Desert or Biome.Beach or Biome.Rocky or Biome.SnowPeaks)continue;
+            if(WorldSeedManager.GeneratorVersion>=8 && gbiome==Biome.SnowRegion)continue;
             if (gbiome == Biome.DryPlains) gcol = gcol.Lerp(new Color("a3ad56"), 0.25f);
             else if (gbiome == Biome.Forest) gcol = gcol.Lerp(new Color("4a7a34"), 0.25f);
             else if (gbiome == Biome.PineForest) gcol = gcol.Lerp(new Color("5d8a4e"), 0.30f);

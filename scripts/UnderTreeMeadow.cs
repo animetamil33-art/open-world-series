@@ -15,6 +15,7 @@ public partial class UnderTreeMeadow:MultiMeshInstance3D
    float x=Mathf.Floor(pos.X/12)*12+Mathf.Cos(angle)*r,z=Mathf.Floor(pos.Z/12)*12+Mathf.Sin(angle)*r;
    float h=TerrainNoise.HeightAtFar(x,z);var biome=BiomeGenerator.BiomeAt(x,z,h,.2f);
    if(h<1.2f||biome is Biome.Beach or Biome.Desert or Biome.Rocky or Biome.SnowPeaks)continue;
+   if(WorldSeedManager.GeneratorVersion>=8&&biome==Biome.SnowRegion)continue;
    float hx=TerrainNoise.HeightAtFar(x+.5f,z)-TerrainNoise.HeightAtFar(x-.5f,z),hz=TerrainNoise.HeightAtFar(x,z+.5f)-TerrainNoise.HeightAtFar(x,z-.5f);
    if(hx*hx+hz*hz>1.2f)continue;
    float scale=.4f+(float)TerrainNoise.Hash2(i,2317)*.4f;

@@ -2,7 +2,7 @@ using Godot;
 
 namespace OpenWorldSeries;
 
-public enum Biome { Beach, Grassland, Forest, PineForest, DryPlains, Rocky, SnowPeaks, Desert }
+public enum Biome { Beach, Grassland, Forest, PineForest, DryPlains, Rocky, SnowPeaks, Desert, Woodland, Wetlands, SnowRegion }
 
 /// <summary>Colors and vegetation mood for one biome.</summary>
 public sealed class BiomeDefinition

@@ -11,7 +11,7 @@ public static class WorldSeedManager
     public const int LegacySeed = 0;
     public static int Current = LegacySeed;
     public static int GeneratorVersion = 1;
-    public static void SetWorld(int seed,int version){SetSeed(seed);GeneratorVersion=version>=7?7:version>=6?6:version>=5?5:version>=4?4:version>=3?3:version>=2?2:1;}
+    public static void SetWorld(int seed,int version){SetSeed(seed);GeneratorVersion=version>=8?8:version>=7?7:version>=6?6:version>=5?5:version>=4?4:version>=3?3:version>=2?2:1;}
     public static double SeedA = 127.1;
     public static double SeedB = 311.7;
     public const double SeedC = 43758.5453;

@@ -87,9 +87,9 @@ public static class TerrainGenerator
                 var biome = BiomeGenerator.BiomeAt(x, z, h, slope);
                 // biome index rides in UV2.x (encoded) for shader surface
                 // parameters; UV2.y unused. Vertex colors below are unchanged.
-                uv2[idx] = new Vector2(((int)biome + 0.5f) / 8f, 0f);
-                Color c = BiomeGenerator.GroundColor(biome);
-                if(WorldSeedManager.GeneratorVersion>=3&&biome==Biome.Rocky)c=new Color("7c859c");
+                uv2[idx] = new Vector2((BiomeGenerator.ShaderIndex(biome) + 0.5f) / 8f, 0f);
+                Color c = BiomeGenerator.GroundColorAt(x, z, h, slope);
+                if(WorldSeedManager.GeneratorVersion>=3&&WorldSeedManager.GeneratorVersion<8&&biome==Biome.Rocky)c=new Color("7c859c");
                 // natural variation: dry patches inside grass, brightness noise
                 // Phase 4: forest floor varies toward dark litter, not straw,
                 // so the Forest palette keeps its identity on the mesh.
