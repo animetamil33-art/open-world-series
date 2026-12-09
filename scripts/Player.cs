@@ -23,6 +23,9 @@ public partial class Player : CharacterBody3D
 
     // ---- physics ----
     public const float Gravity = 22f;
+    // generator 10 water: the eye floats this far above the surface while swimming, rises at SwimRise m/s,
+    // and the player moves at SwimSpeed of the land speed
+    public const float SwimEye = 0.42f, SwimRise = 3.4f, SwimSpeed = 0.6f;
     public const float JumpSpeed = 8.2f;
     public const float BaseFov = 68f;
     public bool Flying,FlyDown,FlyUp;
@@ -200,7 +203,24 @@ public partial class Player : CharacterBody3D
         float ny;
         bool landedNow = false;
         float impact = 0f;
-        if (Grounded)
+        // ---- water: swim at the surface instead of walking on the bed ----
+        bool swimming = false;
+        double wlv = 0.0;
+        if (WorldSeedManager.GeneratorVersion >= 10
+            && Gen10Terrain.Wet(nx, nz, out wlv, out _)
+            && Position.Y - WorldSettings.EyeHeight < (float)wlv - 0.10f)
+        {
+            swimming = true;
+            nx = Position.X + (nx - Position.X) * SwimSpeed;
+            nz = Position.Z + (nz - Position.Z) * SwimSpeed;
+        }
+        if (swimming)
+        {
+            VelY = 0f;
+            Grounded = false;
+            ny = Mathf.MoveToward(Position.Y, (float)wlv + SwimEye, SwimRise * dt);
+        }
+        else if (Grounded)
         {
             ny = gyNew;
             VelY = 0f;
@@ -239,7 +259,7 @@ public partial class Player : CharacterBody3D
         }
 
         float gy = GroundHeight(Position.X, Position.Z) + WorldSettings.EyeHeight;
-        if (Grounded || Position.Y < gy)
+        if (!swimming && (Grounded || Position.Y < gy))
         {
             if (!Grounded) { Grounded = true; VelY = 0f; }
             Position = new Vector3(Position.X, gy, Position.Z);
@@ -300,7 +320,8 @@ public partial class Player : CharacterBody3D
     /// <summary>Terrain height, or a stair/upper-floor surface the player can step onto.</summary>
     public float GroundHeight(float x, float z)
     {
-        float t = TerrainNoise.HeightAtFar(x, z);
+        // generator 10 digs river beds, so the player stands on the carved ground, not the old surface above it
+        float t = WorldSeedManager.GeneratorVersion >= 10 ? Gen10Terrain.Height(x, z) : TerrainNoise.HeightAtFar(x, z);
         var b = (GetParent() as Main)?.Build;
         if (b != null && b.Count > 0 && b.Surface(x, z, Position.Y - WorldSettings.EyeHeight, out float h) && h > t) return h;
         return t;
