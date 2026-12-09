@@ -11,12 +11,16 @@ public static class WorldSpawnManager
  public static void Configure(WorldStore.WorldEntry w)
  {
   float x=w.spawnVersion>0?w.spawnX:0,z=w.spawnVersion>0?w.spawnZ:0;
-  _point=new Vector3(x,TerrainNoise.HeightAtFar(x,z)+WorldSettings.EyeHeight,z);_yaw=w.spawnVersion>0?w.spawnYaw:0;
+  // Generator 7: the spawn is a LOGICAL point; the scene position is local to the origin.
+  float lx=x-(float)WorldOrigin.X,lz=z-(float)WorldOrigin.Z;
+  _point=new Vector3(lx,TerrainNoise.HeightAtFar(lx,lz)+WorldSettings.EyeHeight,lz);_yaw=w.spawnVersion>0?w.spawnYaw:0;
  }
  public static void ChooseFor(WorldStore.WorldEntry w)
  {
   int prior=WorldSeedManager.Current,pv=WorldSeedManager.GeneratorVersion;
+  double ox=WorldOrigin.X,oz=WorldOrigin.Z;
   WorldSeedManager.SetWorld(w.seed,w.generator);
+  WorldOrigin.Reset(); // spawn search is in LOGICAL coordinates
   try
   {
    var rng=new Random(w.seed^0x19ab73);var targets=new[]{Biome.Grassland,Biome.Forest,Biome.PineForest,Biome.Desert,Biome.SnowPeaks,Biome.Rocky,Biome.DryPlains};var want=targets[(int)((uint)w.seed%7)];
@@ -42,6 +46,6 @@ public static class WorldSpawnManager
    for(int k=0;k<16;k++){float a=(float)(k*Math.PI/8),h=TerrainNoise.HeightAtFar(best.X-Mathf.Sin(a)*25,best.Y-Mathf.Cos(a)*25);if(h<view){view=h;w.spawnYaw=a;}}
    w.spawnVersion=1;
   }
-  finally{WorldSeedManager.SetWorld(prior,pv);}
+  finally{WorldSeedManager.SetWorld(prior,pv);WorldOrigin.Set(ox,oz);}
  }
 }

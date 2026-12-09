@@ -42,6 +42,8 @@ public static class WorldSaveManager
         public List<int> chopped { get; set; } = new();
         public Dictionary<string, long> choppedAt { get; set; } = new();
         public Dictionary<string, int> hurt { get; set; } = new();
+        public double? originX { get; set; } // optional (generator 7): origin offset; x/z below are local to it. Older saves omit it (origin 0).
+        public double? originZ { get; set; }
     }
 
     public sealed class FirePos

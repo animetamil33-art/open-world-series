@@ -29,7 +29,7 @@ public partial class FarTerrainStreamer : Node3D
     public int CoverageCommits { get; private set; }
     public bool CoverageBuilding => _transaction;
     public bool ProbeHoldCommit;
-    public bool ProbeReadyToCommit => _shellEnabled && _transaction && _pending.Count == 0 && _shell.ReplacementReady && _shell.ReadyCenter == _planTile;
+    public bool ProbeReadyToCommit => _shellEnabled && _shell != null && _transaction && _pending.Count == 0 && _shell.ReplacementReady && _shell.ReadyCenter == _planTile;
     private readonly bool _shellEnabled = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoshell") < 0;
     public DistantTerrainShell Shell => _shell;
     private readonly Dictionary<Vector2I, List<ResourceGenerator>> _trees = new();
@@ -110,8 +110,26 @@ public partial class FarTerrainStreamer : Node3D
     {
         int tl=WorldSeedManager.GeneratorVersion>=7?100000000:WorldSeedManager.GeneratorVersion>=6?2850:780;
         if (i < -tl || i > tl-1 || j < -tl || j > tl-1) return false; // numerical safety region +/-32760
-        bool center = i >= -5 && i <= 4 && j >= -5 && j <= 4;       // [-210, 210]
+        // The preserved 420 m square keeps its LOGICAL place, so once the origin moves its local
+        // chunk range moves with it (generator 7). Generators 1-6 keep the square at local 0.
+        int ci = WorldSeedManager.GeneratorVersion>=7 ? WorldOrigin.ChunkI : 0;
+        int cj = WorldSeedManager.GeneratorVersion>=7 ? WorldOrigin.ChunkJ : 0;
+        bool center = i >= -5-ci && i <= 4-ci && j >= -5-cj && j <= 4-cj;
         return !center;
+    }
+
+    /// <summary>Origin moved by a whole number of chunks: every built tile was generated for the old
+    /// origin, so drop the lot. Tree state is keyed by the stable tree id and survives.</summary>
+    public void Rebase()
+    {
+        foreach (var kv in _live) if (GodotObject.IsInstanceValid(kv.Value)) kv.Value.QueueFree();
+        _live.Clear();
+        foreach (var list in _trees.Values) foreach (var tr in list) { _vegetation?.Trees.Remove(tr); if (GodotObject.IsInstanceValid(tr)) tr.QueueFree(); }
+        _trees.Clear();
+        _pending.Clear(); _needed.Clear(); _drop.Clear();
+        _transaction = false; _hasCoverage = false;
+        _planTile = new Vector2I(int.MinValue / 2, int.MinValue / 2);
+        if (_shell != null) { _shell.QueueFree(); _shell = null; }
     }
 
     public override void _Process(double delta)

@@ -14,11 +14,16 @@ public partial class WorldChunkManager : Node3D
         MainChunk = new WorldChunk(new Vector2I(0, 0));
         AddChild(MainChunk);
 
+        // The preserved spawn square is baked once for LOGICAL 0, so it must be generated with the
+        // origin temporarily cleared even when a save loads at a moved origin.
+        double ox = WorldOrigin.X, oz = WorldOrigin.Z;
+        WorldOrigin.Reset();
         var terrain = new MeshInstance3D
         {
             Name = "Terrain",
             Mesh = TerrainGenerator.Build(),
         };
+        WorldOrigin.Set(ox, oz);
         terrain.SetMeta("heightfield", true);
         MainChunk.AddChild(terrain);
 
@@ -29,5 +34,14 @@ public partial class WorldChunkManager : Node3D
         MainChunk.AddChild(new FarTerrainStreamer { Name = "TerrainFar" });
 
         MainChunk.AddChild(WaterGenerator.Create());
+    }
+
+    /// <summary>Generator 7 rebase: the spawn square moves with the logical origin and every streamed
+    /// tile is rebuilt for the new origin.</summary>
+    public void RebaseShift(double sx, double sz)
+    {
+        var terrain = MainChunk.GetNodeOrNull<Node3D>("Terrain");
+        if (terrain != null) terrain.Position -= new Vector3((float)sx, 0f, (float)sz);
+        MainChunk.GetNode<FarTerrainStreamer>("TerrainFar").Rebase();
     }
 }

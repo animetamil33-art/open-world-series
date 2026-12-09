@@ -5,9 +5,14 @@ namespace OpenWorldSeries;
 /// Tiles stream in around the player. Picked-up items are remembered by id and saved.</summary>
 public partial class PickupField:Node3D
 {
- public sealed class Item{public string Id,Kind;public Vector3 Pos;public Node3D Node;public float Radius;public int Hits;}
+ public sealed class Item{public string Id,Kind;public Vector3 Pos;public Vector3 LPos;public Node3D Node;public float Radius;public int Hits;}
  public const int BoulderHits=4;
  public const float Tile=24f,Radius=64f,TakeReach=3.2f;
+ // Generator 7: tiles are indexed in LOGICAL world coordinates so a tile's ids and contents never
+ // change when the world origin shifts. Positions are converted back to local for the scene.
+ static Vector3 OriginOffset=>new((float)WorldOrigin.X,0f,(float)WorldOrigin.Z);
+ /// <summary>Ground height at a LOGICAL point. HeightAtFar already adds the origin, so pass the local point.</summary>
+ static float GroundAtLogical(float lx,float lz)=>TerrainNoise.HeightAtFar(lx-(float)WorldOrigin.X,lz-(float)WorldOrigin.Z);
  public Main Game;
  public HashSet<string> Picked=new();
  readonly Dictionary<Vector2I,List<Item>> _tiles=new();
@@ -129,21 +134,21 @@ public static readonly string[] RockTypes={"granite","sandstone","mossy","slate"
    for(int s=0;s<n;s++)
    {
     float x=(i+(float)TerrainNoise.Hash2(i*131+s*7+kind*53,j*173+11))*Tile,z=(j+(float)TerrainNoise.Hash2(i*97+s*13+kind*29,j*211+17))*Tile;
-    float h=TerrainNoise.HeightAtFar(x,z);if(h<0.5f)continue;
-    list.Add(new Item{Id=$"{i}:{j}:{kind}:{s}",Kind=kind==0?"stone":"stick",Pos=new Vector3(x,h,z)});
+    float h=GroundAtLogical(x,z);if(h<0.5f)continue;
+    list.Add(new Item{Id=$"{i}:{j}:{kind}:{s}",Kind=kind==0?"stone":"stick",Pos=new Vector3(x,h,z),LPos=new Vector3(x,h,z)});
    }
   }
   if(TerrainNoise.Hash2(i*17+3,j*19+7)<0.5)
   {
    float x=(i+0.15f+0.7f*(float)TerrainNoise.Hash2(i*41+5,j*43+9))*Tile,z=(j+0.15f+0.7f*(float)TerrainNoise.Hash2(i*47+13,j*53+19))*Tile;
-   float h=TerrainNoise.HeightAtFar(x,z);
-   if(h>=0.5f)list.Add(new Item{Id=$"{i}:{j}:2:0",Kind="boulder",Pos=new Vector3(x,h,z),Radius=0.55f+0.35f*(float)TerrainNoise.Hash2(i*59+1,j*61+2)});
+   float h=GroundAtLogical(x,z);
+   if(h>=0.5f)list.Add(new Item{Id=$"{i}:{j}:2:0",Kind="boulder",Pos=new Vector3(x,h,z),LPos=new Vector3(x,h,z),Radius=0.55f+0.35f*(float)TerrainNoise.Hash2(i*59+1,j*61+2)});
   }
   return list;
  }
  Node3D BuildBoulder(Item it)
  {
-  Rocks();float R=it.Radius;double r=TerrainNoise.Hash2(it.Pos.X*2.3,it.Pos.Z*1.3);var mat=_rockMat;int type=TypeFor(it.Pos);int v=(int)(r*10)%2;
+  Rocks();float R=it.Radius;double r=TerrainNoise.Hash2(it.LPos.X*2.3,it.LPos.Z*1.3);var mat=_rockMat;int type=TypeFor(it.LPos);int v=(int)(r*10)%2;
   var body=new StaticBody3D{Position=it.Pos+new Vector3(0,R*0.55f,0),CollisionLayer=1,CollisionMask=0};
   body.AddChild(new CollisionShape3D{Shape=new SphereShape3D{Radius=R*0.95f}});
   int bt=type==5?3:type;
@@ -169,16 +174,22 @@ public static readonly string[] RockTypes={"granite","sandstone","mossy","slate"
  {
   Shared();
   if(it.Kind=="boulder")return BuildBoulder(it);
-  double r=TerrainNoise.Hash2(it.Pos.X*3.1,it.Pos.Z*1.7);
+  double r=TerrainNoise.Hash2(it.LPos.X*3.1,it.LPos.Z*1.7);
   if(it.Kind=="stone")
   {
-   Rocks();int type=TypeFor(it.Pos);float sc=(type==5?0.1f:0.13f)+(float)r*0.1f;int vi=(int)(TerrainNoise.Hash2(it.Pos.X+4,it.Pos.Z+9)*4)%2;
+   Rocks();int type=TypeFor(it.LPos);float sc=(type==5?0.1f:0.13f)+(float)r*0.1f;int vi=(int)(TerrainNoise.Hash2(it.LPos.X+4,it.LPos.Z+9)*4)%2;
    var m=new MeshInstance3D{Mesh=type==5?_crystals[vi]:_small[type][vi],Position=it.Pos+new Vector3(0,sc*0.2f,0),Scale=new Vector3(sc*(1.0f+(float)r*0.5f),sc,sc*(0.85f+(float)r*0.3f)),RotationDegrees=new Vector3((float)r*8f-4f,(float)r*360f,(float)r*8f-4f),MaterialOverride=_rockMat};
    return m;
   }
   var st=new MeshInstance3D{Mesh=_stick,Position=it.Pos+new Vector3(0,0.035f,0),RotationDegrees=new Vector3(0,(float)r*360f,90f),Scale=new Vector3(1,0.75f+(float)r*0.6f,1),MaterialOverride=_stickMat};
   var twig=new MeshInstance3D{Mesh=_stick,Position=new Vector3(0.05f,0.05f,0),RotationDegrees=new Vector3(0,0,-38f),Scale=new Vector3(0.7f,0.4f,0.7f),MaterialOverride=_stickMat};st.AddChild(twig);
   return st;
+ }
+ /// <summary>Origin moved: local positions changed, but the logical tiles (and the picked ids) did not. Drop the scene copies and let Tick rebuild them.</summary>
+ public void Rebase()
+ {
+  foreach(var l in _tiles.Values)foreach(var it in l)it.Node?.QueueFree();
+  _tiles.Clear();_acc=1;
  }
  public void Reset(IEnumerable<string> picked)
  {
@@ -189,11 +200,12 @@ public static readonly string[] RockTypes={"granite","sandstone","mossy","slate"
  public void Tick(Vector3 p,double dt)
  {
   _acc+=dt;if(_acc<0.4&&_tiles.Count>0)return;_acc=0;
-  int ci=Mathf.FloorToInt(p.X/Tile),cj=Mathf.FloorToInt(p.Z/Tile),span=Mathf.CeilToInt(Radius/Tile);
+  int ci=Mathf.FloorToInt((p.X+(float)WorldOrigin.X)/Tile),cj=Mathf.FloorToInt((p.Z+(float)WorldOrigin.Z)/Tile),span=Mathf.CeilToInt(Radius/Tile);
+  var off=OriginOffset;
   for(int j=cj-span;j<=cj+span;j++)for(int i=ci-span;i<=ci+span;i++)
   {
    var key=new Vector2I(i,j);if(_tiles.ContainsKey(key))continue;
-   var list=Generate(i,j);list.RemoveAll(x=>Picked.Contains(x.Id));
+   var list=Generate(i,j);foreach(var it in list){it.LPos=it.Pos;it.Pos-=off;}list.RemoveAll(x=>Picked.Contains(x.Id));
    foreach(var it in list){it.Node=Build(it);AddChild(it.Node);}
    _tiles[key]=list;
   }

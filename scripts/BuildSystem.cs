@@ -16,6 +16,25 @@ public partial class BuildSystem:Node3D
  public class Piece{public int T,Ix,Iz,R,L;public string Key;public Node3D Node;public Node3D Pivot;public StaticBody3D LeafBody;public bool Open;}
  readonly Dictionary<string,Piece> _pieces=new();
  public int Count=>_pieces.Count;
+ /// <summary>Generator 7 rebase: piece grid indices are local, so shifting the origin by a whole number
+ /// of 3 m cells re-keys every piece and moves its node by the same amount. The build itself is unchanged.</summary>
+ public void Rebase(int cx,int cz)
+ {
+  if(cx==0&&cz==0)return;
+  var d=new Vector3(cx*Cell,0f,cz*Cell);
+  var pieces=new Dictionary<string,Piece>(_pieces.Count);var walk=new Dictionary<(int,int,int),Piece>();
+  foreach(var p in _pieces.Values)
+  {
+   p.Ix-=cx;p.Iz-=cz;p.Key=Canon(p.T,p.Ix,p.Iz,p.R,p.L);pieces[p.Key]=p;
+   if(p.Node!=null&&GodotObject.IsInstanceValid(p.Node))p.Node.Position-=d;
+   if(p.T==Stairs||(p.T==Floor&&p.L>0))walk[(p.Ix,p.Iz,p.L)]=p;
+  }
+  _pieces.Clear();foreach(var kv in pieces)_pieces[kv.Key]=kv.Value;
+  _walk.Clear();foreach(var kv in walk)_walk[kv.Key]=kv.Value;
+  _lvl.Clear();
+  if(_ghost!=null&&GodotObject.IsInstanceValid(_ghost))_ghost.QueueFree();
+  _ghost=null;_ghostKey="";Target=null;TargetKey="";
+ }
  public bool Active;public int Selected=1;
  public int Level;public Button BuildBtn,LevelBtn;public Control Panel;Label _info;Button[] _sel=new Button[7];
  Node3D _ghost;string _ghostKey="";int _gT=-1;public Piece Target;public string TargetKey="";public int TargetR;public bool TargetFree;

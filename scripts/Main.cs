@@ -90,7 +90,12 @@ public partial class Main : Node3D
         _worldIdx = WorldStore.EnsureReady();
         _world = WorldStore.Current(_worldIdx);
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen6",name="probe",seed=7,generator=6,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen7",name="probe",seed=7,generator=7,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
+        // Generator 7: the origin has to be known BEFORE any terrain, tree or decor is generated.
+        _loadedSave = WorldSaveManager.Load(CurrentSavePath);
+        if (_loadedSave != null && WorldOrigin.Active) WorldOrigin.Set(_loadedSave.originX ?? 0, _loadedSave.originZ ?? 0);
+        else WorldOrigin.Reset();
         WorldSpawnManager.Configure(_world);
         WaitingForSpawnTerrain=_world.generator>=3;
         BuildEnvironment();
@@ -123,6 +128,7 @@ public partial class Main : Node3D
         WireUi();
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0)AddChild(new RebaseProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetarget")>=0)AddChild(new TreeTargetProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsshots")>=0)AddChild(new GameplayShotsProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsdaynight")>=0)AddChild(new DayNightProbe{Game=this});
@@ -138,7 +144,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshead")>=0)AddChild(new HeadProbe{Game=this});
-        ApplySave(WorldSaveManager.Load(CurrentSavePath), silent: true);
+        ApplySave(_loadedSave, silent: true);
         SetState(GameState.Menu);
         if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
 
@@ -777,12 +783,49 @@ public partial class Main : Node3D
         Ui.CraftBtn.Modulate = (Wood >= CraftCost && Campfire == null) ? Colors.White : new Color(1, 1, 1, 0.35f);
     }
 
+    private bool _rebasing;
+    public int RebaseCount;
+    public double LastRebaseX, LastRebaseZ;
+
+    /// <summary>Generator 7 floating origin: once the player is more than Trigger metres from local 0 the
+    /// whole world shifts by a multiple of Step, so scene coordinates stay small and precise forever.</summary>
+    private void TryRebase()
+    {
+        if (!WorldOrigin.Active) return;
+        float px = PlayerNode.X, pz = PlayerNode.Z;
+        if (System.Math.Abs(px) < WorldOrigin.Trigger && System.Math.Abs(pz) < WorldOrigin.Trigger) return;
+        double sx = System.Math.Round(px / (double)WorldOrigin.Step) * WorldOrigin.Step;
+        double sz = System.Math.Round(pz / (double)WorldOrigin.Step) * WorldOrigin.Step;
+        if (sx == 0 && sz == 0) return;
+        Rebase(sx, sz);
+    }
+
+    /// <summary>Shift the origin by (sx,sz) metres. Scene nodes move by -S; logical content does not move.</summary>
+    public void Rebase(double sx, double sz)
+    {
+        _rebasing = true;
+        try
+        {
+            WorldOrigin.Set(WorldOrigin.X + sx, WorldOrigin.Z + sz);
+            PlayerNode.Position -= new Vector3((float)sx, 0f, (float)sz);
+            World.Chunks.RebaseShift(sx, sz);
+            World.Vegetation.ShiftStatic(sx, sz);
+            Pickups?.Rebase();
+            Build?.Rebase((int)System.Math.Round(sx / BuildSystem.Cell), (int)System.Math.Round(sz / BuildSystem.Cell));
+            if (Campfire != null && GodotObject.IsInstanceValid(Campfire))
+                Campfire.Position -= new Vector3((float)sx, 0f, (float)sz);
+            RebaseCount++; LastRebaseX = sx; LastRebaseZ = sz;
+        }
+        finally { _rebasing = false; }
+    }
+
     // ---------------- save/load ----------------
     public WorldSaveManager.SaveData CollectSave()
     {
         var d = new WorldSaveManager.SaveData
         {
             x = PlayerNode.X, z = PlayerNode.Z,
+            originX = WorldOrigin.Active ? (double?)WorldOrigin.X : null, originZ = WorldOrigin.Active ? (double?)WorldOrigin.Z : null,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
             wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
@@ -855,6 +898,7 @@ public partial class Main : Node3D
         u.Hide();PopulateWorlds();
     }
 
+    private WorldSaveManager.SaveData _loadedSave;
     private bool _worldActionPending;
     private bool _mouseLook;
 
@@ -1010,6 +1054,7 @@ public partial class Main : Node3D
         }
         UpdateWaterView();
         _elapsed += delta;
+        if (State == GameState.Game && !_rebasing) TryRebase();
         if (State == GameState.Menu)
         {
             float t = (float)_elapsed;

@@ -289,7 +289,9 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
                 mm.SetInstanceColor(i, quadC[q][i]);
             }
             _grassMms[q] = mm;
-            AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = _grassMat });
+            var gn = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = _grassMat };
+            _grassNodes.Add(gn);
+            AddChild(gn);
         }
     }
 
@@ -337,6 +339,26 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
     // Decorative props (bushes, rocks, logs) in deterministic creation order.
     // Trees are gameplay resources and are never in this list.
     private readonly List<MeshInstance3D> _decorProps = new();
+    private readonly List<Node3D> _grassNodes = new();
+
+    /// <summary>Generator 7 rebase: the spawn-area decor keeps its LOGICAL place, so when the world origin
+    /// moves by S every static node moves by -S. Heights stay correct because the terrain function is
+    /// origin-aware. Camera-relative groundcover is left alone; it re-anchors itself.</summary>
+    public void ShiftStatic(double dx, double dz)
+    {
+        var d = new Vector3((float)-dx, 0f, (float)-dz);
+        foreach (var n in _decorProps) if (GodotObject.IsInstanceValid(n)) n.Position += d;
+        foreach (var n in _grassNodes) if (GodotObject.IsInstanceValid(n)) n.Position += d;
+        for (int i = Trees.Count - 1; i >= 0; i--)
+        {
+            var t = Trees[i];
+            if (!GodotObject.IsInstanceValid(t)) { Trees.RemoveAt(i); continue; }
+            t.Position += d; t.X += d.X; t.Z += d.Z;
+        }
+        for (int i = 0; i < _sway.Count; i++) { var s = _sway[i]; _sway[i] = (s.canopy, s.phase, s.pos + d); }
+        for (int i = 0; i < _lodTrees.Count; i++) { var s = _lodTrees[i]; _lodTrees[i] = (s.canopy, s.hi, s.lo, s.pos + d); }
+        for (int i = 0; i < _grassPos.Count; i++) _grassPos[i] += d;
+    }
     private readonly Dictionary<MeshInstance3D,StaticBody3D> _rockSolids = new();
     public int DecorTotal => _decorProps.Count;
     public System.Collections.Generic.IReadOnlyList<MeshInstance3D> DecorForProbe => _decorProps;
