@@ -29,6 +29,7 @@ public static class WorldSpawnManager
    {
     float x=rng.Next(-3200,3201),z=rng.Next(-3200,3201);if(x*x+z*z<14400)continue;
     float h=TerrainNoise.HeightAtFar(x,z);if(h<2.2f)continue;
+    if(WorldSeedManager.GeneratorVersion>=10){bool wet=false;for(int j=-1;j<=1&&!wet;j++)for(int i=-1;i<=1&&!wet;i++)if(Gen10Terrain.Wet(x+i*8,z+j*8,out _,out _))wet=true;if(wet)continue;}
     float range=0;bool dry=true;
     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){float near=TerrainNoise.HeightAtFar(x+i*6,z+j*6);range=Math.Max(range,Math.Abs(near-h));if(near<1.2f)dry=false;}
     if(!dry||range>3.5f)continue;

@@ -1,0 +1,155 @@
+using Godot;
+
+namespace OpenWorldSeries;
+
+/// <summary>b78 evidence: generator 10 carves rivers and lakes and gives them their own water surface.
+/// The probe finds the nearest water to spawn, measures the patch (depth, level variation, shoreline),
+/// counts the water meshes that actually streamed in, and takes two renders.</summary>
+public partial class WaterProbe : Node
+{
+    public Main Game;
+    void Shot(string n) { using var im = Game.GetViewport().GetTexture().GetImage(); im.SavePng("/downloads/b78-" + n + ".png"); }
+
+    async System.Threading.Tasks.Task Frames(int n)
+    {
+        for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    public override async void _Ready()
+    {
+        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        Game.SetState(GameState.Game);
+        Game.PlayerNode.SetProcess(false);
+        Game.DropSpawnCover();
+        await Frames(20);
+
+        var p = Game.PlayerNode;
+        // Everything is measured in LOGICAL coordinates; the node position is local to the floating origin.
+        float sx = 0f, sz = 0f;   // scan around the LOGICAL origin: there the terrain tiles, not the far shell, are the visible geometry
+        bool spawnWet = Gen10Terrain.Wet(sx, sz, out double spawnLevel, out double spawnDepth);
+        GD.Print($"OWSWATER spawn logical=({sx:F0},{sz:F0}) origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0}) wet={spawnWet} level={spawnLevel:F2} depth={spawnDepth:F2}");
+
+        // how much of the land carries water: 200 m grid over a 2 km square
+        int sampleWet = 0, sampleN = 0;
+        for (float dz = -1000; dz <= 1000; dz += 25)
+            for (float dx = -1000; dx <= 1000; dx += 25)
+            { sampleN++; if (Gen10Terrain.Wet(sx + dx, sz + dz, out _, out _)) sampleWet++; }
+        GD.Print($"OWSWATER coverage wet={sampleWet}/{sampleN} = {(100.0 * sampleWet / sampleN):F1}%");
+
+        // nearest freshwater (above sea level) in a 6 km square around the origin
+        bool found = false;
+        Vector2 best = Vector2.Zero;
+        float bestDist = 0;
+        for (float dz = -3000; dz <= 3000; dz += 40)
+            for (float dx = -3000; dx <= 3000; dx += 40)
+            {
+                float x = dx, z = dz;
+                if (!Gen10Terrain.Wet(x, z, out double lv0, out double d) || d <= 0.25 || lv0 < 2.0) continue;
+                float dist = Mathf.Sqrt(x * x + z * z);
+                if (dist < bestDist || !found) { best = new Vector2(x, z); bestDist = dist; found = true; }
+            }
+        GD.Print($"OWSWATER nearest found={found} logical=({best.X:F0},{best.Y:F0}) dist={bestDist:F0}");
+        if (!found) { GD.Print("OWSWATER FAIL no water found"); GD.Print("OWSWATERDONE"); GetTree().Quit(1); return; }
+
+        int wetCells = 0, dryCells = 0, shoreCells = 0, isolated = 0, total = 0;
+        double maxDepth = 0, minLevel = 1e9, maxLevel = -1e9, levelAtBest = 0;
+        for (float dz = -40; dz <= 40; dz += 2)
+            for (float dx = -40; dx <= 40; dx += 2)
+            {
+                float x = best.X + dx, z = best.Y + dz;
+                total++;
+                bool wet = Gen10Terrain.Wet(x, z, out double lv, out double dp);
+                if (wet)
+                {
+                    wetCells++;
+                    maxDepth = System.Math.Max(maxDepth, dp);
+                    minLevel = System.Math.Min(minLevel, lv); maxLevel = System.Math.Max(maxLevel, lv);
+                    if (dx == 0 && dz == 0) levelAtBest = lv;
+                    int neighbours = 0;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float ox = k == 0 ? 2 : k == 1 ? -2 : 0, oz = k == 2 ? 2 : k == 3 ? -2 : 0;
+                        if (Gen10Terrain.Wet(x + ox, z + oz, out _, out _)) neighbours++;
+                    }
+                    if (neighbours == 0) isolated++;
+                }
+                else
+                {
+                    dryCells++;
+                    float h = Gen10Terrain.Height(x, z);
+                    if (System.Math.Abs(h - lv) < 0.6f) shoreCells++;
+                }
+            }
+        float hb = Gen10Terrain.Height(best.X, best.Y);
+        GD.Print($"OWSWATER patch cells={total} wet={wetCells} dry={dryCells} shoreBand={shoreCells} isolatedWet={isolated} maxDepth={maxDepth:F2} levelRange={(maxLevel - minLevel):F2} bed={hb:F2} levelAtCentre={levelAtBest:F2}");
+
+        double mMin = 1, mMax = 0, mSum = 0; int mN = 0;
+        for (float dz = -40; dz <= 40; dz += 4) for (float dx = -40; dx <= 40; dx += 4)
+        { double m = Gen10Terrain.Mask(best.X + dx + WorldOrigin.X, best.Y + dz + WorldOrigin.Z); mMin = System.Math.Min(mMin, m); mMax = System.Math.Max(mMax, m); mSum += m; mN++; }
+        GD.Print($"OWSWATER mask min={mMin:F3} max={mMax:F3} mean={(mSum / mN):F3} samples={mN}");
+
+        int waterNodes = GetTree().Root.FindChildren("Water*", "MeshInstance3D", true, false).Count;
+        GD.Print($"OWSWATER meshes waterNodes={waterNodes}");
+
+        // local position for a logical point
+        Vector3 Local(float lx, float ly, float lz) => new Vector3(lx - (float)WorldOrigin.X, ly, lz - (float)WorldOrigin.Z);
+
+        float wl = Gen10Terrain.WaterLevel(best.X, best.Y);
+        p.Position = Local(best.X + 16f, wl + 24f, best.Y + 22f);
+        p.Cam.LookAt(Local(best.X, wl, best.Y));
+        Game.DropSpawnCover();
+        await Frames(16);
+        GD.Print($"OWSWATER cam aerial local=({p.Position.X:F0},{p.Position.Z:F0}) origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0})");
+        Shot("water-aerial");
+        var cam = Game.GetViewport().GetCamera3D();
+        float groundUnder = TerrainNoise.HeightAtFar(cam.GlobalPosition.X, cam.GlobalPosition.Z);
+        var ocean = GetTree().Root.FindChildren("*", "WaterGenerator", true, false);
+        GD.Print($"OWSWATER cam global=({cam.GlobalPosition.X:F1},{cam.GlobalPosition.Y:F1},{cam.GlobalPosition.Z:F1}) ground={groundUnder:F2} oceanNodes={ocean.Count}");
+        foreach (var o in ocean) if (o is Node3D o3) { GD.Print($"OWSWATER ocean node {o.Name} y={o3.GlobalPosition.Y:F2} visible={o3.IsVisibleInTree()}"); o3.Visible = false; }
+        await Frames(6);
+        Shot("water-noocean");
+        var waterNodesList = GetTree().Root.FindChildren("Water*", "MeshInstance3D", true, false);
+        int shown = 0;
+        foreach (var n in waterNodesList)
+        {
+            var mi2 = n as MeshInstance3D;
+            if (mi2 == null || !mi2.IsVisibleInTree()) continue;
+            shown++;
+            if (shown <= 3)
+            {
+                var box = mi2.GetAabb();
+                GD.Print($"OWSWATER mesh {mi2.Name} pos=({mi2.GlobalPosition.X:F0},{mi2.GlobalPosition.Y:F2},{mi2.GlobalPosition.Z:F0}) aabb=({box.Position.X:F0},{box.Position.Y:F2},{box.Position.Z:F0})..({box.End.X:F0},{box.End.Y:F2},{box.End.Z:F0})");
+            }
+        }
+        GD.Print($"OWSWATER visibleWaterMeshes={shown} of {waterNodesList.Count}");
+        int farVisible = 0, farTotal = 0;
+        foreach (var n in GetTree().Root.FindChildren("Far_*", "MeshInstance3D", true, false)) { farTotal++; if (n is MeshInstance3D fm && fm.IsVisibleInTree()) farVisible++; }
+        GD.Print($"OWSWATER tiles visible={farVisible} of {farTotal}");
+        int waterVisible2 = 0;
+        foreach (var n in GetTree().Root.FindChildren("Water*", "MeshInstance3D", true, false)) if (n is MeshInstance3D wm && wm.IsVisibleInTree()) waterVisible2++;
+        GD.Print($"OWSWATER afterTeleport waterVisible={waterVisible2}");
+        foreach (var n in waterNodesList) if (n is MeshInstance3D m3) m3.Visible = false;
+        await Frames(6);
+        Shot("water-off");
+        foreach (var n in waterNodesList) if (n is MeshInstance3D m3) m3.Visible = true;
+
+        float shoreX = best.X, shoreZ = best.Y;
+        for (float r = 3; r < 40; r += 1f)
+        {
+            float x = best.X + r, z = best.Y;
+            if (!Gen10Terrain.Wet(x, z, out _, out _)) { shoreX = x; shoreZ = z; break; }
+        }
+        float sy = Gen10Terrain.Height(shoreX, shoreZ);
+        p.Position = Local(shoreX, sy + WorldSettings.EyeHeight, shoreZ);
+        p.Cam.LookAt(Local(best.X, Gen10Terrain.WaterLevel(best.X, best.Y), best.Y));
+        Game.DropSpawnCover();
+        await Frames(16);
+        Shot("water-shore");
+
+        bool ok = found && wetCells > 40 && maxDepth > 0.3 && maxDepth < Gen10Terrain.BedDepth + 0.15 && isolated * 20 < wetCells && waterNodes > 0;
+        GD.Print($"OWSWATER PASS checks water={found} wetCells={wetCells} depthBounded={maxDepth < Gen10Terrain.BedDepth + 0.15} connected={isolated * 20 < wetCells} meshes={waterNodes > 0} ok={ok}");
+        GD.Print(ok ? "OWSWATER PASS" : "OWSWATER FAIL");
+        GD.Print("OWSWATERDONE");
+        GetTree().Quit(ok ? 0 : 1);
+    }
+}

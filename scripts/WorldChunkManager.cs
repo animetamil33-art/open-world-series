@@ -23,9 +23,11 @@ public partial class WorldChunkManager : Node3D
             Name = "Terrain",
             Mesh = TerrainGenerator.Build(),
         };
+        var water = WorldSeedManager.GeneratorVersion >= 10 ? WaterSurface.BuildMain() : null;
         WorldOrigin.Set(ox, oz);
         terrain.SetMeta("heightfield", true);
         MainChunk.AddChild(terrain);
+        if (water != null) MainChunk.AddChild(water);
 
         // Streamed far terrain (stage 2): 42x42 chunks load around the player
         // and unload behind them, so live far geometry stays bounded. The

@@ -30,6 +30,7 @@ public partial class FarTerrainStreamer : Node3D
     public bool CoverageBuilding => _transaction;
     public bool ProbeHoldCommit;
     public bool ProbeReadyToCommit => _shellEnabled && _shell != null && _transaction && _pending.Count == 0 && _shell.ReplacementReady && _shell.ReadyCenter == _planTile;
+    private readonly System.Collections.Generic.Dictionary<Vector2I, MeshInstance3D> _water = new();
     private readonly bool _shellEnabled = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoshell") < 0;
     public DistantTerrainShell Shell => _shell;
     private readonly Dictionary<Vector2I, List<ResourceGenerator>> _trees = new();
@@ -303,6 +304,11 @@ public partial class FarTerrainStreamer : Node3D
             var mi = new MeshInstance3D { Name = $"Far_{k.X}_{k.Y}", Mesh = TerrainGenerator.BuildChunk(k.X, k.Y) };
             mi.SetMeta("heightfield", true);
             mi.Visible = !_shellEnabled;
+            if (WorldSeedManager.GeneratorVersion >= 10)
+            {
+                var wet = WaterSurface.BuildChunk(k.X, k.Y);
+                if (wet != null) { AddChild(wet); _water[k] = wet; }
+            }
             AddChild(mi);
             _live[k] = mi;
             if(_vegetation!=null)
@@ -420,6 +426,7 @@ public partial class FarTerrainStreamer : Node3D
         if(_trees.Remove(k,out var list))foreach(var tr in list){RememberTree(tr);_vegetation.Trees.Remove(tr);tr.SolidTrunk.CollisionLayer=0;}
         _live[k].Visible=false;
         _live[k].QueueFree(); _live.Remove(k); DroppedCount++;
+        if (_water.Remove(k, out var wetNode)) wetNode.QueueFree();
     }
     public bool CommittedTilesMatchShell()
     {

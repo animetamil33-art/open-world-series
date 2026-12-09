@@ -107,6 +107,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owseat")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsforestchop")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsplants")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9p",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owswater")>=0){_world=new WorldStore.WorldEntry{id="probe-gen10",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstew")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspickplant")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9p",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsreload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
@@ -172,6 +173,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspickplant")>=0)AddChild(new PlantPickProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsid")>=0)AddChild(new IdCheckProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstew")>=0)AddChild(new StewProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owswater")>=0)AddChild(new WaterProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0)AddChild(new Gen6WalkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
@@ -1057,6 +1059,16 @@ public partial class Main : Node3D
         _worldIdx.current = id; _worldIdx.pendingPlay = true;
         WorldStore.SaveIndex(_worldIdx);
         GetTree().ReloadCurrentScene();
+    }
+
+    /// <summary>Probes that teleport never trigger the spawn landing, so they drop the loading cover themselves.</summary>
+    public void DropSpawnCover()
+    {
+        if (_spawnCover == null) return;
+        _spawnCover.Visible = false;
+        _spawnCover.QueueFree();
+        _spawnCover = null;
+        WaitingForSpawnTerrain = false;
     }
 
     public void ApplySave(WorldSaveManager.SaveData d, bool silent = false)

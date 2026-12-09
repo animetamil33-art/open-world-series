@@ -27,6 +27,7 @@ public static class NewWorldTerrain
  public static double TreeDensity(float x,float z,float h)
  {
   if(h<1.3||h>(WorldSeedManager.GeneratorVersion>=3?100:44))return 0;
+  if(WorldSeedManager.GeneratorVersion>=10&&Gen10Terrain.Wet(x,z,out _,out _))return 0;
   var biome=BiomeGenerator.BiomeAt(x,z,h,.2f);
   return biome switch{Biome.Forest=>.82,Biome.PineForest=>.70,Biome.Grassland=>.16,Biome.DryPlains=>.035,_=>0};
  }
@@ -48,6 +49,7 @@ public static class NewWorldTerrain
  }
  public static float Height(float x,float z)
  {
+  if(WorldSeedManager.GeneratorVersion>=10)return Gen10Terrain.Height(x,z);
   if(WorldSeedManager.GeneratorVersion>=6)return Gen6Terrain.Height(x,z);
   if(WorldSeedManager.GeneratorVersion>=4)return BroadMountainTerrain.Height(x,z);
   if(WorldSeedManager.GeneratorVersion>=3)return IslandTerrain.Height(x,z);

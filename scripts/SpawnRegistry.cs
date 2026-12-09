@@ -254,8 +254,10 @@ public static class SpawnRegistry
         for (int k = 0; k < 8; k++)
         {
             float a = k * Mathf.Tau / 8f;
-            if (TerrainNoise.HeightAtFar(x + Mathf.Cos(a) * r, z + Mathf.Sin(a) * r) < floor) return false;
+            float px = x + Mathf.Cos(a) * r, pz = z + Mathf.Sin(a) * r;
+            if (TerrainNoise.HeightAtFar(px, pz) < floor) return false;
+            if (WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.Wet(px, pz, out _, out _)) return false;
         }
-        return true;
+        return !(WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.Wet(x, z, out _, out _));
     }
 }
