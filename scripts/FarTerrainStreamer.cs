@@ -35,6 +35,9 @@ public partial class FarTerrainStreamer : Node3D
     private readonly Dictionary<Vector2I, List<ResourceGenerator>> _trees = new();
     private readonly Dictionary<int, (int hp, long felled)> _treeState = new();
     private readonly List<SpawnRegistry.Hit> _spawnHits = new();
+    /// <summary>b75: ids of flowers and mushrooms already collected. Keyed by the stable plant id,
+    /// so a picked plant stays picked after its chunk unloads, after a save and after a reload.</summary>
+    private readonly HashSet<int> _pickedPlants = new();
     /// <summary>Probe support: every registry asset currently streamed, in LOGICAL world coordinates.</summary>
     public void RegistrySpawns(List<(int id, float wx, float wz)> into)
     {
@@ -60,6 +63,57 @@ public partial class FarTerrainStreamer : Node3D
                     into.Add(((int)n.GetMeta("plant"), n.Position.X, n.Position.Z, n.Position.X + ox, n.Position.Z + oz));
         }
     }
+    /// <summary>Probe support: id and visibility of every streamed plant, in LOGICAL metres.</summary>
+    public void RegistryPlantState(List<(int kind, int id, bool visible, float wx, float wz)> into)
+    {
+        into.Clear();
+        float ox = (float)WorldOrigin.X, oz = (float)WorldOrigin.Z;
+        foreach (var kv in _live)
+        {
+            if (!GodotObject.IsInstanceValid(kv.Value)) continue;
+            foreach (var c in kv.Value.GetChildren())
+                if (c is Node3D n && n.HasMeta("plantId"))
+                    into.Add(((int)n.GetMeta("plant"), (int)n.GetMeta("plantId"), n.Visible, n.Position.X + ox, n.Position.Z + oz));
+        }
+    }
+
+    /// <summary>b75: collect a plant. Returns false when it was already taken.</summary>
+    public bool HarvestPlant(Node3D plant)
+    {
+        if (plant == null || !GodotObject.IsInstanceValid(plant) || !plant.HasMeta("plantId")) return false;
+        int id = (int)plant.GetMeta("plantId");
+        if (!_pickedPlants.Add(id)) return false;
+        plant.Visible = false;
+        return true;
+    }
+
+    /// <summary>b75: the plant the player is pointing at. Plants carry no collision, so this is a
+    /// ray against the plant centre rather than a physics query; it returns the nearest one whose
+    /// middle is within <paramref name="aimRadius"/> of the centre ray.</summary>
+    public Node3D NearestPlant(Camera3D cam, float reach, float aimRadius = 0.42f)
+    {
+        if (cam == null) return null;
+        var origin = cam.GlobalPosition;
+        var dir = -cam.GlobalBasis.Z.Normalized();
+        Node3D best = null; float bestAlong = float.MaxValue;
+        foreach (var kv in _live)
+        {
+            if (!GodotObject.IsInstanceValid(kv.Value)) continue;
+            foreach (var c in kv.Value.GetChildren())
+            {
+                if (c is not Node3D n || !n.HasMeta("plantId") || !n.Visible) continue;
+                var centre = n.GlobalPosition + Vector3.Up * 0.22f;
+                var to = centre - origin;
+                float along = to.Dot(dir);
+                if (along <= 0.1f || along > reach || along >= bestAlong) continue;
+                float perp = (to - dir * along).Length();
+                if (perp > aimRadius) continue;
+                best = n; bestAlong = along;
+            }
+        }
+        return best;
+    }
+
     public const int FarIdStart = 1000;
     public int ResourceCount {get{int n=0;foreach(var list in _trees.Values)n+=list.Count;return n;}}
     public double MaxTileBuildMs { get; private set; }
@@ -81,6 +135,10 @@ public partial class FarTerrainStreamer : Node3D
     {
         _treeState.Clear();
         _appleState.Clear();
+        _pickedPlants.Clear();
+        if (d.pickedPlants != null)
+            foreach (var ps in d.pickedPlants)
+                if (int.TryParse(ps, out int pid)) _pickedPlants.Add(pid);
         if (d.applesPicked != null)
             foreach (var kv in d.applesPicked)
                 if (int.TryParse(kv.Key, out int aid) && aid >= SpawnRegistry.IdBase && kv.Value > 0)
@@ -103,6 +161,11 @@ public partial class FarTerrainStreamer : Node3D
                 d.applesPicked[kv.Key.ToString()] = kv.Value.picked;
                 if (kv.Value.regrow > 0) d.appleRegrowAt[kv.Key.ToString()] = kv.Value.regrow;
             }
+        }
+        if (_pickedPlants.Count > 0)
+        {
+            d.pickedPlants = new List<string>();
+            foreach (int pid in _pickedPlants) d.pickedPlants.Add(pid.ToString());
         }
         foreach (var kv in _treeState)
         {
@@ -269,6 +332,8 @@ public partial class FarTerrainStreamer : Node3D
                             // b74: flowers, mushrooms and bushes are decoration. They are children of
                             // the terrain chunk, so they stream in and out with it and cost no state.
                             var plant=_vegetation.CreatePlant(sh.Def.Kind,sh.Id,sh.X,sh.Z,sh.Scale,sh.Yaw);
+                            plant.SetMeta("plantId", sh.Id);
+                            if (_pickedPlants.Contains(sh.Id)) plant.Visible = false;
                             mi.AddChild(plant);
                             continue;
                         }
