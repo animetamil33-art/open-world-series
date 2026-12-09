@@ -170,7 +170,7 @@ public partial class Player : CharacterBody3D
         float rightX = cosY, rightZ = -sinY;
         float nx = Position.X + (fwdX * -ky + rightX * kx) * WorldSettings.MoveSpeed * dt;
         float nz = Position.Z + (fwdZ * -ky + rightZ * kx) * WorldSettings.MoveSpeed * dt;
-        float lim = WorldSeedManager.GeneratorVersion>=6?WorldSettings.Gen6PlayLimit:WorldSettings.FarPlayLimit;
+        float lim = WorldSeedManager.GeneratorVersion>=7?1e9f:WorldSeedManager.GeneratorVersion>=6?WorldSettings.Gen6PlayLimit:WorldSettings.FarPlayLimit;
         nx = Mathf.Clamp(nx, -lim, lim);
         nz = Mathf.Clamp(nz, -lim, lim);
 

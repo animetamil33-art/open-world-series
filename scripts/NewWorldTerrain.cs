@@ -30,7 +30,13 @@ public static class NewWorldTerrain
   var biome=BiomeGenerator.BiomeAt(x,z,h,.2f);
   return biome switch{Biome.Forest=>.82,Biome.PineForest=>.70,Biome.Grassland=>.16,Biome.DryPlains=>.035,_=>0};
  }
- public static int TreeId(int i,int j,int slot)=>WorldSeedManager.GeneratorVersion>=6?1000+((i+WorldOrigin.ChunkI+2850)*5700+j+WorldOrigin.ChunkJ+2850)*9+slot:1000+((i+780)*1560+j+780)*9+slot;
+ public static int TreeId(int i,int j,int slot)
+ {
+  if(WorldSeedManager.GeneratorVersion==6)return 1000+((i+2850)*5700+j+2850)*9+slot; // b66/b67 worlds keep their ids
+  if(WorldSeedManager.GeneratorVersion<6)return 1000+((i+780)*1560+j+780)*9+slot;
+  // Generator 7: unbounded world, so ids are a 30-bit hash of the LOGICAL chunk and slot (stable across origin shifts). Collisions are possible in principle (about 1 in 10^9 per pair).
+  unchecked{uint h=(uint)(i+WorldOrigin.ChunkI)*0x9e3779b1u^(uint)(j+WorldOrigin.ChunkJ)*0x85ebca77u^(uint)slot*0xc2b2ae3du^(uint)WorldSeedManager.Current*0x27d4eb2fu;h^=h>>15;h*=0x2c1b3c6du;h^=h>>12;h*=0x297a2d39u;h^=h>>15;return 1000+(int)(h&0x3FFFFFFF);}
+ }
  public static bool TreePosition(int i,int j,int slot,out Godot.Vector2 p)
  {
   int oi=WorldSeedManager.GeneratorVersion>=6?WorldOrigin.ChunkI:0,oj=WorldSeedManager.GeneratorVersion>=6?WorldOrigin.ChunkJ:0;

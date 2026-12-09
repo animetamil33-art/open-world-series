@@ -454,9 +454,10 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
     {
         var tree = new ResourceGenerator { Id = id, X = x, Z = z, Name = $"FarTree_{id}",
             Position = new Vector3(x, TerrainNoise.HeightAtFar(x, z), z) };
-        tree.Visual = MakeTreeVisual(x, z, false);
+        tree.Visual = MakeTreeVisual(x, z, false, id);
         tree.AddChild(tree.Visual);
-        float h = 2.6f + (float)TerrainNoise.Hash2(x + 9, z + 3) * 1.4f;
+        TreeKey(id,x,z,out float khx,out float khz);
+        float h = 2.6f + (float)TerrainNoise.Hash2(khx + 9, khz + 3) * 1.4f;
         tree.SolidTrunk = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
         tree.SolidTrunk.AddChild(new CollisionShape3D {
             Shape = new CylinderShape3D { Radius = 0.30f, Height = h + 0.45f },
@@ -503,28 +504,35 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
     public Node3D BuildTreePreview(int design, float x, float z){ForceDesign=design;try{return MakeTreeVisual(x,z,false);}finally{ForceDesign=-1;}}
     public static int DesignFor(float x, float z, bool pine) => PickDesign(x, z, pine);
 
-    private Node3D MakeTreeVisual(float x, float z, bool track = true)
+    /// <summary>Generator 6: tree look is hashed from the stable tree id (identical at every origin), not from the float position. Older generators keep hashing the position.</summary>
+    private static void TreeKey(int id,float x,float z,out float hx,out float hz)
     {
+        if(WorldSeedManager.GeneratorVersion>=7&&id>=0){hx=(id*0.7548776662f)%977f;hz=(id*0.5698402910f)%983f+0.37f;}
+        else{hx=x;hz=z;}
+    }
+    private Node3D MakeTreeVisual(float x, float z, bool track = true, int key = -1)
+    {
+        TreeKey(key,x,z,out float hx,out float hz);
         var g = new Node3D();
         float h1 = TerrainNoise.HeightAt(x, z);
         var biome = BiomeGenerator.BiomeAt(x, z, h1, 0.2f);
         bool pine = BiomeGenerator.IsPine(biome);
         var palette = pine ? PineColors : LeafColors;
-        var leafCol = palette[(int)(TerrainNoise.Hash2(x, z) * palette.Length) % palette.Length];
+        var leafCol = palette[(int)(TerrainNoise.Hash2(hx, hz) * palette.Length) % palette.Length];
         // Phase 4: broadleaf canopy follows the biome it stands in
         if (!pine)
         {
             if (biome == Biome.Forest) leafCol = leafCol.Lerp(new Color("227e66"), 0.35f);
             else if (biome == Biome.DryPlains) leafCol = leafCol.Lerp(new Color("a8b44c"), 0.45f);
         }
-        float jitter = (float)TerrainNoise.Hash2(x + 31, z + 17);
+        float jitter = (float)TerrainNoise.Hash2(hx + 31, hz + 17);
         var trunkCol = TrunkColor.Lerp(TrunkDark, jitter * 0.6f);
 
-        float trunkH = 2.6f + (float)TerrainNoise.Hash2(x + 9, z + 3) * 1.4f;
-        var D = Designs[PickDesign(x, z, pine)];
+        float trunkH = 2.6f + (float)TerrainNoise.Hash2(hx + 9, hz + 3) * 1.4f;
+        var D = Designs[PickDesign(hx, hz, pine)];
         if (D.Tint > 0) leafCol = leafCol.Lerp(new Color(D.TintColor), D.Tint);
         float ts = D.TrunkScale;
-        double baseAng=TerrainNoise.Hash2(x+5,z+11)*Mathf.Tau;
+        double baseAng=TerrainNoise.Hash2(hx+5,hz+11)*Mathf.Tau;
         // lateral drift of the bole top. The collider stays at the base, so the drift is kept small.
         var drift = new Vector3(Mathf.Cos((float)baseAng) * D.Bend * 0.5f, 0, Mathf.Sin((float)baseAng) * D.Bend * 0.5f);
 
@@ -583,7 +591,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             float an=(float)baseAng+k*Mathf.Tau/lobes+tier*.63f;
             float spread=Mathf.Lerp(D.Spread,D.Spread*D.TopScale*.6f,t);
             var c=new Vector3(Mathf.Cos(an)*spread,D.BaseY+tier*D.TierH+Mathf.Sin(an*2)*.16f,Mathf.Sin(an)*spread);
-            float seed=x+z+k*13+tier*7;
+            float seed=hx+hz+k*13+tier*7;
             mesh.AddBlob(c,radius*.80f,D.YScale*.9f,low?6:8,low?3:4,leafCol.Darkened(.22f),seed,true);
             // Anime leaf foliage: one small leaf shape repeated densely over the whole crown shell.
             int count=low?24:52;
@@ -611,11 +619,11 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         if (track) _lodTrees.Add((canopy, hiMesh, loMesh, new Vector3(x, 0, z)));
         if (track) _treeLow.Add(false);
         g.AddChild(pivot);
-        if (track) _sway.Add((pivot, TerrainNoise.Hash2(x, z) * 6.28, new Vector3(x, 0, z)));
+        if (track) _sway.Add((pivot, TerrainNoise.Hash2(hx, hz) * 6.28, new Vector3(x, 0, z)));
 
-        float s = 0.8f + (float)TerrainNoise.Hash2(z, x) * 0.7f;
+        float s = 0.8f + (float)TerrainNoise.Hash2(hz, hx) * 0.7f;
         g.Scale = new Vector3(s, s, s);
-        g.Rotation = new Vector3(0, (float)TerrainNoise.Hash2(x * 3, z * 3) * Mathf.Pi * 2f, 0);
+        g.Rotation = new Vector3(0, (float)TerrainNoise.Hash2(hx * 3, hz * 3) * Mathf.Pi * 2f, 0);
         return g;
     }
 

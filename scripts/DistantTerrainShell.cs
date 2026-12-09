@@ -75,7 +75,7 @@ public partial class DistantTerrainShell : Node3D
     private IEnumerable<int> BuildReplacement(Vector2I c)
     {
         float x = c.X * 42f, z = c.Y * 42f;
-        float lim = WorldSeedManager.GeneratorVersion>=6 ? 119700f : 32760f;
+        float lim = WorldSeedManager.GeneratorVersion>=7 ? 1e9f : WorldSeedManager.GeneratorVersion>=6 ? 119700f : 32760f;
         float x0 = Mathf.Max(-lim, x - 672), z0 = Mathf.Max(-lim, z - 672);
         float x1 = Mathf.Min(lim, x + 714), z1 = Mathf.Min(lim, z + 714);
         var rects = new List<Rect2> { new(x0, z0, x1 - x0, z1 - z0) };
