@@ -36,19 +36,29 @@ public partial class BlueProbe : Node
             }
         if (got)
         {
-            // straight across the water: find both shores along +x, stand back on the near bank and
-            // frame the far bank, so the shot shows the water bounded by its own banks
+            // across the water: both shores along +x, stand back on the near bank and look across
             float xr = wx, xl = wx;
             while (xr < wx + 300 && Gen10Terrain.Wet(xr + 1, wz, out _, out _)) xr += 1;
             while (xl > wx - 300 && Gen10Terrain.Wet(xl - 1, wz, out _, out _)) xl -= 1;
-            float bx = xl - 12f, bz = wz;
+            float wl = Gen10Terrain.WaterLevel(wx, wz);
+            float bx = xl - 24f, bz = wz;
             float by = Gen10Terrain.Height(bx, bz);
-            p.Position = new Vector3(bx - (float)WorldOrigin.X, by + 2.4f, bz - (float)WorldOrigin.Z);
-            p.Cam.LookAt(new Vector3(xr - (float)WorldOrigin.X, Gen10Terrain.WaterLevel(wx, wz), wz - (float)WorldOrigin.Z));
+            p.Position = new Vector3(bx - (float)WorldOrigin.X, by + 4.0f, bz - (float)WorldOrigin.Z);
+            p.Cam.LookAt(new Vector3((xl + 12f) - (float)WorldOrigin.X, wl, wz - (float)WorldOrigin.Z));
             await Frames(10);
-            using var im2 = Game.GetViewport().GetTexture().GetImage();
-            im2.SavePng("/downloads/b78-shore-" + Tag + ".png");
-            GD.Print($"OWSBLUE shore water=({wx:F0},{wz:F0}) width={xr - xl:F0} bank=({bx:F0},{bz:F0}) eye={by + 2.4f:F1}");
+            using (var im2 = Game.GetViewport().GetTexture().GetImage())
+                im2.SavePng("/downloads/b78-shore-" + Tag + ".png");
+
+            // three-quarter view from up and back: shows the channel cut into the land
+            p.Position = new Vector3((wx - 80f) - (float)WorldOrigin.X, wl + 34f, (wz + 46f) - (float)WorldOrigin.Z);
+            p.Cam.LookAt(new Vector3(wx - (float)WorldOrigin.X, wl, wz - (float)WorldOrigin.Z));
+            await Settle(600);
+            await Frames(10);
+            using (var im3 = Game.GetViewport().GetTexture().GetImage())
+                im3.SavePng("/downloads/b78-channel-" + Tag + ".png");
+
+            float g0 = Gen10Terrain.Height(xl - 1f, wz), g6 = Gen10Terrain.Height(xl - 7f, wz), g14 = Gen10Terrain.Height(xl - 15f, wz);
+            GD.Print($"OWSBLUE shore water=({wx:F0},{wz:F0}) width={xr - xl:F0} bank=({bx:F0},{bz:F0}) eye={by + 4.0f:F1} waterLevel={wl:F2} shoreGround={g0:F2} ground6m={g6:F2} ground14m={g14:F2}");
             GD.Print($"OWSBLUE shore water=({wx:F0},{wz:F0}) bank=({bx:F0},{bz:F0}) eye={by + WorldSettings.EyeHeight:F1}");
         }
         if (got)

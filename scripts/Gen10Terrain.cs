@@ -10,7 +10,8 @@ namespace OpenWorldSeries;
 public static class Gen10Terrain
 {
     public const double DryBelow = 0.20;   // water surface sits this far under the smoothed ground
-    public const double BedDepth = 2.00;    // bed depth at the middle of a channel or lake
+    public const double BankDrop = 2.60;    // and this far under the surrounding bank, so the water lies in a dug channel
+    public const double BedDepth = 1.60;    // bed depth at the middle of a channel or lake
     const double Lattice = 40.0;           // smoothing lattice for the water level
 
     static double S(double t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
@@ -53,8 +54,8 @@ public static class Gen10Terrain
         if (g < 2e-5) return 0;                        // flat spot: no well-defined contour, so no channel
         double dist = Math.Abs(n0 - 0.5) / g;          // metres to the contour
         dist += (N(x, z, 45.0, 2221) - 0.5) * 7.0;     // wobble the shoreline so it is not a clean cut
-        dist += (N(x, z, 150.0, 2223) - 0.5) * 13.0;   // and bend the course, so a river is not a canal
-        return 1 - S((dist - halfWidth * 0.55) / (halfWidth * 0.45));
+        dist += (N(x, z, 150.0, 2223) - 0.5) * 26.0;   // and bend the course, so a river is not a canal
+        return 1 - S((dist - halfWidth * 0.62) / (halfWidth * 0.38));
     }
 
     /// <summary>Where water may stand: river channels and lake basins in lowland, never on the coast
@@ -64,8 +65,8 @@ public static class Gen10Terrain
         double lvl = Level(x, z);
         double land = S((lvl - 1.4) / 3.0);
         if (land <= 0) return 0;
-        double big = Channel(x, z, 1150, 2201, 42.0);
-        double small = Channel(x, z, 410, 2207, 22.0) * 0.85;
+        double big = Channel(x, z, 1150, 2201, 20.0);
+        double small = Channel(x, z, 410, 2207, 12.0) * 0.85;
         double lake = S((N(x, z, 380.0, 2213) - 0.760) / 0.012) * S((14 - lvl) / 5);
         return Math.Max(Math.Max(big, small), lake) * land;
     }
@@ -84,7 +85,7 @@ public static class Gen10Terrain
         return false;
     }
 
-    public static float WaterLevel(float x, float z) => (float)(Level(x + WorldOrigin.X, z + WorldOrigin.Z) - DryBelow);
+    public static float WaterLevel(float x, float z) => (float)(Level(x + WorldOrigin.X, z + WorldOrigin.Z) - DryBelow - BankDrop);
 
     /// <summary>Signed water depth in metres: positive where water stands, negative where the ground is
     /// above it. The mask enters as a 2 m penalty rather than a hard cutoff, so the shoreline is the smooth
@@ -93,7 +94,7 @@ public static class Gen10Terrain
 
     /// <summary>The same test in world coordinates, for callers that already hold them.</summary>
     public static double SignedD(double x, double z)
-        => Level(x, z) - DryBelow - HeightD(x, z) - 2.0 * (1.0 - Mask(x, z));
+        => Level(x, z) - DryBelow - BankDrop - HeightD(x, z) - 2.0 * (1.0 - Mask(x, z));
 
     /// <summary>Water test in world coordinates.</summary>
     public static bool WetD(double x, double z) => SignedD(x, z) > 0.03;
@@ -102,7 +103,7 @@ public static class Gen10Terrain
     public static bool Wet(double x, double z, out double level, out double depth)
     {
         double wx = x + WorldOrigin.X, wz = z + WorldOrigin.Z;
-        level = Level(wx, wz) - DryBelow;
+        level = Level(wx, wz) - DryBelow - BankDrop;
         depth = Signed(x, z);
         return depth > 0.03;
     }
@@ -114,7 +115,7 @@ public static class Gen10Terrain
         double b = Base(x, z);
         double m = Mask(x, z);
         if (m <= 0) return (float)b;
-        double w = Level(x, z) - DryBelow;
+        double w = Level(x, z) - DryBelow - BankDrop;
         return (float)Mix(b, w - BedDepth * m, m);
     }
 }
