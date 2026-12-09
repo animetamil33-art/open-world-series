@@ -24,6 +24,7 @@ public partial class ResourceGenerator : Node3D
 
     // ---- generator 9: apple fruit (only apple trees from the spawn registry have these) ----
     /// <summary>How many fruit have been taken from this tree, oldest first.</summary>
+    public bool Registry;          // true for spawn-registry assets (apple trees), false for ordinary trees
     public int PickedApples;
     /// <summary>UTC ms when the next fruit comes back, 0 when nothing is regrowing.</summary>
     public long RegrowAtMs;

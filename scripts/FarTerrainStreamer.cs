@@ -41,7 +41,7 @@ public partial class FarTerrainStreamer : Node3D
         into.Clear();
         foreach (var kv in _trees)
             foreach (var tr in kv.Value)
-                if (tr.Id >= SpawnRegistry.IdBase && GodotObject.IsInstanceValid(tr))
+                if (tr.Registry && GodotObject.IsInstanceValid(tr))
                     into.Add((tr.Id, tr.X + (float)WorldOrigin.X, tr.Z + (float)WorldOrigin.Z));
         into.Sort((a, b) => a.id.CompareTo(b.id));
     }
@@ -102,7 +102,7 @@ public partial class FarTerrainStreamer : Node3D
     }
     private void RememberApple(ResourceGenerator tr)
     {
-        if (tr.Id < SpawnRegistry.IdBase) return;
+        if (!tr.Registry) return;
         if (tr.PickedApples <= 0) _appleState.Remove(tr.Id);
         else _appleState[tr.Id] = (tr.PickedApples, tr.RegrowAtMs);
     }
@@ -114,7 +114,7 @@ public partial class FarTerrainStreamer : Node3D
     }
     private void RestoreTree(ResourceGenerator tr)
     {
-        if (tr.Id >= SpawnRegistry.IdBase && _appleState.TryGetValue(tr.Id, out var ap))
+        if (tr.Registry && _appleState.TryGetValue(tr.Id, out var ap))
         {
             tr.PickedApples = Mathf.Clamp(ap.picked, 0, tr.AppleTotal);
             tr.RegrowAtMs = ap.regrow;
@@ -191,7 +191,7 @@ public partial class FarTerrainStreamer : Node3D
     /// <summary>Harvest one apple. Returns false when the tree has no fruit left.</summary>
     public bool PickApple(ResourceGenerator tr)
     {
-        if (tr == null || tr.Id < SpawnRegistry.IdBase || tr.ApplesLeft <= 0) return false;
+        if (tr == null || !tr.Registry || tr.ApplesLeft <= 0) return false;
         tr.PickedApples++;
         tr.RefreshApples();
         if (tr.RegrowAtMs <= 0) tr.RegrowAtMs = (long)Time.GetTicksMsec() + (long)(SpawnRegistry.AppleTree.RegrowSeconds * 1000f);
@@ -238,7 +238,10 @@ public partial class FarTerrainStreamer : Node3D
                     if(!exists)continue;
                     int id=WorldSeedManager.GeneratorVersion>=2?NewWorldTerrain.TreeId(k.X,k.Y,slot):ResourceId(k.X,k.Y);
                     var tr=_vegetation.CreateFarTree(id,rp.X,rp.Y);RestoreTree(tr);mi.AddChild(tr);list.Add(tr);
-                    if(_shellEnabled){tr.SolidTrunk.CollisionLayer=0;_vegetation.Trees.Remove(tr);}
+                    // b73: a streamed tree is a real tree. It keeps its trunk collision and joins the
+                    // near tree list, so it can be aimed at, chopped, saved and regrown anywhere in the
+                    // streamed world - the same treatment apple trees got in b71.
+                    tr.SolidTrunk.CollisionLayer=1;if(!_vegetation.Trees.Contains(tr))_vegetation.Trees.Add(tr);
                 }
                 if(WorldSeedManager.GeneratorVersion>=9)
                 {

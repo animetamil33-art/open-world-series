@@ -500,7 +500,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
     public ResourceGenerator CreateAppleTree(int id, float x, float z, float scale, float yaw,
         float colliderRadius = 0.30f, float colliderHeight = 4.0f)
     {
-        var tree = new ResourceGenerator { Id = id, X = x, Z = z, Name = $"AppleTree_{id}",
+        var tree = new ResourceGenerator { Id = id, X = x, Z = z, Registry = true, Name = $"AppleTree_{id}",
             Position = new Vector3(x, TerrainNoise.HeightAtFar(x, z), z) };
         tree.Visual = MakeTreeVisual(x, z, false, id, 4);
         tree.Visual.Scale = Vector3.One * scale;
