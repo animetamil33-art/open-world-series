@@ -97,6 +97,8 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspick")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owseat")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsforestchop")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsplants")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9p",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsreload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen6",name="probe",seed=7,generator=6,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen7",name="probe",seed=7,generator=7,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -154,6 +156,8 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspick")>=0)AddChild(new AppleHarvestProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owseat")>=0)AddChild(new AppleEatProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsforestchop")>=0)AddChild(new ForestChopProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsplants")>=0)AddChild(new PlantProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsreload")>=0)AddChild(new ReloadProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0)AddChild(new Gen6WalkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});

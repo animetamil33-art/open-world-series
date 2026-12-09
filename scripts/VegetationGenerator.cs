@@ -543,6 +543,113 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         }
     }
 
+    // ---- generator 9 (b74): registry plants. Decoration only: no collision, not in the tree
+    // list, so a plant can never be aimed at or chopped for wood. The mesh is shared per variant,
+    // so a whole meadow of flowers costs four meshes rather than one per plant.
+    static ArrayMesh[] _flowerMeshes, _mushroomMeshes, _bushMeshes;
+
+    static readonly Color[] FlowerColors =
+    {
+        new Color("f2d14b"), new Color("f6f2e4"), new Color("e06aa8"), new Color("9a8df2"),
+    };
+
+    /// <summary>Generator 9: one plant from the spawn registry at a local position.</summary>
+    public Node3D CreatePlant(SpawnKind kind, int id, float x, float z, float scale, float yaw)
+    {
+        var node = new MeshInstance3D
+        {
+            Mesh = PlantMesh(kind, id),
+            MaterialOverride = _treeMat,
+            Name = $"{kind}_{id}",
+            Position = new Vector3(x, TerrainNoise.HeightAtFar(x, z), z),
+            Scale = Vector3.One * scale,
+            Rotation = new Vector3(0, yaw, 0),
+            CastShadow = kind == SpawnKind.Bush
+                ? GeometryInstance3D.ShadowCastingSetting.On
+                : GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        node.SetMeta("plant", (int)kind);
+        return node;
+    }
+
+    private static ArrayMesh PlantMesh(SpawnKind kind, int id)
+    {
+        int variant = System.Math.Abs(id / 7) % 4;
+        switch (kind)
+        {
+            case SpawnKind.Flower:
+                _flowerMeshes ??= new ArrayMesh[4];
+                return _flowerMeshes[variant] ??= MakeFlowerClumpMesh(variant);
+            case SpawnKind.Mushroom:
+                _mushroomMeshes ??= new ArrayMesh[3];
+                int m = variant % 3;
+                return _mushroomMeshes[m] ??= MakeMushroomClumpMesh(m);
+            case SpawnKind.Bush:
+                _bushMeshes ??= new ArrayMesh[3];
+                int bv = variant % 3;
+                return _bushMeshes[bv] ??= MakeBushMesh(variant * 13 + 5);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>A clump of small flowers: thin stems, four petals round a bright heart, a few leaves.</summary>
+    private static ArrayMesh MakeFlowerClumpMesh(int variant)
+    {
+        var b = new MeshBuilder();
+        var petal = FlowerColors[variant % FlowerColors.Length];
+        var stem = new Color("4c8a3c");
+        var heart = new Color("f7e9a0");
+        int n = 7 + variant % 3;
+        for (int k = 0; k < n; k++)
+        {
+            float a = k * Mathf.Tau / n + (float)TerrainNoise.Hash2(variant * 31 + k, 431) * 0.8f;
+            float r = 0.06f + (float)TerrainNoise.Hash2(variant * 37 + k, 433) * 0.26f;
+            float h = 0.20f + (float)TerrainNoise.Hash2(variant * 41 + k, 439) * 0.30f;
+            var foot = new Vector3(Mathf.Cos(a) * r * 0.35f, 0f, Mathf.Sin(a) * r * 0.35f);
+            var head = new Vector3(Mathf.Cos(a) * r, h, Mathf.Sin(a) * r);
+            b.AddFrustum(foot, head - foot, 0.014f, 0.009f, (head - foot).Length(), 4, stem);
+            for (int p = 0; p < 4; p++)
+            {
+                float pa = p * Mathf.Tau / 4f + a;
+                var pc = head + new Vector3(Mathf.Cos(pa) * 0.052f, 0.004f, Mathf.Sin(pa) * 0.052f);
+                b.AddBlob(pc, 0.050f, 0.34f, 5, 2, petal, variant * 101 + k * 7 + p);
+            }
+            b.AddBlob(head + Vector3.Up * 0.014f, 0.022f, 0.6f, 5, 2, heart, variant * 211 + k);
+        }
+        for (int k = 0; k < 3; k++)
+        {
+            float a = k * Mathf.Tau / 3f + 0.6f + variant;
+            b.AddLeaf(new Vector3(Mathf.Cos(a) * 0.05f, 0.02f, Mathf.Sin(a) * 0.05f),
+                new Vector3(Mathf.Cos(a), 0.55f, Mathf.Sin(a)).Normalized() * 0.14f, 0.045f, stem.Lightened(0.08f));
+        }
+        return b.Build();
+    }
+
+    /// <summary>Mushrooms: pale stalks under a domed cap with a darker gill rim underneath.</summary>
+    private static ArrayMesh MakeMushroomClumpMesh(int variant)
+    {
+        var b = new MeshBuilder();
+        Color[] caps = { new Color("c0392b"), new Color("9c6b3c"), new Color("d9b98a") };
+        var cap = caps[variant % caps.Length];
+        var stalk = new Color("efe6d2");
+        var gills = cap.Darkened(0.35f);
+        int n = 3 + variant;
+        for (int k = 0; k < n; k++)
+        {
+            float a = k * Mathf.Tau / n + (float)TerrainNoise.Hash2(variant * 53 + k, 449) * 0.9f;
+            float r = 0.03f + (float)TerrainNoise.Hash2(variant * 59 + k, 457) * 0.16f;
+            float h = 0.10f + (float)TerrainNoise.Hash2(variant * 61 + k, 461) * 0.11f;
+            float rad = 0.055f + (float)TerrainNoise.Hash2(variant * 67 + k, 463) * 0.035f;
+            var foot = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+            b.AddFrustum(foot, Vector3.Up, 0.024f, 0.019f, h, 5, stalk);
+            var top = foot + Vector3.Up * h;
+            b.AddBlob(top + Vector3.Up * 0.012f, rad, 0.5f, 7, 3, cap, variant * 71 + k);
+            b.AddBlob(top + Vector3.Up * 0.002f, rad * 0.92f, 0.12f, 7, 2, gills, variant * 73 + k);
+        }
+        return b.Build();
+    }
+
     /// <summary>One tree design. Crown fields describe broadleaf lobes, or pine tiers (Tiers, Radius, TierH, Spread=tier length).</summary>
     private readonly struct TreeDesign
     {

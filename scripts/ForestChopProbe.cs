@@ -102,20 +102,47 @@ public partial class ForestChopProbe : Node
         Streamer.WriteResourceSave(d);
         GD.Print($"OWSFOREST save chopped={d.chopped.Count} thisTree={d.chopped.Contains(tree.Id)}");
 
-        p.Position = new Vector3(fx + 7000f, TerrainNoise.HeightAtFar(fx + 7000f, fz) + WorldSettings.EyeHeight, fz);
-        await Settle();
-        p.Position = new Vector3(tree.X + 1.1f, TerrainNoise.HeightAtFar(tree.X, tree.Z) + WorldSettings.EyeHeight, tree.Z + 0.8f);
-        p.Cam.LookAt(new Vector3(tree.X, TerrainNoise.HeightAtFar(tree.X, tree.Z) + 1.6f, tree.Z));
-        await Settle();
-        ResourceGenerator again = null;
-        for (int i = 0; i < 120 && again == null; i++)
+        // b74 fix: the felled state is keyed by the stable tree id in LOGICAL coordinates. Local
+        // positions move whenever the origin shifts, so every return trip works in logical space -
+        // the b73 version compared stale local coordinates and reported reloadNear=0.
+        int tid = tree.Id;
+        float lx = tree.X + (float)WorldOrigin.X, lz = tree.Z + (float)WorldOrigin.Z;
+        GD.Print($"OWSFOREST logical=({lx:F0},{lz:F0}) origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0})");
+
+        async System.Threading.Tasks.Task<bool> RoundTrip(float awayX, float awayZ, string tag)
         {
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            again = Game.World.Vegetation.Trees.FirstOrDefault(t => GodotObject.IsInstanceValid(t) && t.Id == tree.Id);
+            p.Position = new Vector3(awayX, TerrainNoise.HeightAtFar(awayX, awayZ) + WorldSettings.EyeHeight, awayZ);
+            await Settle();
+            int rebases = Game.RebaseCount;
+            float bx = lx - (float)WorldOrigin.X, bz = lz - (float)WorldOrigin.Z;
+            p.Position = new Vector3(bx + 1.1f, TerrainNoise.HeightAtFar(bx + 1.1f, bz + 0.8f) + WorldSettings.EyeHeight, bz + 0.8f);
+            p.Cam.LookAt(new Vector3(bx, TerrainNoise.HeightAtFar(bx, bz) + 1.6f, bz));
+            await Settle();
+            ResourceGenerator again = null;
+            for (int i = 0; i < 240 && again == null; i++)
+            {
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                again = Game.World.Vegetation.Trees.FirstOrDefault(t => GodotObject.IsInstanceValid(t) && t.Id == tid);
+            }
+            int near = Game.World.Vegetation.Trees.Count(t => GodotObject.IsInstanceValid(t) && Streamed(t) && new Vector2(t.X - bx, t.Z - bz).LengthSquared() < 900f);
+            bool ok = again != null && again.Hp <= 0 && !again.Visible;
+            GD.Print($"OWSFOREST {tag} rebases={rebases} near={near} found={again != null} felled={again != null && again.Hp <= 0} visible={again?.Visible} collision={again?.SolidTrunk.CollisionLayer} ok={ok}");
+            return ok;
         }
-        int near = Game.World.Vegetation.Trees.Count(t => GodotObject.IsInstanceValid(t) && Streamed(t) && new Vector2(t.X - tree.X, t.Z - tree.Z).LengthSquared() < 900f);
-        GD.Print($"OWSFOREST reloadNear={near}");
-        GD.Print($"OWSFOREST reload found={again != null} felled={again != null && again.Hp <= 0} visible={again?.Visible}");
+
+        // (1) unload and reload the chunk without any origin shift
+        bool okNear = await RoundTrip(lx - (float)WorldOrigin.X + 700f, lz - (float)WorldOrigin.Z + 500f, "reload600");
+        // (2) same tree after a real floating-origin rebase (7 km out and back)
+        bool okFar = await RoundTrip(lx - (float)WorldOrigin.X + 7000f, lz - (float)WorldOrigin.Z + 300f, "reload7k");
+        // (3) save -> in-memory state wiped -> rebuilt from the save data
+        var saved = new WorldSaveManager.SaveData();
+        Streamer.WriteResourceSave(saved);
+        p.Position = new Vector3(lx - (float)WorldOrigin.X + 700f, TerrainNoise.HeightAtFar(lx - (float)WorldOrigin.X + 700f, lz - (float)WorldOrigin.Z) + WorldSettings.EyeHeight, lz - (float)WorldOrigin.Z);
+        await Settle();
+        Streamer.ReadResourceSave(saved);
+        GD.Print($"OWSFOREST reloadsave chopped={saved.chopped.Count} thisTree={saved.chopped.Contains(tid)}");
+        bool okSave = await RoundTrip(lx - (float)WorldOrigin.X + 700f, lz - (float)WorldOrigin.Z + 500f, "reloadsave");
+        GD.Print($"OWSFOREST reloadsummary near={okNear} rebase={okFar} save={okSave}");
         GD.Print("OWSFORESTDONE");
         GetTree().Quit();
     }

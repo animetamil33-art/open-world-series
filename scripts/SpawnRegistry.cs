@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace OpenWorldSeries;
 
-public enum SpawnKind { AppleTree }
+public enum SpawnKind { AppleTree, Flower, Mushroom, Bush }
 
 /// <summary>One registered spawnable asset. Every placement rule lives in the data, so a new
 /// asset is a new entry here rather than new generator code.</summary>
@@ -63,7 +63,86 @@ public static class SpawnRegistry
         Priority = 10,
     };
 
-    public static readonly SpawnDef[] All = { AppleTree };
+    /// <summary>b74: ground cover plants. Same data, same hash placement as the apple tree, so they
+    /// grow back in the same place after any rebase or reload. Decoration: no collision, no harvest.</summary>
+    public static readonly SpawnDef Flower = new SpawnDef
+    {
+        Id = "wild_flower",
+        Kind = SpawnKind.Flower,
+        Biomes = new[] { Biome.Grassland, Biome.Woodland, Biome.Forest, Biome.Wetlands, Biome.DryPlains },
+        Density = 2.4f,
+        MinSpacing = 1.5f,
+        MaxSpacing = 4f,
+        ClusterChance = 0.78f,
+        ClusterMin = 3,
+        ClusterMax = 6,
+        ScaleMin = 0.9f,
+        ScaleMax = 1.35f,
+        RandomYaw = true,
+        MinElevation = 1.6f,
+        MaxElevation = 30f,
+        MaxSlope = 0.45f,
+        MinWaterDistance = 0f,
+        AlignToGround = true,
+        CollisionRadius = 0f,
+        CollisionHeight = 0f,
+        RegrowSeconds = 0f,
+        Priority = 20,
+    };
+
+    public static readonly SpawnDef Mushroom = new SpawnDef
+    {
+        Id = "forest_mushroom",
+        Kind = SpawnKind.Mushroom,
+        Biomes = new[] { Biome.Forest, Biome.PineForest, Biome.Wetlands, Biome.Woodland },
+        Density = 1.5f,
+        MinSpacing = 1.4f,
+        MaxSpacing = 3.5f,
+        ClusterChance = 0.62f,
+        ClusterMin = 2,
+        ClusterMax = 5,
+        ScaleMin = 0.8f,
+        ScaleMax = 1.3f,
+        RandomYaw = true,
+        MinElevation = 2f,
+        MaxElevation = 40f,
+        MaxSlope = 0.50f,
+        MinWaterDistance = 0f,
+        AlignToGround = true,
+        CollisionRadius = 0f,
+        CollisionHeight = 0f,
+        RegrowSeconds = 0f,
+        Priority = 25,
+    };
+
+    public static readonly SpawnDef Bush = new SpawnDef
+    {
+        Id = "wild_bush",
+        Kind = SpawnKind.Bush,
+        Biomes = new[] { Biome.Grassland, Biome.Woodland, Biome.DryPlains, Biome.Forest, Biome.PineForest, Biome.Rocky },
+        Density = 1.2f,
+        MinSpacing = 5f,
+        MaxSpacing = 11f,
+        ClusterChance = 0.5f,
+        ClusterMin = 1,
+        ClusterMax = 3,
+        ScaleMin = 0.7f,
+        ScaleMax = 1.2f,
+        RandomYaw = true,
+        MinElevation = 1.8f,
+        MaxElevation = 44f,
+        MaxSlope = 0.42f,
+        MinWaterDistance = 6f,
+        AlignToGround = true,
+        CollisionRadius = 0f,
+        CollisionHeight = 0f,
+        RegrowSeconds = 0f,
+        Priority = 15,
+    };
+
+    /// <summary>AppleTree must stay first: its slot salts and ids come from its index here, so
+    /// reordering would move every existing orchard.</summary>
+    public static readonly SpawnDef[] All = { AppleTree, Flower, Mushroom, Bush };
 
     public struct Hit
     {
@@ -136,6 +215,17 @@ public static class SpawnRegistry
                             new Vector2(hits[k].X + (float)ox - x, hits[k].Z + (float)oz - z).Length() < def.MinSpacing)
                         { tooClose = true; break; }
                     if (tooClose) continue;
+
+                    // Plants keep clear of orchard trees: a flower growing inside a trunk reads as a bug.
+                    if (def.Kind != SpawnKind.AppleTree)
+                    {
+                        bool onTree = false;
+                        for (int k = 0; k < hits.Count; k++)
+                            if (hits[k].Def.Kind == SpawnKind.AppleTree &&
+                                new Vector2(hits[k].X + (float)ox - x, hits[k].Z + (float)oz - z).Length() < 1.8f)
+                            { onTree = true; break; }
+                        if (onTree) continue;
+                    }
 
                     hits.Add(new Hit
                     {

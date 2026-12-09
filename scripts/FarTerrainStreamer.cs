@@ -47,6 +47,19 @@ public partial class FarTerrainStreamer : Node3D
     }
     /// <summary>Probe/report counter: registered assets built for the current coverage.</summary>
     public int SpawnedCount {get{int n=0;foreach(var list in _trees.Values)foreach(var tr in list)if(tr.Id>=SpawnRegistry.IdBase)n++;return n;}}
+    /// <summary>Probe support: every registry plant currently streamed, in LOCAL and LOGICAL metres.</summary>
+    public void RegistryPlants(List<(int kind, float lx, float lz, float wx, float wz)> into)
+    {
+        into.Clear();
+        float ox = (float)WorldOrigin.X, oz = (float)WorldOrigin.Z;
+        foreach (var kv in _live)
+        {
+            if (!GodotObject.IsInstanceValid(kv.Value)) continue;
+            foreach (var c in kv.Value.GetChildren())
+                if (c is Node3D n && n.HasMeta("plant"))
+                    into.Add(((int)n.GetMeta("plant"), n.Position.X, n.Position.Z, n.Position.X + ox, n.Position.Z + oz));
+        }
+    }
     public const int FarIdStart = 1000;
     public int ResourceCount {get{int n=0;foreach(var list in _trees.Values)n+=list.Count;return n;}}
     public double MaxTileBuildMs { get; private set; }
@@ -251,6 +264,14 @@ public partial class FarTerrainStreamer : Node3D
                     SpawnRegistry.Fill(k.X,k.Y,_spawnHits);
                     foreach(var sh in _spawnHits)
                     {
+                        if (sh.Def.Kind != SpawnKind.AppleTree)
+                        {
+                            // b74: flowers, mushrooms and bushes are decoration. They are children of
+                            // the terrain chunk, so they stream in and out with it and cost no state.
+                            var plant=_vegetation.CreatePlant(sh.Def.Kind,sh.Id,sh.X,sh.Z,sh.Scale,sh.Yaw);
+                            mi.AddChild(plant);
+                            continue;
+                        }
                         var tr=_vegetation.CreateAppleTree(sh.Id,sh.X,sh.Z,sh.Scale,sh.Yaw,
                             sh.Def.CollisionRadius,sh.Def.CollisionHeight);
                         RestoreTree(tr);mi.AddChild(tr);list.Add(tr);
