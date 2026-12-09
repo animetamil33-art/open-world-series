@@ -10,6 +10,20 @@ public partial class WaterProbe : Node
     public Main Game;
     void Shot(string n) { using var im = Game.GetViewport().GetTexture().GetImage(); im.SavePng("/downloads/b78-" + n + ".png"); }
 
+    /// <summary>The far-terrain transaction commits over several frames; a render taken before that
+    /// shows the sea plane instead of the ground, so every shot waits for coverage.</summary>
+    async System.Threading.Tasks.Task Settle(int maxFrames = 180)
+    {
+        var stream = GetTree().Root.FindChild("TerrainFar", true, false) as FarTerrainStreamer;
+        for (int i = 0; i < maxFrames; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (stream == null) continue;
+            if (stream.Settled && stream.HasCompleteCoverage(new Vector2(Game.PlayerNode.X, Game.PlayerNode.Z))) { GD.Print($"OWSWATER settled after {i} frames"); return; }
+        }
+        GD.Print("OWSWATER settle timeout");
+    }
+
     async System.Threading.Tasks.Task Frames(int n)
     {
         for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -98,7 +112,8 @@ public partial class WaterProbe : Node
         p.Position = Local(best.X + 16f, wl + 24f, best.Y + 22f);
         p.Cam.LookAt(Local(best.X, wl, best.Y));
         Game.DropSpawnCover();
-        await Frames(16);
+        await Settle();
+        await Frames(6);
         GD.Print($"OWSWATER cam aerial local=({p.Position.X:F0},{p.Position.Z:F0}) origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0})");
         Shot("water-aerial");
         var cam = Game.GetViewport().GetCamera3D();
@@ -143,7 +158,8 @@ public partial class WaterProbe : Node
         p.Position = Local(shoreX, sy + WorldSettings.EyeHeight, shoreZ);
         p.Cam.LookAt(Local(best.X, Gen10Terrain.WaterLevel(best.X, best.Y), best.Y));
         Game.DropSpawnCover();
-        await Frames(16);
+        await Settle();
+        await Frames(6);
         Shot("water-shore");
 
         bool ok = found && wetCells > 40 && maxDepth > 0.3 && maxDepth < Gen10Terrain.BedDepth + 0.15 && isolated * 20 < wetCells && waterNodes > 0;
