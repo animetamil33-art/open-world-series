@@ -553,6 +553,12 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         new Color("f2d14b"), new Color("f6f2e4"), new Color("e06aa8"), new Color("9a8df2"),
     };
 
+    /// <summary>Ground height for a local position: generator 10 carves river beds, so plants stand on
+    /// the carved height field rather than the uncarved base terrain (which would leave them standing
+    /// above the water).</summary>
+    static float GroundAt(float x, float z)
+        => WorldSeedManager.GeneratorVersion >= 10 ? Gen10Terrain.Height(x, z) : TerrainNoise.HeightAtFar(x, z);
+
     /// <summary>Generator 9: one plant from the spawn registry at a local position.</summary>
     public Node3D CreatePlant(SpawnKind kind, int id, float x, float z, float scale, float yaw)
     {
@@ -561,7 +567,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             Mesh = PlantMesh(kind, id),
             MaterialOverride = _treeMat,
             Name = $"{kind}_{id}",
-            Position = new Vector3(x, TerrainNoise.HeightAtFar(x, z), z),
+            Position = new Vector3(x, GroundAt(x, z), z),
             Scale = Vector3.One * scale,
             Rotation = new Vector3(0, yaw, 0),
             CastShadow = kind == SpawnKind.Bush

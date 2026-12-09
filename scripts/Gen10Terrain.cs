@@ -9,9 +9,9 @@ namespace OpenWorldSeries;
 /// untouched; NewWorldTerrain.Height only routes here at version 10.</summary>
 public static class Gen10Terrain
 {
-    public const double DryBelow = 0.35;   // water surface sits this far under the smoothed ground
+    public const double DryBelow = 0.20;   // water surface sits this far under the smoothed ground
     public const double BedDepth = 2.00;    // bed depth at the middle of a channel or lake
-    const double Lattice = 96.0;           // smoothing lattice for the water level
+    const double Lattice = 40.0;           // smoothing lattice for the water level
 
     static double S(double t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
     static double Mix(double a, double b, double t) => a + (b - a) * t;
@@ -20,21 +20,41 @@ public static class Gen10Terrain
     /// <summary>Smoothed ground level: bilinear over the base terrain sampled on a 96 m lattice.
     /// Continuous everywhere and it follows the land down toward the coast, so a river's surface
     /// descends with it.</summary>
+    [ThreadStatic] static int _ci, _cj;
+    [ThreadStatic] static double _ca, _cb, _cc, _cd;
+    [ThreadStatic] static bool _cached;
+
     public static double Level(double x, double z)
     {
         double gx = x / Lattice, gz = z / Lattice;
         int i = (int)Math.Floor(gx), j = (int)Math.Floor(gz);
+        if (!_cached || i != _ci || j != _cj)
+        {
+            _ci = i; _cj = j; _cached = true;
+            _ca = Base(i * Lattice, j * Lattice); _cb = Base((i + 1) * Lattice, j * Lattice);
+            _cc = Base(i * Lattice, (j + 1) * Lattice); _cd = Base((i + 1) * Lattice, (j + 1) * Lattice);
+        }
         double u = S(gx - i), v = S(gz - j);
-        double a = Base(i * Lattice, j * Lattice), b = Base((i + 1) * Lattice, j * Lattice);
-        double c = Base(i * Lattice, (j + 1) * Lattice), d = Base((i + 1) * Lattice, (j + 1) * Lattice);
-        return Mix(Mix(a, b, u), Mix(c, d, u), v);
+        return Mix(Mix(_ca, _cb, u), Mix(_cc, _cd, u), v);
     }
 
-    /// <summary>1 on a channel centre line, 0 beyond its width.</summary>
-    static double Channel(double x, double z, double scale, int ch, double width)
+    static double N(double x, double z, double scale, int ch) => NewWorldTerrain.Noise(x / scale, z / scale, ch);
+
+    /// <summary>1 on a channel centre line, 0 beyond its width. The channel is the 0.5 contour of a slow
+    /// noise field, and the distance to that contour is measured in METRES by dividing by the field's
+    /// gradient, so the width is the width asked for rather than whatever the noise slope happens to give.
+    /// A short-wavelength wobble on the same distance roughens the shoreline.</summary>
+    static double Channel(double x, double z, double scale, int ch, double halfWidth)
     {
-        double n = NewWorldTerrain.Noise(x / scale, z / scale, ch);
-        return 1 - S(Math.Abs(n - 0.5) / width);
+        const double e = 6.0;
+        double n0 = N(x, z, scale, ch);
+        double gx = (N(x + e, z, scale, ch) - n0) / e, gz = (N(x, z + e, scale, ch) - n0) / e;
+        double g = Math.Sqrt(gx * gx + gz * gz);
+        if (g < 2e-5) return 0;                        // flat spot: no well-defined contour, so no channel
+        double dist = Math.Abs(n0 - 0.5) / g;          // metres to the contour
+        dist += (N(x, z, 45.0, 2221) - 0.5) * 7.0;     // wobble the shoreline so it is not a clean cut
+        dist += (N(x, z, 150.0, 2223) - 0.5) * 13.0;   // and bend the course, so a river is not a canal
+        return 1 - S((dist - halfWidth * 0.55) / (halfWidth * 0.45));
     }
 
     /// <summary>Where water may stand: river channels and lake basins in lowland, never on the coast
@@ -44,9 +64,9 @@ public static class Gen10Terrain
         double lvl = Level(x, z);
         double land = S((lvl - 1.4) / 3.0);
         if (land <= 0) return 0;
-        double big = Channel(x, z, 1150, 2201, 0.0100);
-        double small = Channel(x, z, 410, 2207, 0.0120) * 0.85;
-        double lake = S((NewWorldTerrain.Noise(x / 380, z / 380, 2213) - 0.735) / 0.015) * S((14 - lvl) / 5);
+        double big = Channel(x, z, 1150, 2201, 42.0);
+        double small = Channel(x, z, 410, 2207, 22.0) * 0.85;
+        double lake = S((N(x, z, 380.0, 2213) - 0.760) / 0.012) * S((14 - lvl) / 5);
         return Math.Max(Math.Max(big, small), lake) * land;
     }
 
@@ -66,15 +86,24 @@ public static class Gen10Terrain
 
     public static float WaterLevel(float x, float z) => (float)(Level(x + WorldOrigin.X, z + WorldOrigin.Z) - DryBelow);
 
+    /// <summary>Signed water depth in metres: positive where water stands, negative where the ground is
+    /// above it. The mask enters as a 2 m penalty rather than a hard cutoff, so the shoreline is the smooth
+    /// contour where the carved bed meets the surface instead of a straight cut at the mask edge.</summary>
+    public static double Signed(double x, double z) => SignedD(x + WorldOrigin.X, z + WorldOrigin.Z);
+
+    /// <summary>The same test in world coordinates, for callers that already hold them.</summary>
+    public static double SignedD(double x, double z)
+        => Level(x, z) - DryBelow - HeightD(x, z) - 2.0 * (1.0 - Mask(x, z));
+
+    /// <summary>Water test in world coordinates.</summary>
+    public static bool WetD(double x, double z) => SignedD(x, z) > 0.03;
+
     /// <summary>True where water stands at (logical) x,z, with its surface level.</summary>
     public static bool Wet(double x, double z, out double level, out double depth)
     {
         double wx = x + WorldOrigin.X, wz = z + WorldOrigin.Z;
         level = Level(wx, wz) - DryBelow;
-        depth = 0;
-        if (Mask(wx, wz) <= 0.02) return false;
-        double h = HeightD(wx, wz);
-        depth = level - h;
+        depth = Signed(x, z);
         return depth > 0.03;
     }
 

@@ -65,6 +65,20 @@ public partial class WaterProbe : Node
         GD.Print($"OWSWATER nearest found={found} logical=({best.X:F0},{best.Y:F0}) dist={bestDist:F0}");
         if (!found) { GD.Print("OWSWATER FAIL no water found"); GD.Print("OWSWATERDONE"); GetTree().Quit(1); return; }
 
+        foreach (var dir in new[] { new Vector2(1, 0), new Vector2(0, 1) })
+        {
+            GD.Print($"OWSWATER profile dir=({dir.X:F0},{dir.Y:F0})");
+            for (int k = -120; k <= 120; k += 10)
+            {
+                float x = best.X + dir.X * k, z = best.Y + dir.Y * k;
+                double m = Gen10Terrain.Mask(x, z);
+                double lv = Gen10Terrain.Level(x, z) - Gen10Terrain.DryBelow;
+                double g = Gen10Terrain.HeightD(x, z);
+                bool w = Gen10Terrain.Wet(x, z, out _, out _);
+                double nb = NewWorldTerrain.Noise(x / 1150.0, z / 1150.0, 2201);
+                GD.Print($"PROF k={k,4} nb={nb:F4} d={System.Math.Abs(nb - 0.5):F4} mask={m:F3} level={lv:F2} ground={g:F2} wet={w}");
+            }
+        }
         int wetCells = 0, dryCells = 0, shoreCells = 0, isolated = 0, total = 0;
         double maxDepth = 0, minLevel = 1e9, maxLevel = -1e9, levelAtBest = 0;
         for (float dz = -40; dz <= 40; dz += 2)

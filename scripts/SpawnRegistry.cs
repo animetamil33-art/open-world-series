@@ -197,15 +197,18 @@ public static class SpawnRegistry
                     float jz = (float)H(I, J, 211 + d * 19 + s * 5);
                     float x = I * 42f + 3f + jx * 36f;   // logical metres
                     float z = J * 42f + 3f + jz * 36f;
-                    float h = TerrainNoise.HeightAtFar(x, z);
+                    float h = GroundAt(x, z);
                     if (h < def.MinElevation || h > def.MaxElevation) continue;
-                    float hx = TerrainNoise.HeightAtFar(x + 2f, z) - TerrainNoise.HeightAtFar(x - 2f, z);
-                    float hz = TerrainNoise.HeightAtFar(x, z + 2f) - TerrainNoise.HeightAtFar(x, z - 2f);
+                    float hx = GroundAt(x + 2f, z) - GroundAt(x - 2f, z);
+                    float hz = GroundAt(x, z + 2f) - GroundAt(x, z - 2f);
                     float slope = 1f - 1f / Mathf.Sqrt(1f + (hx / 4f) * (hx / 4f) + (hz / 4f) * (hz / 4f));
                     if (slope > def.MaxSlope) continue;
                     var biome = BiomeGenerator.BiomeAt(x, z, h, slope);
                     if (def.Biomes.Length > 0 && System.Array.IndexOf(def.Biomes, biome) < 0) continue;
                     if (def.MinWaterDistance > 0f && !DryAround(x, z, def.MinWaterDistance)) continue;
+                    // Generator 10 carves rivers into the ground, so nothing may stand in the water:
+                    // every spawn keeps clear of it, whether or not its definition asked for a margin.
+                    if (WorldSeedManager.GeneratorVersion >= 10 && !DryAround(x, z, Mathf.Max(def.MinWaterDistance, 1.5f))) continue;
 
                     // Spacing is measured in logical metres: stored hits are local to the caller's
                     // origin, so they are shifted back before the comparison.
@@ -247,6 +250,11 @@ public static class SpawnRegistry
         }
     }
 
+    /// <summary>Ground height for placement: generator 10 carves its river beds, so the placement
+    /// height has to come from the carved height field, not the uncarved base terrain.</summary>
+    static float GroundAt(float x, float z)
+        => WorldSeedManager.GeneratorVersion >= 10 ? Gen10Terrain.HeightD(x, z) : TerrainNoise.HeightAtFar(x, z);
+
     /// <summary>All eight samples at the required distance must be dry land.</summary>
     static bool DryAround(float x, float z, float r)
     {
@@ -255,9 +263,9 @@ public static class SpawnRegistry
         {
             float a = k * Mathf.Tau / 8f;
             float px = x + Mathf.Cos(a) * r, pz = z + Mathf.Sin(a) * r;
-            if (TerrainNoise.HeightAtFar(px, pz) < floor) return false;
-            if (WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.Wet(px, pz, out _, out _)) return false;
+            if (GroundAt(px, pz) < floor) return false;
+            if (WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.WetD(px, pz)) return false;
         }
-        return !(WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.Wet(x, z, out _, out _));
+        return !(WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.WetD(x, z));
     }
 }

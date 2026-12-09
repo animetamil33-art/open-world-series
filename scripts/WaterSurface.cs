@@ -19,8 +19,8 @@ public static class WaterSurface
             {
                 Code = @"shader_type spatial;
 render_mode blend_mix,cull_disabled;
-uniform vec3 shallow=vec3(0.46,0.78,0.84);uniform vec3 deep=vec3(0.12,0.42,0.62);
-void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float rim=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),3.0);c=mix(c,vec3(0.78,0.94,0.98),rim*0.45);ALBEDO=c;ALPHA=mix(0.58,0.88,d);ROUGHNESS=0.07;METALLIC=0.0;}
+uniform vec3 shallow=vec3(0.44,0.74,0.82);uniform vec3 deep=vec3(0.12,0.40,0.62);
+void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.2);c=mix(c,vec3(0.86,0.94,0.97),f*0.60);ALBEDO=c;ALPHA=mix(0.80,0.93,d)*(1.0-f*0.15);ROUGHNESS=0.12;METALLIC=0.0;SPECULAR=0.55;}
 "
             }
         };
@@ -35,41 +35,100 @@ void fragment(){float d=clamp(UV.y,0.0,1.0);vec3 c=mix(shallow,deep,d);float rim
             ? Build(i * 42f, j * 42f, 42f, 42f, 14, $"Water_{i}_{j}")
             : null;
 
+    private static void Add(SurfaceTool st, float x, float y, float z, float dep)
+    {
+        st.SetNormal(Vector3.Up);
+        st.SetUV(new Vector2(0.5f, Mathf.Clamp(dep / 2.0f, 0f, 1f)));
+        st.AddVertex(new Vector3(x, y, z));
+    }
+
+    private static void Emit(SurfaceTool st, float x0, float z0, float ex, float ez,
+        int[] ax, int[] az, float[,] lvl, float[,] sd, int k, int kn, int kp)
+    {
+        int i0 = ax[k], j0 = az[k], in1 = ax[kn], jn1 = az[kn], ip1 = ax[kp], jp1 = az[kp];
+        float t1 = sd[i0, j0] / (sd[i0, j0] - sd[in1, jn1]);
+        float t2 = sd[i0, j0] / (sd[i0, j0] - sd[ip1, jp1]);
+        Add(st, x0 + i0 * ex, lvl[i0, j0], z0 + j0 * ez, sd[i0, j0]);
+        Add(st, x0 + (i0 + (in1 - i0) * t1) * ex, Mathf.Lerp(lvl[i0, j0], lvl[in1, jn1], t1), z0 + (j0 + (jn1 - j0) * t1) * ez, 0f);
+        Add(st, x0 + (i0 + (ip1 - i0) * t2) * ex, Mathf.Lerp(lvl[i0, j0], lvl[ip1, jp1], t2), z0 + (j0 + (jp1 - j0) * t2) * ez, 0f);
+    }
+
     private static MeshInstance3D Build(float x0, float z0, float sizeX, float sizeZ, int seg, string name)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         float ex = sizeX / seg, ez = sizeZ / seg;
-        var py = new float[seg + 1, seg + 1];   // water surface, or the ground where the corner is dry
-        var depth = new float[seg + 1, seg + 1];
-        var wet = new bool[seg + 1, seg + 1];
-        for (int iz = 0; iz <= seg; iz++)
-            for (int ix = 0; ix <= seg; ix++)
+        int n = seg + 1;
+        var lvl = new float[n, n];
+        var sd = new float[n, n];
+        for (int iz = 0; iz < n; iz++)
+            for (int ix = 0; ix < n; ix++)
             {
                 float x = x0 + ix * ex, z = z0 + iz * ez;
-                wet[ix, iz] = Gen10Terrain.Wet(x, z, out double level, out double d);
-                if (wet[ix, iz]) { py[ix, iz] = (float)level; depth[ix, iz] = (float)d; }
-                else { py[ix, iz] = Gen10Terrain.Height(x, z) - 0.03f; depth[ix, iz] = 0f; }
+                lvl[ix, iz] = Gen10Terrain.WaterLevel(x, z);
+                sd[ix, iz] = (float)Gen10Terrain.Signed(x, z);
             }
+
         int quads = 0;
+        var px = new float[8]; var pz = new float[8]; var py = new float[8]; var pd = new float[8];
+        int[] ci = { 0, 1, 1, 0 };
+        int[] cj = { 0, 0, 1, 1 };
         for (int iz = 0; iz < seg; iz++)
             for (int ix = 0; ix < seg; ix++)
             {
-                if (!(wet[ix, iz] || wet[ix + 1, iz] || wet[ix, iz + 1] || wet[ix + 1, iz + 1])) continue;
-                float ax = x0 + ix * ex, az = z0 + iz * ez;
-                var p00 = new Vector3(ax, py[ix, iz], az);
-                var p10 = new Vector3(ax + ex, py[ix + 1, iz], az);
-                var p01 = new Vector3(ax, py[ix, iz + 1], az + ez);
-                var p11 = new Vector3(ax + ex, py[ix + 1, iz + 1], az + ez);
-                var n = new Vector3(p00.Y - p10.Y, ex, p00.Y - p01.Y).Normalized();
-                void V(Vector3 p, float d)
+                int[] ax = { ix, ix + 1, ix + 1, ix };
+                int[] az = { iz, iz, iz + 1, iz + 1 };
+                int pos = 0;
+                for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] > 0) pos++;
+                if (pos == 0) continue;
+
+                if (pos == 4)
                 {
-                    st.SetNormal(n);
-                    st.SetUV(new Vector2(0.5f, Mathf.Clamp(d / 2.0f, 0f, 1f)));
-                    st.AddVertex(p);
+                    Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, sd[ax[0], az[0]]);
+                    Add(st, x0 + ax[1] * ex, lvl[ax[1], az[1]], z0 + az[1] * ez, sd[ax[1], az[1]]);
+                    Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, sd[ax[2], az[2]]);
+                    Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, sd[ax[0], az[0]]);
+                    Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, sd[ax[2], az[2]]);
+                    Add(st, x0 + ax[3] * ex, lvl[ax[3], az[3]], z0 + az[3] * ez, sd[ax[3], az[3]]);
+                    quads++;
+                    continue;
                 }
-                V(p00, depth[ix, iz]); V(p01, depth[ix, iz + 1]); V(p11, depth[ix + 1, iz + 1]);
-                V(p00, depth[ix, iz]); V(p11, depth[ix + 1, iz + 1]); V(p10, depth[ix + 1, iz]);
+
+                if (pos == 2 && sd[ax[0], az[0]] > 0 && sd[ax[2], az[2]] > 0 || pos == 2 && sd[ax[1], az[1]] > 0 && sd[ax[3], az[3]] > 0)
+                {
+                    for (int k = 0; k < 4; k++)
+                    {
+                        if (sd[ax[k], az[k]] <= 0) continue;
+                        Emit(st, x0, z0, ex, ez, ax, az, lvl, sd, k, (k + 1) % 4, (k + 3) % 4);
+                    }
+                    quads++;
+                    continue;
+                }
+
+                int m = 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    int k2 = (k + 1) % 4;
+                    int i0 = ax[k], j0 = az[k], i1 = ax[k2], j1 = az[k2];
+                    if (sd[i0, j0] > 0)
+                    {
+                        px[m] = x0 + i0 * ex; pz[m] = z0 + j0 * ez; py[m] = lvl[i0, j0]; pd[m] = sd[i0, j0]; m++;
+                    }
+                    if ((sd[i0, j0] > 0) != (sd[i1, j1] > 0))
+                    {
+                        float t = sd[i0, j0] / (sd[i0, j0] - sd[i1, j1]);
+                        px[m] = x0 + (i0 + (i1 - i0) * t) * ex;
+                        pz[m] = z0 + (j0 + (j1 - j0) * t) * ez;
+                        py[m] = Mathf.Lerp(lvl[i0, j0], lvl[i1, j1], t); pd[m] = 0f; m++;
+                    }
+                }
+                if (m < 3) continue;
+                for (int k = 1; k + 1 < m; k++)
+                {
+                    Add(st, px[0], py[0], pz[0], pd[0]);
+                    Add(st, px[k], py[k], pz[k], pd[k]);
+                    Add(st, px[k + 1], py[k + 1], pz[k + 1], pd[k + 1]);
+                }
                 quads++;
             }
         if (quads == 0) return null;

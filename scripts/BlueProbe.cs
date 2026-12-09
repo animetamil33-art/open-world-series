@@ -36,14 +36,19 @@ public partial class BlueProbe : Node
             }
         if (got)
         {
-            float bx = wx, bz = wz;
-            for (float r = 3; r < 40; r += 1f) if (!Gen10Terrain.Wet(wx + r, wz, out _, out _)) { bx = wx + r; bz = wz; break; }
+            // straight across the water: find both shores along +x, stand back on the near bank and
+            // frame the far bank, so the shot shows the water bounded by its own banks
+            float xr = wx, xl = wx;
+            while (xr < wx + 300 && Gen10Terrain.Wet(xr + 1, wz, out _, out _)) xr += 1;
+            while (xl > wx - 300 && Gen10Terrain.Wet(xl - 1, wz, out _, out _)) xl -= 1;
+            float bx = xl - 12f, bz = wz;
             float by = Gen10Terrain.Height(bx, bz);
-            p.Position = new Vector3(bx - (float)WorldOrigin.X, by + WorldSettings.EyeHeight, bz - (float)WorldOrigin.Z);
-            p.Cam.LookAt(new Vector3(wx - (float)WorldOrigin.X, Gen10Terrain.WaterLevel(wx, wz), wz - (float)WorldOrigin.Z));
+            p.Position = new Vector3(bx - (float)WorldOrigin.X, by + 2.4f, bz - (float)WorldOrigin.Z);
+            p.Cam.LookAt(new Vector3(xr - (float)WorldOrigin.X, Gen10Terrain.WaterLevel(wx, wz), wz - (float)WorldOrigin.Z));
             await Frames(10);
             using var im2 = Game.GetViewport().GetTexture().GetImage();
             im2.SavePng("/downloads/b78-shore-" + Tag + ".png");
+            GD.Print($"OWSBLUE shore water=({wx:F0},{wz:F0}) width={xr - xl:F0} bank=({bx:F0},{bz:F0}) eye={by + 2.4f:F1}");
             GD.Print($"OWSBLUE shore water=({wx:F0},{wz:F0}) bank=({bx:F0},{bz:F0}) eye={by + WorldSettings.EyeHeight:F1}");
         }
         var stream = GetTree().Root.FindChild("TerrainFar", true, false) as FarTerrainStreamer;
