@@ -232,6 +232,7 @@ static readonly Color Skirt=new("6b4a2c"),PlankA=new("b98a56"),PlankB=new("a97c4
  {
   if(p==null||p.Pivot==null)return;p.Open=!p.Open;p.Pivot.RotationDegrees=new Vector3(0,p.Open?-100f:0f,0);p.LeafBody.CollisionLayer=p.Open?0u:1u;
  }
+ public int LiveNodes{get{int n=0;foreach(var p in _pieces.Values)if(GodotObject.IsInstanceValid(p.Node))n++;return n;}}
  public List<string> Serialize()=>_pieces.Values.OrderBy(p=>p.Key,StringComparer.Ordinal).Select(p=>$"{p.T},{p.Ix},{p.Iz},{p.R},{p.L}").ToList();
  public void Reset(IEnumerable<string> list)
  {

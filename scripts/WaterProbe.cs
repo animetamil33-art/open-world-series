@@ -117,6 +117,17 @@ public partial class WaterProbe : Node
         GD.Print($"OWSWATER mask min={mMin:F3} max={mMax:F3} mean={(mSum / mN):F3} samples={mN}");
 
         int waterNodes = GetTree().Root.FindChildren("Water*", "MeshInstance3D", true, false).Count;
+        // nothing may sit in the water: stones and sticks come from PickupField.Generate
+        int pkTotal = 0, pkWet = 0;
+        for (int ti = -40; ti <= 40; ti++)
+            for (int tj = -40; tj <= 40; tj++)
+                foreach (var it in PickupField.Generate(ti, tj))
+                {
+                    pkTotal++;
+                    if (Gen10Terrain.WetD(it.LPos.X, it.LPos.Z)) pkWet++;
+                }
+        GD.Print($"OWSWATER pickups total={pkTotal} inWater={pkWet}");
+
         GD.Print($"OWSWATER meshes waterNodes={waterNodes}");
 
         // local position for a logical point

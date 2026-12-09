@@ -12,7 +12,12 @@ public partial class PickupField:Node3D
  // change when the world origin shifts. Positions are converted back to local for the scene.
  static Vector3 OriginOffset=>new((float)WorldOrigin.X,0f,(float)WorldOrigin.Z);
  /// <summary>Ground height at a LOGICAL point. HeightAtFar already adds the origin, so pass the local point.</summary>
- static float GroundAtLogical(float lx,float lz)=>TerrainNoise.HeightAtFar(lx-(float)WorldOrigin.X,lz-(float)WorldOrigin.Z);
+ static float GroundAtLogical(float lx,float lz)=>WorldSeedManager.GeneratorVersion>=10
+   ? Gen10Terrain.HeightD(lx,lz)
+   : TerrainNoise.HeightAtFar(lx-(float)WorldOrigin.X,lz-(float)WorldOrigin.Z);
+ /// <summary>Generator 10 digs river channels, so a stone or stick must not be placed in the water
+ /// (and must sit on the carved bed, not the old ground height above it).</summary>
+ static bool InWater(float lx,float lz)=>WorldSeedManager.GeneratorVersion>=10&&Gen10Terrain.WetD(lx,lz);
  public Main Game;
  public HashSet<string> Picked=new();
  readonly Dictionary<Vector2I,List<Item>> _tiles=new();
@@ -134,6 +139,7 @@ public static readonly string[] RockTypes={"granite","sandstone","mossy","slate"
    for(int s=0;s<n;s++)
    {
     float x=(i+(float)TerrainNoise.Hash2(i*131+s*7+kind*53,j*173+11))*Tile,z=(j+(float)TerrainNoise.Hash2(i*97+s*13+kind*29,j*211+17))*Tile;
+    if(InWater(x,z))continue;
     float h=GroundAtLogical(x,z);if(h<0.5f)continue;
     list.Add(new Item{Id=$"{i}:{j}:{kind}:{s}",Kind=kind==0?"stone":"stick",Pos=new Vector3(x,h,z),LPos=new Vector3(x,h,z)});
    }
@@ -141,6 +147,7 @@ public static readonly string[] RockTypes={"granite","sandstone","mossy","slate"
   if(TerrainNoise.Hash2(i*17+3,j*19+7)<0.5)
   {
    float x=(i+0.15f+0.7f*(float)TerrainNoise.Hash2(i*41+5,j*43+9))*Tile,z=(j+0.15f+0.7f*(float)TerrainNoise.Hash2(i*47+13,j*53+19))*Tile;
+   if(InWater(x,z))return list;
    float h=GroundAtLogical(x,z);
    if(h>=0.5f)list.Add(new Item{Id=$"{i}:{j}:2:0",Kind="boulder",Pos=new Vector3(x,h,z),LPos=new Vector3(x,h,z),Radius=0.55f+0.35f*(float)TerrainNoise.Hash2(i*59+1,j*61+2)});
   }
