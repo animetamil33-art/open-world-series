@@ -110,9 +110,26 @@ public static class Gen10Terrain
 
     public static float Height(float x, float z) => HeightD(x + WorldOrigin.X, z + WorldOrigin.Z);
 
+    /// <summary>Coast shaping, generator 10 only: near sea level the land flattens into a wider beach and
+    /// the seabed just under the waterline becomes a shallow shelf instead of dropping straight off, so the
+    /// ocean meets the land as a coast rather than an edge. Deeper water is left exactly as it was.</summary>
+    static double Coast(double b)
+    {
+        double sea = WorldSettings.WaterY;
+        if (b >= sea + 3.0) return b;                 // inland: untouched
+        if (b >= sea)
+        {
+            double above = b - sea;                   // 0..3 m of beach
+            return sea + above * (0.50 + 0.50 * (above / 3.0));
+        }
+        double depth = sea - b;                       // below the plane
+        double f = 0.28 + 0.72 * Math.Min(1.0, depth / 6.0);
+        return sea - depth * f;
+    }
+
     public static float HeightD(double x, double z)
     {
-        double b = Base(x, z);
+        double b = Coast(Base(x, z));
         double m = Mask(x, z);
         if (m <= 0) return (float)b;
         double w = Level(x, z) - DryBelow - BankDrop;
