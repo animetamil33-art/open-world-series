@@ -118,9 +118,16 @@ public partial class WaterProbe : Node
         Shot("water-aerial");
         var cam = Game.GetViewport().GetCamera3D();
         float groundUnder = TerrainNoise.HeightAtFar(cam.GlobalPosition.X, cam.GlobalPosition.Z);
-        var ocean = GetTree().Root.FindChildren("*", "WaterGenerator", true, false);
+        var ocean = new System.Collections.Generic.List<Node>();
+        void Walk(Node n)
+        {
+            if (n is WaterGenerator) ocean.Add(n);
+            foreach (var c in n.GetChildren()) Walk(c);
+        }
+        Walk(GetTree().Root);
         GD.Print($"OWSWATER cam global=({cam.GlobalPosition.X:F1},{cam.GlobalPosition.Y:F1},{cam.GlobalPosition.Z:F1}) ground={groundUnder:F2} oceanNodes={ocean.Count}");
         foreach (var o in ocean) if (o is Node3D o3) { GD.Print($"OWSWATER ocean node {o.Name} y={o3.GlobalPosition.Y:F2} visible={o3.IsVisibleInTree()}"); o3.Visible = false; }
+        GD.Print($"OWSWATER ocean found={ocean.Count}");
         await Frames(6);
         Shot("water-noocean");
         var waterNodesList = GetTree().Root.FindChildren("Water*", "MeshInstance3D", true, false);
