@@ -15,7 +15,8 @@ public partial class Gen6WalkProbe:Node
  {
   await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);Game.SetState(GameState.Game);var p=Game.PlayerNode;p.SetProcess(false);Game.World.Vegetation.SwayEnabled=false;
   await Settle();Shot("gen6-spawn");GD.Print($"OWSGEN6WALK spawn pos=({p.Position.X:F0},{p.Position.Z:F0}) groundH={TerrainNoise.HeightAtFar(p.Position.X,p.Position.Z):F1}");
-  p.Yaw=0;await Go(8850f-60f,-7050f+60f,"peak",-.12f);
+  p.Yaw=0;await Go(-7350f-60f,6750f+60f,"peak",-.12f);
+  { float x=-7350f,z=6750f+650f;float h=TerrainNoise.HeightAtFar(x,z);p.Position=new Vector3(x,h+45f,z);p.Pitch=.08f;p.Cam.Rotation=new Vector3(p.Pitch,p.Yaw,0);await Settle();Shot("range-overview");GD.Print("OWSGEN6WALK overview shot");}
   await Go(60000f,60000f,"far60km",-.05f);
   GD.Print("OWSGEN6WALKDONE");GetTree().Quit();
  }

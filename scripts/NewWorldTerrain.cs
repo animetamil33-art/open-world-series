@@ -22,21 +22,23 @@ public static class NewWorldTerrain
  }
  private static void Warp(double x,double z,out double a,out double b)
  {a=x+(Noise(x/210,z/210,13)-.5)*105;b=z+(Noise(x/210,z/210,29)-.5)*105;}
- public static double Temperature(float x,float z)=>Noise(x/210.0,z/210.0,101);
- public static double Moisture(float x,float z)=>Noise(x/155.0,z/155.0,211);
+ public static double Temperature(float x,float z)=>WorldSeedManager.GeneratorVersion>=6?Noise((x+WorldOrigin.X)/210.0,(z+WorldOrigin.Z)/210.0,101):Noise(x/210.0,z/210.0,101);
+ public static double Moisture(float x,float z)=>WorldSeedManager.GeneratorVersion>=6?Noise((x+WorldOrigin.X)/155.0,(z+WorldOrigin.Z)/155.0,211):Noise(x/155.0,z/155.0,211);
  public static double TreeDensity(float x,float z,float h)
  {
   if(h<1.3||h>(WorldSeedManager.GeneratorVersion>=3?100:44))return 0;
   var biome=BiomeGenerator.BiomeAt(x,z,h,.2f);
   return biome switch{Biome.Forest=>.82,Biome.PineForest=>.70,Biome.Grassland=>.16,Biome.DryPlains=>.035,_=>0};
  }
- public static int TreeId(int i,int j,int slot)=>WorldSeedManager.GeneratorVersion>=6?1000+((i+2850)*5700+j+2850)*9+slot:1000+((i+780)*1560+j+780)*9+slot;
+ public static int TreeId(int i,int j,int slot)=>WorldSeedManager.GeneratorVersion>=6?1000+((i+WorldOrigin.ChunkI+2850)*5700+j+WorldOrigin.ChunkJ+2850)*9+slot:1000+((i+780)*1560+j+780)*9+slot;
  public static bool TreePosition(int i,int j,int slot,out Godot.Vector2 p)
  {
-  float x=i*42+(slot%3)*14+3+(float)Hash(i*3+slot,j,617)*8;
-  float z=j*42+(slot/3)*14+3+(float)Hash(i,j*3+slot,631)*8;
+  int oi=WorldSeedManager.GeneratorVersion>=6?WorldOrigin.ChunkI:0,oj=WorldSeedManager.GeneratorVersion>=6?WorldOrigin.ChunkJ:0;
+  int I=i+oi,J=j+oj;
+  float x=i*42+(slot%3)*14+3+(float)Hash(I*3+slot,J,617)*8;
+  float z=j*42+(slot/3)*14+3+(float)Hash(I,J*3+slot,631)*8;
   p=new Godot.Vector2(x,z);float h=Height(x,z);
-  return Hash(i*9+slot,j,653)<TreeDensity(x,z,h);
+  return Hash(I*9+slot,J,653)<TreeDensity(x,z,h);
  }
  public static float Height(float x,float z)
  {

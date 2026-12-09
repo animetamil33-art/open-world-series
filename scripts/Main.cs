@@ -593,6 +593,47 @@ public partial class Main : Node3D
                 try{WorldSpawnManager.ChooseFor(w);WorldSeedManager.SetWorld(w.seed,6);float h=TerrainNoise.HeightAtFar(w.spawnX,w.spawnZ);if(h>=2.2f){ok++;minSpawnH=Mathf.Min(minSpawnH,h);}else fail++;}catch{fail++;}
             }
             WorldSeedManager.SetWorld(7,6);
+            {   // origin invariance: same logical point gives the same terrain, biome inputs, tree and tree id at any origin
+                int bad=0,checks=0,treeChecks=0;var rr=new System.Random(99);
+                var origins=new[]{(0.0,0.0),(4200.0*5,-4200.0*9),(4200.0*3000,4200.0*2500),(-4200.0*800,4200.0*1)};
+                foreach(var (ox,oz) in origins)for(int k=0;k<2000;k++)
+                {
+                    // the player stays within a few km of the origin, so local coords are small floats
+                    float lxl=(float)(rr.NextDouble()*8000-4000),lzl=(float)(rr.NextDouble()*8000-4000);double lx=ox+lxl,lz=oz+lzl;
+                    WorldOrigin.Reset();float h0=Gen6Terrain.HeightD(lx,lz);
+                    WorldOrigin.Set(ox,oz);float h1=NewWorldTerrain.Height(lxl,lzl);checks++;if(Mathf.Abs(h1-h0)>0.001f)bad++;
+                    WorldOrigin.Reset();double t0=NewWorldTerrain.Noise(lx/210.0,lz/210.0,101),m0=NewWorldTerrain.Noise(lx/155.0,lz/155.0,211);
+                    WorldOrigin.Set(ox,oz);checks+=2;if(System.Math.Abs(NewWorldTerrain.Temperature(lxl,lzl)-t0)>1e-9)bad++;if(System.Math.Abs(NewWorldTerrain.Moisture(lxl,lzl)-m0)>1e-9)bad++;
+                }
+                foreach(var (ox,oz) in origins)for(int t=0;t<300;t++)
+                {
+                    WorldOrigin.Set(ox,oz);int oi=WorldOrigin.ChunkI,oj=WorldOrigin.ChunkJ;int li=rr.Next(-90,90),lj=rr.Next(-90,90),slot=rr.Next(0,9);
+                    bool e1=NewWorldTerrain.TreePosition(li,lj,slot,out var p1);int id1=NewWorldTerrain.TreeId(li,lj,slot);
+                    // reference: evaluate the same logical chunk from origin 0 (logical coordinates up to 12.6e6 m; position compared as offsets)
+                    WorldOrigin.Reset();bool e0=NewWorldTerrain.TreePosition(li+oi,lj+oj,slot,out var p0);int id0=NewWorldTerrain.TreeId(li+oi,lj+oj,slot);treeChecks++;
+                    float dx=p0.X-(float)(oi*42.0)-p1.X,dz=p0.Y-(float)(oj*42.0)-p1.Y;
+                    bool posOk=!e0||(Mathf.Abs(dx)<.5f&&Mathf.Abs(dz)<.5f);
+                    if(e1!=e0||id1!=id0||!posOk)bad++;
+                }
+                WorldOrigin.Reset();
+                GD.Print($"OWSORIGIN invariance heightBiomeChecks={checks} treeChecks={treeChecks} mismatches={bad}");
+            }
+            {   // float32 precision table (computed, not observed in-engine)
+                foreach(double d in new[]{1000.0,32700.0,119700.0,500000.0,1000000.0})
+                {
+                    float f=(float)d;float ulp=Mathf.Abs(System.BitConverter.Int32BitsToSingle(System.BitConverter.SingleToInt32Bits(f)+1)-f);
+                    float step=7f/60f;float moved=(f+step)-f;
+                    GD.Print($"OWSPRECISION dist={d:F0}m float32_ulp={ulp*1000:F2}mm walkStep(0.117m)->{moved:F4}m error={Mathf.Abs(moved-step)*1000:F1}mm");
+                }
+            }
+            {   // continuity: height jump across 42 m chunk borders vs the same spacing inside chunks (1 m step)
+                float borderMax=0,innerMax=0;int rng=12345;
+                for(int k=0;k<60000;k++){rng=rng*1103515245+12345;float u=((rng>>8)&0xFFFF)/65535f,v=((rng>>4)&0xFFFF)/65535f;float x=-40000+u*80000,z=-40000+v*80000;
+                    float bx=Mathf.Round(x/42f)*42f,ix=bx+21f;
+                    borderMax=Mathf.Max(borderMax,Mathf.Abs(NewWorldTerrain.Height(bx+.5f,z)-NewWorldTerrain.Height(bx-.5f,z)));
+                    innerMax=Mathf.Max(innerMax,Mathf.Abs(NewWorldTerrain.Height(ix+.5f,z)-NewWorldTerrain.Height(ix-.5f,z)));}
+                GD.Print($"OWSCONT borderMaxJump1m={borderMax:F3} innerMaxJump1m={innerMax:F3}");
+            }
             foreach(var (i,j) in new[]{(-2850,-2850),(2849,2849),(0,0),(-2850,2849),(2849,-2850),(100,-100),(-1,-1)})for(int slot=0;slot<9;slot++)if(!ids.Add(NewWorldTerrain.TreeId(i,j,slot)))dupe++;
             float a=NewWorldTerrain.Height(90000.5f,-90000.25f),b=NewWorldTerrain.Height(90000.5f,-90000.25f);
             GD.Print($"OWSGEN6 spawnOk={ok} spawnFail={fail} minSpawnH={minSpawnH:F1} treeIdDupes={dupe} treeIdMax={NewWorldTerrain.TreeId(2849,2849,8)} deterministic={a==b} far90km={a:F1}");
@@ -615,9 +656,9 @@ public partial class Main : Node3D
              float sh=Mathf.Clamp(.85f+(NewWorldTerrain.Height(wx-(gv>=6?40:10),wz-(gv>=6?40:10))-h)*(gv>=6?.005f:.02f),.5f,1.2f);im.SetPixel(px,py,c*sh);}
             im.SavePng($"/downloads/b66-terrain-gen{gv}.png");
             if(gv==6){using var z2=Image.CreateEmpty(500,250,false,Image.Format.Rgb8);
-             for(int py=0;py<250;py++)for(int px=0;px<500;px++){float wx=_peak.X-2500+px*10,wz=_peak.Y-1250+py*10,h=NewWorldTerrain.Height(wx,wz);
+             for(int py=0;py<250;py++)for(int px=0;px<500;px++){float wx=_peak.X-10000+px*40,wz=_peak.Y-5000+py*40,h=NewWorldTerrain.Height(wx,wz);
               var c=h<WorldSettings.WaterY?new Color("1679aa"):BiomeGenerator.GroundColor(BiomeGenerator.BiomeAt(wx,wz,h,.2f));
-              float sh=Mathf.Clamp(.85f+(NewWorldTerrain.Height(wx-10,wz-10)-h)*.02f,.5f,1.2f);z2.SetPixel(px,py,c*sh);}
+              float sh=Mathf.Clamp(.85f+(NewWorldTerrain.Height(wx-40,wz-40)-h)*.005f,.5f,1.2f);z2.SetPixel(px,py,c*sh);}
              z2.SavePng("/downloads/b66-range-gen6.png");GD.Print($"OWSPEAK at {_peak}");}
             using var pr=Image.CreateEmpty(500,200,false,Image.Format.Rgb8);pr.Fill(new Color("bfe3f5"));
             for(int px=0;px<500;px++){float h=NewWorldTerrain.Height(-2500+px*10,0);int top=199-(int)Mathf.Clamp(h/2f,-5,199);for(int y=Mathf.Max(top,0);y<200;y++)pr.SetPixel(px,y,h>74?new Color("f2f5f8"):new Color("5a9a4a"));}
