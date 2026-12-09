@@ -18,6 +18,17 @@ public partial class RebaseProbe : Node
         }
     }
     void Shot(string n) => Game.GetViewport().GetTexture().GetImage().SavePng("/downloads/b68-" + n + ".png");
+    /// <summary>Wait for the spawn cover to clear and a few frames to render before capturing.</summary>
+    async System.Threading.Tasks.Task ShotReady(string n)
+    {
+        for (int i = 0; i < 40; i++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (!Game.WaitingForSpawnTerrain) break;
+        }
+        for (int i = 0; i < 6; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        Shot(n);
+    }
 
     List<string> TreeSig()
     {
@@ -99,15 +110,15 @@ public partial class RebaseProbe : Node
         var p = Game.PlayerNode; p.SetProcess(false); Game.World.Vegetation.SwayEnabled = false;
         GD.Print($"OWSRB cap gen6PlayLimit={WorldSettings.Gen6PlayLimit:F0} generator={WorldSeedManager.GeneratorVersion}");
 
-        await Settle(); Shot("gen7-spawn");
+        await Settle(); await ShotReady("gen7-spawn");
         GD.Print($"OWSRB spawn local=({p.Position.X:F0},{p.Position.Z:F0}) origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0})");
 
         p.Position = new Vector3(4000f, TerrainNoise.HeightAtFar(4000f, 0f) + WorldSettings.EyeHeight, 0f);
-        await Settle(); Shot("gen7-before-rebase");
+        await Settle(); await ShotReady("gen7-before-rebase");
         var t0 = TreeSig(); var k0 = PickSig();
         GD.Print($"OWSRB before trees={t0.Count} picks={k0.Count} origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0}) local=({p.Position.X:F0},{p.Position.Z:F0})");
         Game.Rebase(4200, 0);
-        await Settle(); Shot("gen7-after-rebase");
+        await Settle(); await ShotReady("gen7-after-rebase");
         var t1 = TreeSig(); var k1 = PickSig();
         GD.Print($"OWSRB after trees={t1.Count} picks={k1.Count} origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0}) local=({p.Position.X:F0},{p.Position.Z:F0})");
         GD.Print($"OWSRB invariance treesIdentical={t0.SequenceEqual(t1)} picksIdentical={k0.SequenceEqual(k1)} rebaseCount={Game.RebaseCount}");
@@ -119,17 +130,18 @@ public partial class RebaseProbe : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
         await Settle();
-        if (TerrainNoise.HeightAtFar(p.Position.X, p.Position.Z) < 3f)
+        // find land near the far point so the shot is not open ocean
+        float bx = p.Position.X, bz = p.Position.Z, bh = -1e9f;
+        for (int k = 0; k < 5000; k++)
         {
-            for (int k = 0; k < 900; k++)
-            {
-                float dx = (k % 30 - 15) * 60f, dz = (k / 30 - 15) * 60f;
-                float hh = TerrainNoise.HeightAtFar(p.Position.X + dx, p.Position.Z + dz);
-                if (hh > 4f) { p.Position = new Vector3(p.Position.X + dx, hh + WorldSettings.EyeHeight, p.Position.Z + dz); break; }
-            }
-            await Settle();
+            float dx = (k % 71 - 35) * 90f, dz = (k / 71 - 35) * 90f;
+            float hh = TerrainNoise.HeightAtFar(p.Position.X + dx, p.Position.Z + dz);
+            if (hh > 6f && hh < 90f) { bx = p.Position.X + dx; bz = p.Position.Z + dz; bh = hh; break; }
         }
-        Shot("gen7-far");
+        if (bh > 0) { p.Position = new Vector3(bx, bh + WorldSettings.EyeHeight, bz); await Settle(); }
+        await ShotReady("gen7-far");
+        p.Position = new Vector3(p.Position.X, p.Position.Y + 45f, p.Position.Z); p.Pitch = -.12f; p.Cam.Rotation = new Vector3(p.Pitch, p.Yaw, 0);
+        await ShotReady("gen7-far-overview");
         var st = Game.World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar");
         bool cov = st.HasCompleteCoverage(new Vector2(p.Position.X, p.Position.Z));
         GD.Print($"OWSRB far logical=({p.Position.X + (float)WorldOrigin.X:F0},{p.Position.Z + (float)WorldOrigin.Z:F0}) origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0}) local=({p.Position.X:F0},{p.Position.Z:F0}) coverage={cov} groundH={TerrainNoise.HeightAtFar(p.Position.X, p.Position.Z):F1} playerY={p.Position.Y:F1} rebaseCount={Game.RebaseCount}");
