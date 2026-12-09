@@ -158,7 +158,8 @@ void fragment(){float sun=0.65+0.35*max(dot(normalize(NORMAL),normalize(vec3(-0.
 "}};
         _animeLeafMat = new ShaderMaterial { Shader = new Shader { Code = @"
 shader_type spatial;
-render_mode unshaded;
+render_mode unshaded,cull_disabled;
+void vertex(){ float ph=VERTEX.x*2.3+VERTEX.z*1.9+VERTEX.y*1.7; VERTEX.x+=sin(TIME*2.1+ph)*0.022; VERTEX.z+=cos(TIME*1.7+ph*1.3)*0.022; VERTEX.y+=sin(TIME*2.6+ph)*0.012; }
 void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 0.50 ? vec3(0.25,0.51,0.33) : (l < 0.68 ? vec3(0.37,0.67,0.37) : vec3(0.56,0.81,0.45)); ALBEDO = c; ROUGHNESS = 1.0; SPECULAR = 0.0; }
 " } };
         _grassMat = new ShaderMaterial { Shader = new Shader { Code = GrassWindShaderCode } };
@@ -583,25 +584,21 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             float spread=Mathf.Lerp(D.Spread,D.Spread*D.TopScale*.6f,t);
             var c=new Vector3(Mathf.Cos(an)*spread,D.BaseY+tier*D.TierH+Mathf.Sin(an*2)*.16f,Mathf.Sin(an)*spread);
             float seed=x+z+k*13+tier*7;
-            mesh.AddBlob(c,radius,D.YScale,low?6:8,low?3:4,leafCol,seed,true);
-            for(int q=0;q<(low?4:6);q++){
-                float qa=q*Mathf.Tau/(low?4:6)+an;
-                var sub=c+new Vector3(Mathf.Cos(qa)*radius*.83f,.16f+Mathf.Sin(qa*3)*.13f,Mathf.Sin(qa)*radius*.83f);
-                mesh.AddBlob(sub,radius*.38f,.60f,low?5:6,3,leafCol,seed+q*11,true);
-            }
-            // Opaque pointed leaves create a broken, leafy silhouette instead of smooth discs.
-            int sprays=low?Mathf.Max(3,D.Sprays/2):D.Sprays;
-            for(int j=0;j<sprays;j++){
-             float az=j*2.399963f+an;float ny=D.SprayLo+(D.SprayHi-D.SprayLo)*(float)TerrainNoise.Hash2(seed+j*3,57);
-             var normal=new Vector3(Mathf.Cos(az)*Mathf.Sqrt(1-ny*ny),ny,Mathf.Sin(az)*Mathf.Sqrt(1-ny*ny));
-             var root=c+new Vector3(normal.X*radius*.92f,normal.Y*radius*.52f,normal.Z*radius*.92f);
-             int petals=low?3:4;
-             for(int v=0;v<petals;v++){
-              float angle=az+v*Mathf.Tau/petals;
-              var axis=new Vector3(Mathf.Cos(angle),(ny<-.3f?-.55f:.25f)+ny*.35f,Mathf.Sin(angle)).Normalized()*(.24f+.13f*(float)TerrainNoise.Hash2(seed+j,v)+(ny<-.3f?.12f:0f));
-              var color=MeshBuilder.AnimeLeafColor(ny*.7f+.2f,seed+j+v*.3f);
-              mesh.AddTreeLeaf(root,axis,low?.085f:.095f,color);
-             }
+            mesh.AddBlob(c,radius*.80f,D.YScale*.9f,low?6:8,low?3:4,leafCol.Darkened(.22f),seed,true);
+            // Anime leaf foliage: one small leaf shape repeated densely over the whole crown shell.
+            int count=low?24:52;
+            for(int j=0;j<count;j++){
+             float u=(j+.5f)/count;float ny=1f-2f*u*.98f;float rr=Mathf.Sqrt(Mathf.Max(0f,1f-ny*ny));float az=j*2.399963f+an;
+             var nrm=new Vector3(Mathf.Cos(az)*rr,ny,Mathf.Sin(az)*rr);
+             var pos=c+new Vector3(nrm.X*radius*.92f,nrm.Y*radius*D.YScale*.92f,nrm.Z*radius*.92f);
+             float rot=(float)TerrainNoise.Hash2(seed+j,91)*Mathf.Tau;
+             var tan=nrm.Cross(Vector3.Up);if(tan.LengthSquared()<.01f)tan=Vector3.Right;tan=tan.Normalized();
+             var tan2=nrm.Cross(tan).Normalized();
+             var dirT=(tan*Mathf.Cos(rot)+tan2*Mathf.Sin(rot));
+             var axis=(dirT*.75f+nrm*.55f+Vector3.Down*.10f).Normalized();
+             float sz=.62f+.18f*(float)TerrainNoise.Hash2(seed+j,17);
+             var color=MeshBuilder.AnimeLeafColor(ny*.7f+.25f,seed+j*.37f);
+             mesh.AddAnimeLeaf(pos-axis*sz*.2f,axis,nrm,sz,sz*.42f,color);
             }
            }
           }
@@ -852,6 +849,23 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
                 int ai=k,bi=(k+1)%4,ci=4+face;var outward=face==0?normal:-normal;
                 if((points[bi]-points[ai]).Cross(points[ci]-points[ai]).Dot(outward)>0)(ai,bi)=(bi,ai);
                 _indices.Add(start+ai);_indices.Add(start+bi);_indices.Add(start+ci);
+            }
+        }
+
+        /// <summary>One cute anime leaf: teardrop outline with rounded shoulders, raised midrib, tip curled up. 7 shared vertices, both faces.</summary>
+        public void AddAnimeLeaf(Vector3 root,Vector3 axis,Vector3 up,float len,float wid,Color col)
+        {
+            var a=axis.Normalized();var n=up-a*up.Dot(a);if(n.LengthSquared()<1e-5f)n=Vector3.Up;n=n.Normalized();var sd=a.Cross(n).Normalized()*wid;
+            var pts=new[]{root,root+a*len*.30f-sd*.95f,root+a*len*.66f-sd*.62f,root+a*len+n*len*.14f,root+a*len*.66f+sd*.62f,root+a*len*.30f+sd*.95f,root+a*len*.42f+n*len*.07f};
+            int start=_verts.Count;
+            for(int i=0;i<7;i++){_verts.Add(pts[i]);_normals.Add(n);_colors.Add(i==6?col.Lightened(.10f):col);}
+            int[] fan={0,1,6, 1,2,6, 2,3,6, 3,4,6, 4,5,6, 5,0,6};
+            for(int t=0;t<fan.Length;t+=3)
+            {
+                int i0=fan[t],i1=fan[t+1],i2=fan[t+2];
+                if((pts[i1]-pts[i0]).Cross(pts[i2]-pts[i0]).Dot(n)>0)(i1,i2)=(i2,i1);
+                _indices.Add(start+i0);_indices.Add(start+i1);_indices.Add(start+i2);
+                _indices.Add(start+i0);_indices.Add(start+i2);_indices.Add(start+i1);
             }
         }
 

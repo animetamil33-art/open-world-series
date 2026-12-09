@@ -27,6 +27,9 @@ public partial class TreeShowProbe:Node
    groups[0].Visible=grp==0;groups[1].Visible=grp==1;
    pl.Position=new Vector3(baseX,gy+3f,baseZ+30);pl.Cam.LookAt(new Vector3(baseX,gy+3.5f,baseZ));await Frames(8);await Draw();Shot(grp==0?"b59-trees-row1":"b59-trees-row2");
   }
+  groups[0].Visible=true;groups[1].Visible=false;
+  float cx=baseX-3*7.5f;pl.Position=new Vector3(cx+2f,gy+3.2f,baseZ+9);pl.Cam.LookAt(new Vector3(cx,gy+4.4f,baseZ));await Frames(8);await Draw();Shot("b64-leaves-close1");
+  cx=baseX+1*7.5f;pl.Position=new Vector3(cx+2f,gy+3.0f,baseZ+9);pl.Cam.LookAt(new Vector3(cx,gy+4.0f,baseZ));await Frames(8);await Draw();Shot("b64-leaves-close2");
   GD.Print("OWSSHOWDONE");GetTree().Quit();
  }
 }
