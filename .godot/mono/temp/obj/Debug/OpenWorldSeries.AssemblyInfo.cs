@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("OpenWorldSeries")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c847ed2a1916b627fdf1db5bd34508805fc962b9")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+bfb2c7310a8bfdc308257a5a4ab4b302194a2c29")]
 [assembly: System.Reflection.AssemblyProductAttribute("OpenWorldSeries")]
 [assembly: System.Reflection.AssemblyTitleAttribute("OpenWorldSeries")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

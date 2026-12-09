@@ -49,6 +49,7 @@ public static class WorldSaveManager
         public int? flowers { get; set; } // optional: flowers carried
         public int? mushrooms { get; set; } // optional: mushrooms carried
         public int? stews { get; set; } // optional (b77): mushroom stews cooked
+        public int? fireDye { get; set; } // optional (b77): campfire flame dye colour index
         public double? originX { get; set; } // optional (generator 7): origin offset; x/z below are local to it. Older saves omit it (origin 0).
         public double? originZ { get; set; }
     }

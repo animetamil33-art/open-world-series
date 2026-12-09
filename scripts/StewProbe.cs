@@ -65,11 +65,46 @@ public partial class StewProbe : Node
         await Press();
         GD.Print($"OWSTEW fullhealth before={stewsBefore} after={Game.Stews} health={Game.Health:F0}");
 
+        // b77 dye: three flowers colour the campfire flame
+        Game.Health = WorldRules.MaxHealth;
+        await Press();                                  // clears any pending swing lock
+        Game.Flowers = 3;
+        for (int i = 0; i < 9; i++) if (string.IsNullOrEmpty(Game.HotbarItems[i])) { Game.SelectedSlot = i; break; }
+        await Frames(6);
+        GD.Print($"OWSTEW dyeButton={Game.Ui.ChopBtn.Text} flowers={Game.Flowers} dye={Game.FireDye}");
+        if (Game.Campfire != null) { var cp2 = Game.Campfire.Position; p.Position = new Vector3(cp2.X - 2.6f, TerrainNoise.HeightAtFar(cp2.X - 2.6f, cp2.Z - 2.2f) + WorldSettings.EyeHeight, cp2.Z - 2.2f); p.Cam.LookAt(new Vector3(cp2.X, cp2.Y + 0.55f, cp2.Z)); }
+        await Frames(10);
+        Shot("flame-before");
+        await Press();
+        bool dyed = Game.FireDye > 0 && Game.Flowers == 0;
+        var flameMats = new System.Collections.Generic.List<ShaderMaterial>();
+        if (Game.Campfire != null) foreach (var c in Game.Campfire.GetChildren()) if (c is CampfireFlameAnimator an) flameMats.AddRange(an.Materials);
+        bool tinted = flameMats.Count > 0 && flameMats.TrueForAll(m => IsGreen(m));
+        GD.Print($"OWSTEW dye dye={Game.FireDye} flowers={Game.Flowers} mats={flameMats.Count} tintedGreen={tinted} ok={dyed && tinted}");
+        bool stewsKept = Game.Stews == stewsBefore;
+        Shot("flame-after");
+
+        // dye must survive save/load, and an old save without the field must stay plain
         var d = Game.CollectSave();
-        GD.Print($"OWSTEW save stews={d.stews} mushrooms={d.mushrooms} hotbar={string.Join(ch, Game.HotbarItems)}");
-        GD.Print(cooked && slot >= 0 && Game.Stews == stewsBefore ? "OWSTEW PASS" : "OWSTEW FAIL");
+        Game.FireDye = 0; Game.ApplyFireDye();
+        bool cleared = flameMats.TrueForAll(m => !IsGreen(m));
+        Game.ApplySave(d, true);
+        bool restored = Game.FireDye == 1 && flameMats.Count > 0 && flameMats.TrueForAll(m => IsGreen(m));
+        GD.Print($"OWSTEW save stews={d.stews} mushrooms={d.mushrooms} fireDye={d.fireDye} hotbar={string.Join(ch, Game.HotbarItems)}");
+        var legacy = new WorldSaveManager.SaveData { wood = 1, hotbarItems = new string[9], inventoryItems = new string[33] };
+        Game.ApplySave(legacy, true);
+        bool legacyPlain = Game.FireDye == 0 && flameMats.TrueForAll(m => !IsGreen(m));
+        GD.Print($"OWSTEW dye roundtrip cleared={cleared} restored={restored} legacyPlain={legacyPlain}");
+        GD.Print(cooked && slot >= 0 && stewsKept && dyed && tinted && cleared && restored && legacyPlain ? "OWSTEW PASS" : "OWSTEW FAIL");
         Shot("campfire-after");
         GD.Print("OWSTEWDONE");
         GetTree().Quit();
+    }
+
+    static bool IsGreen(ShaderMaterial m)
+    {
+        var v = m.GetShaderParameter("tint"); Color c;
+        try { c = v.AsColor(); } catch { var w = v.AsVector3(); c = new Color(w.X, w.Y, w.Z); }
+        return c.G > 0.5f && c.R < 0.7f;
     }
 }

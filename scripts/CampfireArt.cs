@@ -28,10 +28,10 @@ public static class CampfireArt
  private static ArrayMesh Tongue(float radius,float height,float bend){var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);const int rings=12,sides=12;Vector3 P(int j,int k){float t=(float)j/rings,a=k*Mathf.Tau/sides;float r=radius*Mathf.Pow(1-t,.72f)*(1+Mathf.Sin(t*Mathf.Pi)*.18f);return new Vector3(Mathf.Cos(a)*r+bend*t*t,t*height,Mathf.Sin(a)*r);}for(int j=0;j<rings;j++)for(int k=0;k<sides;k++){void V(int y,int a){st.SetUV(new Vector2((float)a/sides,(float)y/rings));st.AddVertex(P(y,a));}V(j,k);V(j+1,k);V(j,k+1);V(j,k+1);V(j+1,k);V(j+1,k+1);}st.GenerateNormals();return st.Commit();}
  private const string Flame=@"shader_type spatial;
 render_mode unshaded,cull_disabled;
-uniform float clock=0.0;uniform float phase=0.0;uniform float hot=0.0;
+uniform float clock=0.0;uniform float phase=0.0;uniform float hot=0.0;uniform vec3 tint=vec3(1.0,1.0,1.0);uniform float dye=0.0;
 varying float height;
 void vertex(){height=UV.y;float t=clock*3.4+phase;float h=UV.y;VERTEX.x+=sin(t+h*8.0)*h*h*.12;VERTEX.z+=cos(t*1.37+h*7.0)*h*h*.09;VERTEX.y*=1.0+sin(t*1.9)*h*.09;}
-void fragment(){float h=height;vec3 core=vec3(1.0,.82,.34);vec3 mid=vec3(1.0,.37,.055);vec3 tip=vec3(.67,.10,.018);vec3 col=mix(core,mid,smoothstep(.08,.6,h));col=mix(col,tip,smoothstep(.62,1.0,h));float wave=.9+.1*sin(clock*7.0+h*17.0+phase);ALBEDO=col;EMISSION=col*(1.4+hot)*wave;}
+void fragment(){float h=height;vec3 core=vec3(1.0,.82,.34);vec3 mid=vec3(1.0,.37,.055);vec3 tip=vec3(.67,.10,.018);vec3 col=mix(core,mid,smoothstep(.08,.6,h));col=mix(col,tip,smoothstep(.62,1.0,h));float wave=.9+.1*sin(clock*7.0+h*17.0+phase);if(dye>.5){float lum=max(max(col.r,col.g),col.b);col=mix(col,tint*(.45+1.5*lum),.9);ALBEDO=col;EMISSION=col*(1.4+hot)*wave;}else{ALBEDO=col*tint;EMISSION=col*tint*(1.4+hot)*wave;}}
 ";
  private const string Bark=@"shader_type spatial;
 varying vec3 p;

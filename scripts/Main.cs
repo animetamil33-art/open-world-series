@@ -20,7 +20,7 @@ public partial class Main : Node3D
     public GameState State = GameState.Menu;
 
     public const float StickZoneRight = 0.33f, StickZoneTop = 0.51f;   // fractions of the viewport (from the user's marked screenshot)
-    public int Wood,Stone,Stick,Apples,Flowers,Mushrooms,Stews;
+    public int Wood,Stone,Stick,Apples,Flowers,Mushrooms,Stews,FireDye;
     public float Health=WorldRules.MaxHealth;
     public bool Hurting;
     public System.Random Rng=new();
@@ -38,6 +38,9 @@ public partial class Main : Node3D
     public bool CraftPickaxe(){if(HasPickaxe||Wood<PickWoodCost||Stone<PickStoneCost)return false;Wood-=PickWoodCost;Stone-=PickStoneCost;HasPickaxe=true;for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="pickaxe";SelectedSlot=i;break;}RefreshHud();return true;}
     public bool AxeEquipped=>HasAxe&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="axe";
     /// <summary>Generator 9 / b72: the apple is the selected item and there is one to eat.</summary>
+    /// <summary>b77: dye colours for the campfire flame. Index 0 is no dye.</summary>
+    public static readonly Color[] DyeColors = { new Color(1f,1f,1f), new Color("7cf07a"), new Color("7ab6ff"), new Color("c58cff"), new Color("ff9ad5") };
+    public static readonly string[] DyeNames = { "plain", "green", "blue", "violet", "pink" };
     /// <summary>b77: cooking needs the campfire the player built, and two mushrooms.</summary>
     public bool NearCampfire=>Campfire!=null&&GodotObject.IsInstanceValid(Campfire)&&PlayerNode.Position.DistanceTo(Campfire.Position)<4.5f;
     public bool StewSelected=>Stews>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="stew";
@@ -524,6 +527,7 @@ public partial class Main : Node3D
         var door = Build?.AimedDoor(PlayerNode.Cam, 3.0f);
         if (door != null) { Build.ToggleDoor(door); Ui.Reticle.Hit(); return; }
         if (NearCampfire && Mushrooms >= 2) { CookStew(); return; }
+        if (NearCampfire && Flowers >= 3) { DyeFlame(); return; }
         PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
         if (AxeEquipped || PickaxeEquipped) PlayerNode.SwingAxe();
         if (StrikeDelay <= 0f) { Strike(); return; }
@@ -565,6 +569,29 @@ public partial class Main : Node3D
         Ui.Say(kind == SpawnKind.Flower ? $"Flower picked ({Flowers} in bag)" : $"Mushroom picked ({Mushrooms} in bag)");
         Ui.Reticle.Hit();
         RefreshHud();
+    }
+
+    /// <summary>b77: three flowers dye the campfire flame. The dye is a shader tint on the flame
+    /// materials, and the colour index is saved, so the fire keeps its colour after a reload.</summary>
+    public bool DyeFlame()
+    {
+        if (!NearCampfire || Flowers < 3) return false;
+        Flowers -= 3;
+        FireDye = FireDye % (DyeColors.Length - 1) + 1;
+        ApplyFireDye();
+        Ui.Say($"Campfire flame dyed {DyeNames[FireDye]} ({Flowers} flowers left)");
+        RefreshHud();
+        return true;
+    }
+
+    /// <summary>Push the saved dye colour onto every flame material of the campfire.</summary>
+    public void ApplyFireDye()
+    {
+        if (Campfire == null || !GodotObject.IsInstanceValid(Campfire)) return;
+        var tint = DyeColors[Mathf.Clamp(FireDye, 0, DyeColors.Length - 1)];
+        foreach (var c in Campfire.GetChildren())
+            if (c is CampfireFlameAnimator an)
+                foreach (var m in an.Materials) { m.SetShaderParameter("tint", tint); m.SetShaderParameter("dye", FireDye > 0 ? 1f : 0f); }
     }
 
     /// <summary>b77: two mushrooms cooked at the player's campfire make a stew.</summary>
@@ -947,7 +974,7 @@ public partial class Main : Node3D
             x = PlayerNode.X, z = PlayerNode.Z,
             originX = WorldOrigin.Active ? (double?)WorldOrigin.X : null, originZ = WorldOrigin.Active ? (double?)WorldOrigin.Z : null,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
-            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,apples=Apples>0?Apples:null,stews=Stews>0?Stews:null,flowers=Flowers>0?Flowers:null,mushrooms=Mushrooms>0?Mushrooms:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,apples=Apples>0?Apples:null,fireDye=FireDye>0?FireDye:null,stews=Stews>0?Stews:null,flowers=Flowers>0?Flowers:null,mushrooms=Mushrooms>0?Mushrooms:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
         if (Campfire != null)
             d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
@@ -1061,6 +1088,7 @@ public partial class Main : Node3D
         Won = d.won;
         NormalizeItems();
         if (d.fire != null && Campfire == null) PlaceCampfire(d.fire.x, d.fire.z);
+        FireDye = Mathf.Max(0, d.fireDye ?? 0); ApplyFireDye();
         RefreshHud();
         if (!silent) Ui.Say("Saved game loaded");
     }
@@ -1232,7 +1260,7 @@ public partial class Main : Node3D
             if (aimedDoor != null) rt.Target = true;
             var aimedTree = PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach);
             bool aimedFruit = aimedTree != null && aimedTree.Registry && aimedTree.ApplesLeft > 0;
-            Ui.ChopBtn.Text = (AppleSelected || StewSelected) ? "EAT" : (NearCampfire && Mushrooms >= 2) ? "COOK" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedFruit ? "PICK" : "CHOP";
+            Ui.ChopBtn.Text = (AppleSelected || StewSelected) ? "EAT" : (NearCampfire && Mushrooms >= 2) ? "COOK" : (NearCampfire && Flowers >= 3) ? "DYE" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedFruit ? "PICK" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);
