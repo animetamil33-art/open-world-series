@@ -132,6 +132,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstoneshow")>=0)AddChild(new StoneShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshit")>=0)AddChild(new HitProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuild")>=0)AddChild(new BuildProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsterrainstats")>=0){TerrainStats();return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshead")>=0)AddChild(new HeadProbe{Game=this});
@@ -579,6 +580,30 @@ public partial class Main : Node3D
     }
 
     /// <summary>The felled tree gives a puff of leaves (no log pieces; the wood goes straight to the counter). It regrows after RegrowMs.</summary>
+    void TerrainStats()
+    {
+        foreach(int gv in new[]{4,5})foreach(int seed in new[]{1,7,12345})
+        {
+            WorldSeedManager.SetWorld(seed,gv);float mx=-999,sum=0;int n=0,above100=0,above118=0;float maxSlope=0;
+            for(int zi=-2000;zi<=2000;zi+=20)for(int xi=-2000;xi<=2000;xi+=20)
+            {float h=NewWorldTerrain.Height(xi,zi);if(h>mx)mx=h;if(h>1){sum+=h;n++;}if(h>100)above100++;if(h>118)above118++;
+             float sl=Mathf.Abs(NewWorldTerrain.Height(xi+20,zi)-h)/20f;if(h>1&&sl>maxSlope)maxSlope=sl;}
+            GD.Print($"OWSTERRAIN gen={gv} seed={seed} maxH={mx:F0} meanLandH={sum/System.Math.Max(n,1):F0} cells>100={above100} cells>118={above118} maxSlope={maxSlope:F2}");
+        }
+        foreach(int gv in new[]{4,5})
+        {
+            WorldSeedManager.SetWorld(7,gv);using var im=Image.CreateEmpty(500,250,false,Image.Format.Rgb8);
+            for(int py=0;py<250;py++)for(int px=0;px<500;px++)
+            {float wx=-2500+px*10,wz=-1250+py*10,h=NewWorldTerrain.Height(wx,wz);
+             var c=h<WorldSettings.WaterY?new Color("1679aa"):BiomeGenerator.GroundColor(BiomeGenerator.BiomeAt(wx,wz,h,.2f));
+             float sh=Mathf.Clamp(.85f+(NewWorldTerrain.Height(wx-10,wz-10)-h)*.02f,.5f,1.2f);im.SetPixel(px,py,c*sh);}
+            im.SavePng($"/downloads/b65-terrain-gen{gv}.png");
+            using var pr=Image.CreateEmpty(500,200,false,Image.Format.Rgb8);pr.Fill(new Color("bfe3f5"));
+            for(int px=0;px<500;px++){float h=NewWorldTerrain.Height(-2500+px*10,0);int top=199-(int)Mathf.Clamp(h/2f,-5,199);for(int y=Mathf.Max(top,0);y<200;y++)pr.SetPixel(px,y,h>74?new Color("f2f5f8"):new Color("5a9a4a"));}
+            pr.SavePng($"/downloads/b65-profile-gen{gv}.png");
+        }
+        GetTree().Quit();
+    }
     private void FellTree(ResourceGenerator tr)
     {
         tr.FelledAtMs = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();

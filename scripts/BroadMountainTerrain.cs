@@ -1,6 +1,6 @@
 using System;
 namespace OpenWorldSeries;
-/// <summary>Generator4, new worlds only. Broad smooth massifs, existing generator1-3 untouched.</summary>
+/// <summary>Generator4 (and 5: same layout with lower, proportional peaks), new worlds only. Broad smooth massifs, existing generator1-3 untouched.</summary>
 public static class BroadMountainTerrain
 {
  private static double S(double t){t=Math.Clamp(t,0,1);return t*t*(3-2*t);}
@@ -17,7 +17,7 @@ public static class BroadMountainTerrain
    // Raised-cosine humps, no absolute-value ridge cusp or high-frequency detail.
    double n=NewWorldTerrain.Noise((x+160)/650.0,(z-70)/650.0,901);
    double summit=.5-.5*Math.Cos(Math.PI*n),shoulder=NewWorldTerrain.Noise(x/390.0,z/390.0,911);
-   double mountain=interior*(65+240*summit+45*shoulder);
+   double mountain=WorldSeedManager.GeneratorVersion>=5?interior*(38+105*summit+22*shoulder):interior*(65+240*summit+45*shoulder);
    double hills=(NewWorldTerrain.Noise(x/240.0,z/240.0,929)-.5)*8*land;
    double h=-22+land*39+mountain+hills;
    // Very broad shallow shore channels, attenuated before mountain foothills.

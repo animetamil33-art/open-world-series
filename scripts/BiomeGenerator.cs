@@ -31,8 +31,9 @@ public static class BiomeGenerator
             double temp=NewWorldTerrain.Temperature(x,z),moist=NewWorldTerrain.Moisture(x,z);
             if(WorldSeedManager.GeneratorVersion>=3)
             {
-                if(h>118f||(h>36f&&temp<.32))return Biome.SnowPeaks;
-                if(slope>.68f||h>100f)return Biome.Rocky;
+                float snowH=WorldSeedManager.GeneratorVersion>=5?92f:118f,rockH=WorldSeedManager.GeneratorVersion>=5?74f:100f;
+                if(h>snowH||(h>36f&&temp<.32))return Biome.SnowPeaks;
+                if(slope>.68f||h>rockH)return Biome.Rocky;
                 if(temp>.59&&moist<.48)return Biome.Desert;
                 if(temp<.38&&moist>.4)return Biome.PineForest;
                 if(moist>.56)return Biome.Forest;
