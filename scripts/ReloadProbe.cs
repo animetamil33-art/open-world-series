@@ -98,6 +98,18 @@ public partial class ReloadProbe : Node
         float cx = lx - (float)WorldOrigin.X, cz = lz - (float)WorldOrigin.Z;
         Stand(cx + 1.1f, cz + 0.8f);
         await Settle();
+        // Coverage is the thing to distinguish here: no streamed trees at the return point means
+        // either the chunk never rebuilt (probe timing) or the tree is genuinely gone (a real gap).
+        for (int round = 0; round < 6; round++)
+        {
+            var st = Streamer;
+            var here = new Vector2(Game.PlayerNode.X, Game.PlayerNode.Z);
+            int streamedTrees = Game.World.Vegetation.Trees.Count(t => GodotObject.IsInstanceValid(t) && Streamed(t));
+            GD.Print($"OWSRELOAD rebaseState round={round} settled={st.Settled} building={st.CoverageBuilding} " +
+                     $"coverage={st.HasCompleteCoverage(here)} tiles={st.LiveCount} streamedTrees={streamedTrees} origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0})");
+            if (st.HasCompleteCoverage(here) && streamedTrees > 0) break;
+            for (int i = 0; i < 200; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        }
         var again2 = Game.World.Vegetation.Trees.FirstOrDefault(t => GodotObject.IsInstanceValid(t) && t.Id == tid);
         int near = Game.World.Vegetation.Trees.Count(t => GodotObject.IsInstanceValid(t) && Streamed(t) && new Vector2(t.X - cx, t.Z - cz).LengthSquared() < 900f);
         GD.Print($"OWSRELOAD rebase rebases={reb} near={near} found={again2 != null} felled={again2 != null && again2.Hp <= 0} visible={again2?.Visible} origin=({WorldOrigin.X:F0},{WorldOrigin.Z:F0})");
