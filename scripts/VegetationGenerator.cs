@@ -512,14 +512,16 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             Shape = new CylinderShape3D { Radius = colliderRadius / Mathf.Max(0.2f, scale), Height = h + 0.45f },
             Position = new Vector3(0, (h + 0.45f) / 2f, 0) });
         tree.Visual.AddChild(tree.SolidTrunk);
-        AddApples(tree.Visual, id);
+        AddApples(tree, id);
         Trees.Add(tree);
         return tree;
     }
 
     /// <summary>Fruit sits on the crown shell so it reads from a distance without adding much geometry.</summary>
-    private static void AddApples(Node3D visual, int id)
+    private static void AddApples(ResourceGenerator tree, int id)
     {
+        var visual = tree.Visual;
+        tree.Apples = new System.Collections.Generic.List<MeshInstance3D>();
         _appleMesh ??= new SphereMesh { Radius = 0.17f, Height = 0.34f, RadialSegments = 8, Rings = 4 };
         _appleMat ??= new StandardMaterial3D {
             AlbedoColor = new Color("e04a35"), Roughness = 0.66f, MetallicSpecular = 0.15f,
@@ -532,10 +534,12 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             float a = (float)(TerrainNoise.Hash2(id % 983 + i * 13, 211) * Mathf.Tau);
             float r = 1.05f + (float)TerrainNoise.Hash2(id % 991 + i * 17, 223) * 0.95f;
             float y = 1.35f + (float)TerrainNoise.Hash2(id % 997 + i * 19, 227) * 1.30f;
-            visual.AddChild(new MeshInstance3D {
+            var fruit = new MeshInstance3D {
                 Mesh = _appleMesh, MaterialOverride = _appleMat,
                 Position = new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            visual.AddChild(fruit);
+            tree.Apples.Add(fruit);
         }
     }
 

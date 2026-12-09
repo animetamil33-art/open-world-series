@@ -42,6 +42,9 @@ public static class WorldSaveManager
         public List<int> chopped { get; set; } = new();
         public Dictionary<string, long> choppedAt { get; set; } = new();
         public Dictionary<string, int> hurt { get; set; } = new();
+        public Dictionary<string, int> applesPicked { get; set; } // optional (generator 9): apples taken per tree id; older saves omit it
+        public Dictionary<string, long> appleRegrowAt { get; set; } // optional: when the next fruit returns, UTC ms
+        public int? apples { get; set; } // optional: apples carried; older saves omit it
         public double? originX { get; set; } // optional (generator 7): origin offset; x/z below are local to it. Older saves omit it (origin 0).
         public double? originZ { get; set; }
     }

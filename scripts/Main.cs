@@ -20,14 +20,14 @@ public partial class Main : Node3D
     public GameState State = GameState.Menu;
 
     public const float StickZoneRight = 0.33f, StickZoneTop = 0.51f;   // fractions of the viewport (from the user's marked screenshot)
-    public int Wood,Stone,Stick;
+    public int Wood,Stone,Stick,Apples;
     public float Health=WorldRules.MaxHealth;
     public bool Hurting;
     public System.Random Rng=new();
     public PickupField Pickups;public BuildSystem Build;
-    public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick","pickaxe"};
+    public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick","pickaxe","apple"};
     public static bool IsItemId(string s)=>System.Array.IndexOf(ItemIds,s)>=0;
-    public int ItemCount(string item)=>item switch{"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"pickaxe"=>HasPickaxe?1:0,"stone"=>Stone,"stick"=>Stick,_=>0};
+    public int ItemCount(string item)=>item switch{"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"pickaxe"=>HasPickaxe?1:0,"stone"=>Stone,"stick"=>Stick,"apple"=>Apples,_=>0};
     public bool HasHealth=>!Creative;
     public bool HandsTooHurt=>HasHealth&&Health<=WorldRules.HurtFloor;
     public bool HasAxe,HasPickaxe;
@@ -91,6 +91,7 @@ public partial class Main : Node3D
         _world = WorldStore.Current(_worldIdx);
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen8walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen8",name="probe",seed=7,generator=8,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsapples")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspick")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen6",name="probe",seed=7,generator=6,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen7",name="probe",seed=7,generator=7,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -145,6 +146,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsterrainstats")>=0){TerrainStats();return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen8walk")>=0)AddChild(new BiomeWalkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsapples")>=0)AddChild(new AppleProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspick")>=0)AddChild(new AppleHarvestProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0)AddChild(new Gen6WalkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
@@ -501,6 +503,21 @@ public partial class Main : Node3D
         _strikeDue = now + StrikeDelay; _strikeLock = now + 0.42;   // damage lands when the swing reaches its target, not on the button press
     }
 
+    /// <summary>Generator 9: take one apple from a tree. The fruit is a fixed list per tree, so the
+    /// apple that disappears is the same apple after a save and reload.</summary>
+    public void PickApple(ResourceGenerator tr)
+    {
+        var stream = World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar");
+        if (stream == null || !stream.PickApple(tr)) { Ui.Say("No apples left on this tree."); return; }
+        Apples++;
+        PlayerNode.Kick(-0.04f, 0f, 0.05f);
+        var p = new Vector3(tr.X, TerrainNoise.HeightAtFar(tr.X, tr.Z) + 2.1f, tr.Z);
+        Fx.Burst(this, p, new Color("c8342a"), 6, 1.4f, 0.06f, 0.5f, Vector3.Up * 0.4f, 120f);
+        Ui.Say($"Apple picked ({Apples} in bag)");
+        Ui.Reticle.Hit();
+        RefreshHud();
+    }
+
     /// <summary>The moment of contact. Only a target the tool actually touches takes damage.</summary>
     public void Strike()
     {
@@ -515,6 +532,7 @@ public partial class Main : Node3D
             Ui.Say(far ? "Too far. Step closer." : "Swing hit nothing.");
             return;
         }
+        if (tr.Id >= SpawnRegistry.IdBase && tr.ApplesLeft > 0) { PickApple(tr); return; }
         bool axeHit=AxeEquipped;
         if (!axeHit && HandsTooHurt) { Ui.Say("Too hurt to punch the tree. Rest, or use an axe."); return; }
         int damage=WorldRules.ChopDamage(_world)+(axeHit?WorldRules.AxeBonus:0);
@@ -832,7 +850,7 @@ public partial class Main : Node3D
             x = PlayerNode.X, z = PlayerNode.Z,
             originX = WorldOrigin.Active ? (double?)WorldOrigin.X : null, originZ = WorldOrigin.Active ? (double?)WorldOrigin.Z : null,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
-            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,apples=Apples>0?Apples:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=Creative&&PlayerNode.Flying?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
         if (Campfire != null)
             d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
@@ -936,7 +954,7 @@ public partial class Main : Node3D
         if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;
-        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);Build?.Reset(d.structures);
+        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Apples=Mathf.Max(0,d.apples??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);Build?.Reset(d.structures);
         if (d.gameMinutes.HasValue && d.gameMinutes.Value >= 0) GameMinutes = d.gameMinutes.Value;
         PackedCampfires=Mathf.Clamp(d.packedCampfires,0,1);SelectedSlot=Mathf.Clamp(d.selectedSlot,0,8);
         InventoryItems=new string[33];
@@ -1114,7 +1132,9 @@ public partial class Main : Node3D
             rt.Target = aimedPick != null || aimedRock != null || PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach) != null;
             var aimedDoor = aimedPick == null ? Build?.AimedDoor(PlayerNode.Cam, 3.0f) : null;
             if (aimedDoor != null) rt.Target = true;
-            Ui.ChopBtn.Text = aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : "CHOP";
+            var aimedTree = PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach);
+            bool aimedFruit = aimedTree != null && aimedTree.Id >= SpawnRegistry.IdBase && aimedTree.ApplesLeft > 0;
+            Ui.ChopBtn.Text = aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedFruit ? "PICK" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);

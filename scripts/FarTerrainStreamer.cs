@@ -63,9 +63,15 @@ public partial class FarTerrainStreamer : Node3D
         float h = TerrainNoise.HeightAtFar(p.X, p.Y);
         return IsFarTile(i, j) && TerrainNoise.Hash2(i + 731, j + 997) > 0.45 && h > 1.2f && h < 11f;
     }
+    private readonly Dictionary<int, (int picked, long regrow)> _appleState = new();
     public void ReadResourceSave(WorldSaveManager.SaveData d)
     {
         _treeState.Clear();
+        _appleState.Clear();
+        if (d.applesPicked != null)
+            foreach (var kv in d.applesPicked)
+                if (int.TryParse(kv.Key, out int aid) && aid >= SpawnRegistry.IdBase && kv.Value > 0)
+                    _appleState[aid] = (kv.Value, d.appleRegrowAt != null && d.appleRegrowAt.TryGetValue(kv.Key, out long rt) ? rt : 0);
         foreach (int id in d.chopped) if (id >= FarIdStart)
             _treeState[id] = (0, d.choppedAt.TryGetValue(id.ToString(), out long t) ? t : System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         foreach (var kv in d.hurt) if (int.TryParse(kv.Key, out int id) && id >= FarIdStart)
@@ -75,6 +81,16 @@ public partial class FarTerrainStreamer : Node3D
     public void WriteResourceSave(WorldSaveManager.SaveData d)
     {
         foreach (var list in _trees.Values)foreach(var tr in list) RememberTree(tr);
+        if (_appleState.Count > 0)
+        {
+            d.applesPicked = new Dictionary<string, int>();
+            d.appleRegrowAt = new Dictionary<string, long>();
+            foreach (var kv in _appleState)
+            {
+                d.applesPicked[kv.Key.ToString()] = kv.Value.picked;
+                if (kv.Value.regrow > 0) d.appleRegrowAt[kv.Key.ToString()] = kv.Value.regrow;
+            }
+        }
         foreach (var kv in _treeState)
         {
             if (kv.Value.hp <= 0) {
@@ -84,13 +100,26 @@ public partial class FarTerrainStreamer : Node3D
             else if (kv.Value.hp < ResourceGenerator.MaxHp) d.hurt[kv.Key.ToString()] = kv.Value.hp;
         }
     }
+    private void RememberApple(ResourceGenerator tr)
+    {
+        if (tr.Id < SpawnRegistry.IdBase) return;
+        if (tr.PickedApples <= 0) _appleState.Remove(tr.Id);
+        else _appleState[tr.Id] = (tr.PickedApples, tr.RegrowAtMs);
+    }
     private void RememberTree(ResourceGenerator tr)
     {
+        RememberApple(tr);
         if (tr.Hp == ResourceGenerator.MaxHp) _treeState.Remove(tr.Id);
         else _treeState[tr.Id] = (tr.Hp, tr.FelledAtMs);
     }
     private void RestoreTree(ResourceGenerator tr)
     {
+        if (tr.Id >= SpawnRegistry.IdBase && _appleState.TryGetValue(tr.Id, out var ap))
+        {
+            tr.PickedApples = Mathf.Clamp(ap.picked, 0, tr.AppleTotal);
+            tr.RegrowAtMs = ap.regrow;
+            tr.RefreshApples();
+        }
         if (!_treeState.TryGetValue(tr.Id, out var s))
         {
             tr.Hp = ResourceGenerator.MaxHp; tr.FelledAtMs = 0; tr.Visible = true;
@@ -145,6 +174,31 @@ public partial class FarTerrainStreamer : Node3D
         if (_shell != null) { _shell.QueueFree(); _shell = null; }
     }
 
+    /// <summary>One fruit comes back per tree when its timer is up, in pick order.</summary>
+    private void TickApples(long now)
+    {
+        foreach (var list in _trees.Values)
+            foreach (var tr in list)
+            {
+                if (tr.PickedApples <= 0 || tr.RegrowAtMs <= 0 || now < tr.RegrowAtMs) continue;
+                tr.PickedApples--;
+                tr.RegrowAtMs = tr.PickedApples > 0 ? now + (long)(SpawnRegistry.AppleTree.RegrowSeconds * 1000f) : 0;
+                tr.RefreshApples();
+                RememberApple(tr);
+            }
+    }
+
+    /// <summary>Harvest one apple. Returns false when the tree has no fruit left.</summary>
+    public bool PickApple(ResourceGenerator tr)
+    {
+        if (tr == null || tr.Id < SpawnRegistry.IdBase || tr.ApplesLeft <= 0) return false;
+        tr.PickedApples++;
+        tr.RefreshApples();
+        if (tr.RegrowAtMs <= 0) tr.RegrowAtMs = (long)Time.GetTicksMsec() + (long)(SpawnRegistry.AppleTree.RegrowSeconds * 1000f);
+        RememberApple(tr);
+        return true;
+    }
+
     public override void _Process(double delta)
     {
         if (_player == null || !GodotObject.IsInstanceValid(_player))
@@ -152,6 +206,7 @@ public partial class FarTerrainStreamer : Node3D
             _player = GetTree().Root.FindChild("Player", true, false) as Node3D;
             if (_player == null) return;
         }
+        TickApples((long)Time.GetTicksMsec());
         _vegetation ??= GetTree().Root.FindChild("Vegetation", true, false) as VegetationGenerator;
         var p = _player.GlobalPosition;
 
@@ -196,7 +251,9 @@ public partial class FarTerrainStreamer : Node3D
                         var tr=_vegetation.CreateAppleTree(sh.Id,sh.X,sh.Z,sh.Scale,sh.Yaw,
                             sh.Def.CollisionRadius,sh.Def.CollisionHeight);
                         RestoreTree(tr);mi.AddChild(tr);list.Add(tr);
-                        if(_shellEnabled){tr.SolidTrunk.CollisionLayer=0;_vegetation.Trees.Remove(tr);}
+                        // Registry assets stay interactive: they keep their collision and stay in the
+                        // near tree list, so they can be aimed at and harvested far from the origin.
+                        tr.SolidTrunk.CollisionLayer=1;if(!_vegetation.Trees.Contains(tr))_vegetation.Trees.Add(tr);
                     }
                     _spawnHits.Clear();
                 }

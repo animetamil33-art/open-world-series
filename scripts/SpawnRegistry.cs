@@ -24,6 +24,7 @@ public sealed class SpawnDef
     public float MinWaterDistance;    // metres of dry ground required around the spot
     public bool AlignToGround;        // sit on the terrain height
     public float CollisionRadius, CollisionHeight;
+    public float RegrowSeconds;       // one fruit comes back this long after it was picked (0 = never)
     public int Priority;              // higher wins when two defs claim the same spot
 }
 
@@ -58,6 +59,7 @@ public static class SpawnRegistry
         AlignToGround = true,
         CollisionRadius = 0.34f,
         CollisionHeight = 2.6f,
+        RegrowSeconds = 90f,
         Priority = 10,
     };
 
