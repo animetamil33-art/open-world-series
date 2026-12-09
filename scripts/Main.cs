@@ -36,6 +36,9 @@ public partial class Main : Node3D
     public int PickStoneCost=>_world.mode=="creative"?0:3;
     public bool CraftPickaxe(){if(HasPickaxe||Wood<PickWoodCost||Stone<PickStoneCost)return false;Wood-=PickWoodCost;Stone-=PickStoneCost;HasPickaxe=true;for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="pickaxe";SelectedSlot=i;break;}RefreshHud();return true;}
     public bool AxeEquipped=>HasAxe&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="axe";
+    /// <summary>Generator 9 / b72: the apple is the selected item and there is one to eat.</summary>
+    public bool AppleSelected=>Apples>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="apple";
+    public const float AppleHeal = 18f;
     public int AxeCost=>WorldRules.AxeCost(_world);
     public int AxeStoneCost=>WorldRules.AxeStoneCost(_world);
     public bool CraftAxe(){if(HasAxe||Wood<AxeCost||Stone<AxeStoneCost)return false;Wood-=AxeCost;Stone-=AxeStoneCost;HasAxe=true;for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="axe";SelectedSlot=i;break;}RefreshHud();return true;}
@@ -92,6 +95,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen8walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen8",name="probe",seed=7,generator=8,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsapples")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspick")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owseat")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen6",name="probe",seed=7,generator=6,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen7",name="probe",seed=7,generator=7,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -147,6 +151,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen8walk")>=0)AddChild(new BiomeWalkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsapples")>=0)AddChild(new AppleProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspick")>=0)AddChild(new AppleHarvestProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owseat")>=0)AddChild(new AppleEatProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0)AddChild(new Gen6WalkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreeshow")>=0)AddChild(new TreeShowProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
@@ -493,6 +498,7 @@ public partial class Main : Node3D
         if (State != GameState.Game || WaitingForSpawnTerrain || Ui.PauseRoot.Visible || Ui.SettingsRoot.Visible || Ui.GameExitDlg.Visible || Ui.BackpackRoot.Visible) return;
         double now=Time.GetTicksMsec()/1000.0;
         if (_strikeDue>=0||now<_strikeLock) return;
+        if (AppleSelected) { EatApple(); return; }
         var pick = Pickups?.Aimed(PlayerNode.Cam);
         if (pick != null) { PlayerNode.Kick(-0.05f, 0.02f, 0.06f); TakePickup(pick); return; }
         var door = Build?.AimedDoor(PlayerNode.Cam, 3.0f);
@@ -510,11 +516,30 @@ public partial class Main : Node3D
         var stream = World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar");
         if (stream == null || !stream.PickApple(tr)) { Ui.Say("No apples left on this tree."); return; }
         Apples++;
+        bool slotted=false;for(int i=0;i<9;i++)if(HotbarItems[i]=="apple"){slotted=true;break;}
+        if(!slotted)for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="apple";break;}
         PlayerNode.Kick(-0.04f, 0f, 0.05f);
         var p = new Vector3(tr.X, TerrainNoise.HeightAtFar(tr.X, tr.Z) + 2.1f, tr.Z);
         Fx.Burst(this, p, new Color("c8342a"), 6, 1.4f, 0.06f, 0.5f, Vector3.Up * 0.4f, 120f);
         Ui.Say($"Apple picked ({Apples} in bag)");
         Ui.Reticle.Hit();
+        RefreshHud();
+    }
+
+    /// <summary>b72: eat one apple from the bag for a little health. Refuses when there is nothing
+    /// to heal, so an apple is never wasted by a stray press.</summary>
+    public void EatApple()
+    {
+        if (Apples <= 0) { Ui.Say("No apples in the bag."); return; }
+        if (!HasHealth) { Ui.Say("Health is off in creative."); return; }
+        if (Health >= WorldRules.MaxHealth - 0.01f) { Ui.Say("Already at full health."); return; }
+        Apples--;
+        float before = Health;
+        Health = Mathf.Min(WorldRules.MaxHealth, Health + AppleHeal);
+        PlayerNode.Kick(-0.03f, 0f, 0.04f);
+        Fx.Burst(this, PlayerNode.Position + Vector3.Up * 1.4f, new Color("d24a3a"), 6, 0.9f, 0.05f, 0.4f, Vector3.Up * 0.5f, 90f);
+        Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
+        Ui.Say($"Ate an apple (+{Mathf.RoundToInt(Health - before)} health)");
         RefreshHud();
     }
 
@@ -1134,7 +1159,7 @@ public partial class Main : Node3D
             if (aimedDoor != null) rt.Target = true;
             var aimedTree = PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach);
             bool aimedFruit = aimedTree != null && aimedTree.Id >= SpawnRegistry.IdBase && aimedTree.ApplesLeft > 0;
-            Ui.ChopBtn.Text = aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedFruit ? "PICK" : "CHOP";
+            Ui.ChopBtn.Text = AppleSelected ? "EAT" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedFruit ? "PICK" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);
