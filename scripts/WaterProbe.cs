@@ -12,7 +12,7 @@ public partial class WaterProbe : Node
 
     /// <summary>The far-terrain transaction commits over several frames; a render taken before that
     /// shows the sea plane instead of the ground, so every shot waits for coverage.</summary>
-    async System.Threading.Tasks.Task Settle(int maxFrames = 180)
+    async System.Threading.Tasks.Task Settle(int maxFrames = 600)
     {
         var stream = GetTree().Root.FindChild("TerrainFar", true, false) as FarTerrainStreamer;
         for (int i = 0; i < maxFrames; i++)
