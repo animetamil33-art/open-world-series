@@ -61,6 +61,7 @@ public partial class StructureField
     Node3D Village(float cx, float cz, float relief, int huts, ClusterKind kind, ulong h, string keyBase)
     {
         var root = new Node3D { Name = "Village" };
+        var spots = new List<Vector2>();
         float centreY = Ground(cx, cz);
         var centre = new Node3D { Position = new Vector3(0, centreY - 0.15f, 0) };
         centre.AddChild(kind == ClusterKind.Well ? Well(h) : Yard(h));
@@ -89,7 +90,140 @@ public partial class StructureField
             };
             holder.AddChild(Hut(hi - lo, Hash(h ^ 0x8F51D3C7UL, k, 11), $"{keyBase}:{k}"));
             root.AddChild(holder);
+            spots.Add(new Vector2(hx - cx, hz - cz));
         }
+        if (spots.Count > 0) root.AddChild(Path(cx, cz, spots, h));
+        root.AddChild(Life(cx, cz, h));
+        return root;
+    }
+
+    static StandardMaterial3D _pathMat;
+
+    static void Tri(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Color col)
+    {
+        st.SetColor(col); st.SetNormal(Vector3.Up); st.AddVertex(a);
+        st.SetColor(col); st.SetNormal(Vector3.Up); st.AddVertex(b);
+        st.SetColor(col); st.SetNormal(Vector3.Up); st.AddVertex(c);
+    }
+
+    /// <summary>A worn dirt path from the middle of the village out to each hut, laid just above the ground
+    /// and following it, so nothing about the terrain itself changes. The edges are ragged, and the two
+    /// halves of each strip are slightly different shades, so it reads as trodden rather than painted on.</summary>
+    Node3D Path(float cx, float cz, List<Vector2> spots, ulong h)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        var dirt = new Color(0.54f, 0.44f, 0.29f);
+        var dirt2 = new Color(0.47f, 0.38f, 0.25f);
+        // the terrain mesh is coarser than the height field, so take the highest of a few samples and sit
+        // well clear of it: a strip laid at the exact sampled height sinks under the rendered ground
+        float Top(float lx, float lz)
+        {
+            float g = Ground(lx, lz);
+            g = Mathf.Max(g, Ground(lx + 1.2f, lz));
+            g = Mathf.Max(g, Ground(lx - 1.2f, lz));
+            g = Mathf.Max(g, Ground(lx, lz + 1.2f));
+            g = Mathf.Max(g, Ground(lx, lz - 1.2f));
+            return g;
+        }
+        Vector3 At(Vector2 p) => new Vector3(p.X, Top(cx + p.X, cz + p.Y) + 0.16f, p.Y);
+        foreach (var s in spots)
+        {
+            float len = s.Length();
+            if (len < 1.5f) continue;
+            var dir = s / len;
+            var side = new Vector2(-dir.Y, dir.X);
+            int n = Mathf.Max(3, Mathf.RoundToInt(len / 1.3f));
+            for (int k = 0; k < n; k++)
+            {
+                float t0 = k / (float)n, t1 = (k + 1) / (float)n;
+                float w0 = 0.60f + (Hash(h ^ 0x51ED270BUL, k, 3) & 63UL) / 63f * 0.36f;
+                float w1 = 0.60f + (Hash(h ^ 0x51ED270BUL, k + 1, 3) & 63UL) / 63f * 0.36f;
+                var a0 = dir * (len * t0); var a1 = dir * (len * t1);
+                var l0 = At(a0 + side * -w0); var r0 = At(a0 + side * w0);
+                var l1 = At(a1 + side * -w1); var r1 = At(a1 + side * w1);
+                var col = (k & 1) == 0 ? dirt : dirt2;
+                // both windings, so the strip is visible whichever way it is looked at or wound
+                Tri(st, l0, r0, r1, col); Tri(st, l0, r1, r0, col);
+                Tri(st, l0, r1, l1, col); Tri(st, l0, l1, r1, col);
+            }
+        }
+        _pathMat ??= new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true, Roughness = 1f, Metallic = 0f, MetallicSpecular = 0f,
+            EmissionEnabled = true, Emission = new Color(0.11f, 0.11f, 0.11f),
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,   // a flat strip seen from above
+        };
+        var node = new Node3D { Name = "Path" };
+        node.AddChild(new MeshInstance3D
+        {
+            Mesh = st.Commit(), MaterialOverride = _mat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,   // a ground strip should not shade the ground
+        });
+        return node;
+    }
+
+    /// <summary>One or two small animals for the yard: a chicken or a goat, seeded per village.</summary>
+    Node3D Life(float cx, float cz, ulong h)
+    {
+        var root = new Node3D { Name = "Life" };
+        int n = 1 + (int)((h >> 26) & 1UL);
+        for (int k = 0; k < n; k++)
+        {
+            ulong q = Hash(h ^ 0x2545F4914F6CDD1DUL, k, 29);
+            bool goat = ((q >> 3) & 1UL) == 0;
+            var body = goat ? GoatBody() : ChickenBody();
+            var a = new VillageAnimal
+            {
+                Name = goat ? "Goat" : "Chicken",
+                Position = new Vector3(((q >> 8) & 63UL) / 63f * 3.4f - 1.7f, 0, ((q >> 16) & 63UL) / 63f * 3.4f - 1.7f),
+            };
+            a.AddChild(body);
+            a.Init(body, new Vector2(cx, cz), (int)(q & 0x7fffffff));
+            root.AddChild(a);
+        }
+        return root;
+    }
+
+    static Node3D ChickenBody()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        var white = new Color(0.88f, 0.86f, 0.80f);
+        var brown = new Color(0.72f, 0.58f, 0.38f);
+        var beak = new Color(0.92f, 0.66f, 0.20f);
+        var comb = new Color(0.76f, 0.22f, 0.18f);
+        Box(st, new Vector3(0, 0.30f, 0), new Vector3(0.34f, 0.30f, 0.46f), white);          // body
+        Box(st, new Vector3(0, 0.50f, 0.20f), new Vector3(0.19f, 0.20f, 0.19f), white);        // head
+        Box(st, new Vector3(0, 0.50f, 0.31f), new Vector3(0.09f, 0.06f, 0.10f), beak);          // beak
+        Box(st, new Vector3(0, 0.62f, 0.19f), new Vector3(0.06f, 0.08f, 0.14f), comb);          // comb
+        Box(st, new Vector3(0, 0.34f, -0.26f), new Vector3(0.16f, 0.20f, 0.16f), brown);        // tail
+        Box(st, new Vector3(-0.08f, 0.08f, 0.02f), new Vector3(0.05f, 0.16f, 0.05f), beak);     // legs
+        Box(st, new Vector3(0.08f, 0.08f, 0.02f), new Vector3(0.05f, 0.16f, 0.05f), beak);
+        var root = new Node3D();
+        root.AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = _mat });
+        return root;
+    }
+
+    static Node3D GoatBody()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        var hide = new Color(0.76f, 0.72f, 0.64f);
+        var dark = new Color(0.52f, 0.48f, 0.42f);
+        var horn = new Color(0.36f, 0.32f, 0.26f);
+        Box(st, new Vector3(0, 0.52f, 0), new Vector3(0.42f, 0.38f, 0.86f), hide);             // body
+        Box(st, new Vector3(0, 0.74f, 0.50f), new Vector3(0.26f, 0.26f, 0.30f), hide);          // head
+        Box(st, new Vector3(0, 0.66f, 0.66f), new Vector3(0.20f, 0.14f, 0.14f), dark);          // muzzle
+        Box(st, new Vector3(-0.10f, 0.90f, 0.48f), new Vector3(0.06f, 0.16f, 0.06f), horn);     // horns
+        Box(st, new Vector3(0.10f, 0.90f, 0.48f), new Vector3(0.06f, 0.16f, 0.06f), horn);
+        Box(st, new Vector3(0, 0.58f, -0.46f), new Vector3(0.08f, 0.20f, 0.08f), dark);         // tail
+        Box(st, new Vector3(-0.14f, 0.16f, 0.30f), new Vector3(0.09f, 0.32f, 0.09f), dark);     // legs
+        Box(st, new Vector3(0.14f, 0.16f, 0.30f), new Vector3(0.09f, 0.32f, 0.09f), dark);
+        Box(st, new Vector3(-0.14f, 0.16f, -0.30f), new Vector3(0.09f, 0.32f, 0.09f), dark);
+        Box(st, new Vector3(0.14f, 0.16f, -0.30f), new Vector3(0.09f, 0.32f, 0.09f), dark);
+        var root = new Node3D();
+        root.AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = _mat });
         return root;
     }
 

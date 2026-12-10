@@ -217,6 +217,39 @@ public partial class StructureProbe : Node
             Check(centre, "the middle has a well or a fenced yard");
             Check(groundOk, "every hut in the village meets the ground");
             Check(!Gen10Terrain.WetD(vx, vz), "the village is not in water");
+
+            // b91: the worn path and the animals
+            Node3D path = vroot?.GetNodeOrNull("Path") as Node3D;
+            Check(path != null && path.GetChildCount() > 0 && path.GetChild(0) is MeshInstance3D, "a worn path runs from the middle out to the huts");
+            Node3D life = vroot?.GetNodeOrNull("Life") as Node3D;
+            int animals = 0;
+            if (life != null) foreach (var c in life.GetChildren()) if (c is VillageAnimal) animals++;
+            Check(animals >= 1 && animals <= 2, $"one or two small animals live in the yard (found {animals})");
+            await Frames(70);
+            bool stay = true; float moved = 0f;
+            if (life != null)
+                foreach (var c in life.GetChildren())
+                    if (c is VillageAnimal va)
+                    {
+                        var lp = new Vector2(va.Position.X, va.Position.Z);
+                        if (lp.Length() > 5.4f) stay = false;
+                        float g2 = Gen10Terrain.HeightD(vx + va.Position.X, vz + va.Position.Z);
+                        if (Mathf.Abs(va.Position.Y - g2) > 0.35f) stay = false;
+                        moved += lp.Length();
+                    }
+            Check(stay, "every animal stays in the yard and on the ground");
+            GD.Print($"OWSSTRUCT animals={animals} spreadFromMiddle={moved:F2}");
+            if (life != null && life.GetChildCount() > 0 && life.GetChild(0) is VillageAnimal a0)
+            {
+                float ax = vx + a0.Position.X, az = vz + a0.Position.Z;
+                float aAng = 2.15f;
+                float acx = ax + Mathf.Cos(aAng) * 3.0f, acz = az + Mathf.Sin(aAng) * 3.0f;
+                p.Position = new Vector3(acx - ox, Gen10Terrain.HeightD(acx, acz) + 1.1f, acz - oz);
+                p.Cam.LookAt(new Vector3(ax - ox, Gen10Terrain.HeightD(ax, az) + 0.45f, az - oz));
+                await Frames(8);
+                using (var im7 = Game.GetViewport().GetTexture().GetImage()) im7.SavePng("/downloads/b91-animal.png");
+                GD.Print($"OWSSTRUCT animal shot {a0.Name}");
+            }
             float vang = 2.15f;
             float wx = vx + Mathf.Cos(vang) * 30f, wz = vz + Mathf.Sin(vang) * 30f;
             p.Position = new Vector3(wx - ox, Gen10Terrain.HeightD(wx, wz) + 9.0f, wz - oz);
@@ -224,6 +257,12 @@ public partial class StructureProbe : Node
             await Settle();
             await Frames(10);
             using (var im4 = Game.GetViewport().GetTexture().GetImage()) im4.SavePng("/downloads/b90-village.png");
+            float lang = 2.15f;
+            float shx = vx + Mathf.Cos(lang) * 10f, shz = vz + Mathf.Sin(lang) * 10f;
+            p.Position = new Vector3(shx - ox, Gen10Terrain.HeightD(shx, shz) + 3.0f, shz - oz);
+            p.Cam.LookAt(new Vector3(vx - ox, Gen10Terrain.HeightD(vx, vz) + 0.8f, vz - oz));
+            await Frames(10);
+            using (var im6 = Game.GetViewport().GetTexture().GetImage()) im6.SavePng("/downloads/b91-village-life.png");
             float cang = 2.6f;
             float c2x = vx + Mathf.Cos(cang) * 13f, c2z = vz + Mathf.Sin(cang) * 13f;
             p.Position = new Vector3(c2x - ox, Gen10Terrain.HeightD(c2x, c2z) + 4.0f, c2z - oz);
