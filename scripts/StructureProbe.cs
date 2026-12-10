@@ -137,6 +137,25 @@ public partial class StructureProbe : Node
             await Settle();
             await Frames(8);
             using (var im3 = Game.GetViewport().GetTexture().GetImage()) im3.SavePng("/downloads/b88-crate.png");
+
+            // b89: an opened crate stays open after a restart, so the loot cannot be farmed
+            string crateKey = crate.Key;
+            Check(Game.SaveGame(), "the game saves with an opened crate");
+            var saved = WorldSaveManager.Load(Game.CurrentSavePath);
+            Check(saved != null && saved.openedCrates != null && saved.openedCrates.Contains(crateKey),
+                "the save records the opened crate");
+            Game.Structs.Reset(saved?.openedCrates);          // exactly what loading the save does
+            for (int k = 0; k < 12; k++) Game.Structs.Tick(p.Position, 1.0);   // let the ring rebuild
+            await Frames(4);
+            CrateNode again = null;
+            foreach (var c in Game.Structs.GetChildren())
+                if (c is Node3D n && Mathf.Abs(n.Position.X - (bx - ox)) < 0.5f && Mathf.Abs(n.Position.Z - (bz - oz)) < 0.5f
+                    && n.GetChildCount() == 1 && n.GetChild(0) is Node3D inner2)
+                    foreach (var cc in inner2.GetChildren()) if (cc is CrateNode cn2 && cn2.Key == crateKey) again = cn2;
+            Check(again != null && again.Opened, "after a reload the crate is still open");
+            int w2 = Game.Wood;
+            if (again != null) Game.OpenCrate(again);
+            Check(Game.Wood == w2, "a reloaded open crate gives no more loot");
         }
 
         // and a wider shot, to show the ruin sitting in the landscape

@@ -19,6 +19,20 @@ public partial class StructureField : Node3D
     int _pending, _lastCi = int.MinValue, _lastCj = int.MinValue;
     readonly HashSet<string> _opened = new();   // crates opened this session, so a rebuilt ruin keeps them open
     public void MarkOpened(string key) { if (!string.IsNullOrEmpty(key)) _opened.Add(key); }
+    public int OpenedCount => _opened.Count;
+    public List<string> OpenedList() => new(_opened);
+
+    /// <summary>Restores the crates opened in an earlier session. The live ruins are dropped so they
+    /// rebuild with the right crates; nothing else about them changes.</summary>
+    public void Reset(IEnumerable<string> keys)
+    {
+        _opened.Clear();
+        if (keys != null) foreach (var k in keys) if (!string.IsNullOrEmpty(k)) _opened.Add(k);
+        foreach (var kv in _live) { kv.Value?.QueueFree(); }
+        _live.Clear();
+        _pending = 0;
+        _lastCi = _lastCj = int.MinValue;   // force a rebuild on the next tick
+    }
 
     /// <summary>The crate the crosshair is on. The ray stops at walls, so a crate cannot be reached
     /// through a wall from outside.</summary>
