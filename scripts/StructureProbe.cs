@@ -31,6 +31,7 @@ public partial class StructureProbe : Node
     {
         await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         Game.SetState(GameState.Game);
+        Game.Structs?.Reset(null);   // every crate starts closed, so the run is repeatable even if a save holds opened ones
         Game.DropSpawnCover();
         var p = Game.PlayerNode;
         p.SetProcess(false);
@@ -156,6 +157,80 @@ public partial class StructureProbe : Node
             int w2 = Game.Wood;
             if (again != null) Game.OpenCrate(again);
             Check(Game.Wood == w2, "a reloaded open crate gives no more loot");
+        }
+
+        // b90: the village cluster
+        int vci = Mathf.FloorToInt(plx / StructureField.ClusterTile), vcj = Mathf.FloorToInt(plz / StructureField.ClusterTile);
+        bool vFound = false; float vx = 0, vz = 0, vd = 1e9f; int vhuts = 0; StructureField.ClusterKind vkind = StructureField.ClusterKind.Well;
+        int vEmpty = 0, vWet = 0, vLow = 0, vSteep = 0;
+        for (int j = vcj - 3; j <= vcj + 3; j++)
+            for (int i = vci - 3; i <= vci + 3; i++)
+            {
+                bool ok = StructureField.ClusterSpot(i, j, out float cx2, out float cz2, out _, out int huts2, out StructureField.ClusterKind kind2, out StructureField.SpotWhy why2);
+                switch (why2)
+                {
+                    case StructureField.SpotWhy.NoRuin: vEmpty++; break;
+                    case StructureField.SpotWhy.Wet: vWet++; break;
+                    case StructureField.SpotWhy.BelowWater: vLow++; break;
+                    case StructureField.SpotWhy.TooSteep: vSteep++; break;
+                }
+                if (!ok) continue;
+                float d2 = new Vector2(cx2 - plx, cz2 - plz).LengthSquared();
+                if (d2 < vd) { vd = d2; vx = cx2; vz = cz2; vhuts = huts2; vkind = kind2; vFound = true; }
+            }
+        GD.Print($"OWSSTRUCT villages: squares=49 empty={vEmpty} wet={vWet} low={vLow} steep={vSteep} nearest=({vx:F0},{vz:F0}) distance={(vFound ? Mathf.Sqrt(vd) : -1):F0} huts={vhuts} kind={vkind}");
+        Check(vFound, "a village stands within 3 cluster squares of spawn");
+        if (vFound)
+        {
+            Node3D vnode = null;
+            for (int k = 0; k < 40 && vnode == null; k++)
+            {
+                foreach (var c in Game.Structs.GetChildren())
+                    if (c is Node3D n && Mathf.Abs(n.Position.X - (vx - ox)) < 0.5f && Mathf.Abs(n.Position.Z - (vz - oz)) < 0.5f) { vnode = n; break; }
+                if (vnode == null) { Game.Structs.Tick(p.Position, 1.0); await Frames(2); }
+            }
+            Check(vnode != null, "the village is built around the player");
+            int hutsBuilt = 0; bool centre = false; bool groundOk = true;
+            var vroot = vnode != null && vnode.GetChildCount() == 1 && vnode.GetChild(0) is Node3D vr0 ? vr0 : vnode;
+            if (vroot != null)
+                foreach (var c in vroot.GetChildren())
+                {
+                    if (c is not Node3D h || h.GetChildCount() == 0 || h.GetChild(0) is not Node3D vinner) continue;
+                    if (vinner.GetNodeOrNull("RuinBody") is StaticBody3D)
+                    {
+                        hutsBuilt++;
+                        float hlx = vx + h.Position.X, hlz = vz + h.Position.Z;
+                        float lo2 = Gen10Terrain.HeightD(hlx, hlz), hi2 = lo2;
+                        for (int q = 0; q < 4; q++)
+                        {
+                            float sx = hlx + (q == 0 ? 3.5f : q == 1 ? -3.5f : 0f);
+                            float sz = hlz + (q == 2 ? 3.5f : q == 3 ? -3.5f : 0f);
+                            float gg = Gen10Terrain.HeightD(sx, sz);
+                            if (gg < lo2) lo2 = gg;
+                            if (gg > hi2) hi2 = gg;
+                        }
+                        if (Mathf.Abs(h.Position.Y - (lo2 - StructureField.Sink)) > 0.05f || h.Position.Y + 2.4f <= hi2) groundOk = false;
+                    }
+                    else if (vinner.GetNodeOrNull("Solid") is StaticBody3D) centre = true;
+                }
+            Check(hutsBuilt >= 2, $"two or three huts stand around the middle (found {hutsBuilt})");
+            Check(centre, "the middle has a well or a fenced yard");
+            Check(groundOk, "every hut in the village meets the ground");
+            Check(!Gen10Terrain.WetD(vx, vz), "the village is not in water");
+            float vang = 2.15f;
+            float wx = vx + Mathf.Cos(vang) * 30f, wz = vz + Mathf.Sin(vang) * 30f;
+            p.Position = new Vector3(wx - ox, Gen10Terrain.HeightD(wx, wz) + 9.0f, wz - oz);
+            p.Cam.LookAt(new Vector3(vx - ox, Gen10Terrain.HeightD(vx, vz) + 1.5f, vz - oz));
+            await Settle();
+            await Frames(10);
+            using (var im4 = Game.GetViewport().GetTexture().GetImage()) im4.SavePng("/downloads/b90-village.png");
+            float cang = 2.6f;
+            float c2x = vx + Mathf.Cos(cang) * 13f, c2z = vz + Mathf.Sin(cang) * 13f;
+            p.Position = new Vector3(c2x - ox, Gen10Terrain.HeightD(c2x, c2z) + 4.0f, c2z - oz);
+            p.Cam.LookAt(new Vector3(vx - ox, Gen10Terrain.HeightD(vx, vz) + 1.2f, vz - oz));
+            await Frames(8);
+            using (var im5 = Game.GetViewport().GetTexture().GetImage()) im5.SavePng("/downloads/b90-village-close.png");
+            GD.Print("OWSSTRUCT village shots saved");
         }
 
         // and a wider shot, to show the ruin sitting in the landscape

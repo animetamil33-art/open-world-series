@@ -113,6 +113,7 @@ public partial class StructureField : Node3D
         _acc += dt;
         if (_acc < 0.4) return;
         _acc = 0;
+        TickVillages(p);
         float ox = (float)WorldOrigin.X, oz = (float)WorldOrigin.Z;
         int ci = Mathf.FloorToInt((p.X + ox) / Tile), cj = Mathf.FloorToInt((p.Z + oz) / Tile);
         if (ci == _lastCi && cj == _lastCj && _pending == 0) return;   // nothing new in reach
@@ -142,6 +143,7 @@ public partial class StructureField : Node3D
 
     public void Rebase()
     {
+        RebaseVillages();
         foreach (var kv in _live)
         {
             var k = kv.Key;
