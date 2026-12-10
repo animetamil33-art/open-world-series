@@ -368,8 +368,22 @@ public partial class Main : Node3D
         var camera = PlayerNode.Cam;
         bool was = Underwater;
         // Hysteresis avoids fog flicker from head bob and small surface waves.
-        Underwater = State == GameState.Game && _water != null && _water.Covers(camera.GlobalPosition)
-            && camera.GlobalPosition.Y < WorldSettings.WaterY + (was ? 0.15f : -0.15f);
+        float camX = camera.GlobalPosition.X, camZ = camera.GlobalPosition.Z, camY = camera.GlobalPosition.Y;
+        float surface;
+        bool under;
+        if (WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.Wet(camX, camZ, out double localLevel, out _))
+        {
+            // b95: rivers and lakes carry their own surface above sea level, so the test uses the
+            // water level right where the camera is, not the fixed height of the sea plane.
+            surface = (float)localLevel;
+            under = camY < surface + (was ? 0.15f : -0.15f);
+        }
+        else
+        {
+            surface = WorldSettings.WaterY;
+            under = _water != null && _water.Covers(camera.GlobalPosition) && camY < surface + (was ? 0.15f : -0.15f);
+        }
+        Underwater = State == GameState.Game && under;
         var profile = GraphicsQualityProfile.For(_settings.quality);
         _env.FogDensity = Underwater ? 0.075f : GraphicsQualityProfile.BaseFogDensity * profile.FogDensityScale;
         _env.FogLightColor = Underwater ? new Color("155766") : new Color("9cd5e9");

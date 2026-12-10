@@ -119,13 +119,44 @@ public partial class RiverBugProbe : Node
         GD.Print($"OWSBUG multimeshGroups={groups} instances={insts} overWater={over} aboveSurface={above} maxLift={maxLift:F2}m");
         await Settle();
         await Frames(8);
-        using (var im = Game.GetViewport().GetTexture().GetImage()) im.SavePng("/downloads/b94-river-after.png");
+        using (var im = Game.GetViewport().GetTexture().GetImage()) im.SavePng("/downloads/b95-bank-pose.png");
+        // b95: the water body itself - under the surface, then the bank pose again
+        float surf = Gen10Terrain.WaterLevel(best.X, best.Y);
+        // stand in the middle of the channel, a metre and a half down, looking along it and slightly up
+        p.Position = Local(best.X, surf - 1.5f, best.Y);
+        await Frames(3);
+        // the camera sits at eye height above the player node, so drop the player until the camera itself
+        // is a metre and a half under the surface
+        p.Position += new Vector3(0, (surf - 1.5f) - p.Cam.GlobalPosition.Y, 0);
+        p.Cam.LookAt(Local(best.X + 0.5f, surf + 12f, best.Y + 0.5f));   // straight up at the underside
+        await Frames(6);
+        using (var imu = Game.GetViewport().GetTexture().GetImage()) imu.SavePng("/downloads/b95-underwater-up.png");
+        p.Cam.LookAt(Local(best.X + 40f, surf - 0.9f, best.Y + 40f));     // along the channel, under the surface
+        await Frames(6);
+        GD.Print($"OWSBUG camY={p.Cam.GlobalPosition.Y:F2} surface={surf:F2}");
+        await Settle();
+        // the player is a physics body and drifts while the world streams in, so set it again right
+        // before the shutter and shoot at once
+        p.Position = Local(best.X, surf - 1.5f, best.Y);
+        await Frames(2);
+        p.Position += new Vector3(0, (surf - 1.5f) - p.Cam.GlobalPosition.Y, 0);
+        p.Cam.LookAt(Local(best.X + 40f, surf - 0.9f, best.Y + 40f));
+        await Frames(2);
+        GD.Print($"OWSBUG underwater flag={Game.Underwater} camY={p.Cam.GlobalPosition.Y:F2} surface={surf:F2}");
+        using (var im3 = Game.GetViewport().GetTexture().GetImage()) im3.SavePng("/downloads/b95-underwater.png");
+
+        int wTris = 0, wMeshes = 0;
+        foreach (var n in GetTree().Root.FindChildren("Water_*", "MeshInstance3D", true, false))
+            if (n is MeshInstance3D wm && wm.Mesh != null && wm.Mesh.GetSurfaceCount() > 0)
+            { wMeshes++; wTris += wm.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length / 3; }
+        GD.Print($"OWSBUG waterMeshes={wMeshes} waterTriangles={wTris}");
+
         // second pose: from the water, looking along the far bank, where the jagged row was
         p.Position = Local(best.X - 6f, wl + 1.2f, best.Y - 6f);
         p.Cam.LookAt(Local(best.X + 40f, wl + 0.3f, best.Y + 40f));
         await Settle();
         await Frames(8);
-        using (var im2 = Game.GetViewport().GetTexture().GetImage()) im2.SavePng("/downloads/b94-river-bank.png");
+        using (var im2 = Game.GetViewport().GetTexture().GetImage()) im2.SavePng("/downloads/b95-river-bank.png");
         GD.Print("OWSBUG shots saved");
         GetTree().Quit(0);
     }

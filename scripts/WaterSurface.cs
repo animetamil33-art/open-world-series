@@ -22,7 +22,18 @@ render_mode blend_mix,cull_disabled;
 uniform vec3 shallow=vec3(0.62,0.86,0.85);uniform vec3 mid=vec3(0.32,0.64,0.78);uniform vec3 deep=vec3(0.12,0.40,0.62);
 varying vec2 wp;
 void vertex(){wp=VERTEX.xz;}
-void fragment(){float d=clamp(UV.y,0.0,1.0)*6.0;vec3 c=mix(shallow,mid,smoothstep(0.12,0.85,d));c=mix(c,deep,smoothstep(1.1,3.6,d));float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.2);c=mix(c,vec3(0.86,0.94,0.97),f*0.60);float band=1.0-smoothstep(0.03,0.22,d);float wash=0.55+0.45*sin(wp.x*0.55+wp.y*0.41-TIME*1.3);c=mix(c,vec3(1.0,1.0,1.0),band*(0.62+0.38*wash));ALBEDO=c;ALPHA=1.0;ROUGHNESS=mix(0.12,0.55,band*wash);METALLIC=0.0;SPECULAR=0.55;}
+void fragment(){
+ float d=clamp(UV.y,0.0,1.0)*6.0;
+ vec3 c=mix(shallow,mid,smoothstep(0.12,0.85,d));c=mix(c,deep,smoothstep(1.1,3.6,d));
+ // b95: seen from underneath the sheet is lit as a ceiling, not as a floor
+ vec3 n=normalize(NORMAL);
+ if(!FRONT_FACING){n=-n;c=mix(c,vec3(0.10,0.30,0.42),0.45);}
+ NORMAL=n;
+ float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.2);c=mix(c,vec3(0.86,0.94,0.97),f*0.60);
+ float band=1.0-smoothstep(0.03,0.22,d);
+ float wash=0.55+0.45*sin(wp.x*0.55+wp.y*0.41-TIME*1.3);
+ c=mix(c,vec3(1.0,1.0,1.0),band*(0.62+0.38*wash));
+ ALBEDO=c;ALPHA=1.0;ROUGHNESS=mix(0.12,0.55,band*wash);METALLIC=0.0;SPECULAR=0.55;}
 "
             }
         };
@@ -34,7 +45,7 @@ void fragment(){float d=clamp(UV.y,0.0,1.0)*6.0;vec3 c=mix(shallow,mid,smoothste
 
     public static MeshInstance3D BuildChunk(int i, int j)
         => Gen10Terrain.AnyWater(i * 42f, j * 42f, i * 42f + 42f, j * 42f + 42f)
-            ? Build(i * 42f, j * 42f, 42f, 42f, 14, $"Water_{i}_{j}")
+            ? Build(i * 42f, j * 42f, 42f, 42f, 28, $"Water_{i}_{j}")   // b95: 1.5 m cells, so the sheet hugs the bed
             : null;
 
     private static void Add(SurfaceTool st, float x, float y, float z, float dep)
@@ -89,6 +100,10 @@ void fragment(){float d=clamp(UV.y,0.0,1.0)*6.0;vec3 c=mix(shallow,mid,smoothste
 
                 if (pos == 4)
                 {
+                    // b95: a quad that is fully wet can still have the bed rising through its middle
+                    float mcx = x0 + (ix + 0.5f) * ex, mcz = z0 + (iz + 0.5f) * ez;
+                    float mcl = Gen10Terrain.WaterLevel(mcx, mcz), mcb = Gen10Terrain.Height(mcx, mcz);
+                    if (mcb > mcl - 0.02f) continue;
                     Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, dp[ax[0], az[0]]);
                     Add(st, x0 + ax[1] * ex, lvl[ax[1], az[1]], z0 + az[1] * ez, dp[ax[1], az[1]]);
                     Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, dp[ax[2], az[2]]);
