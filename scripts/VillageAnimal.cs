@@ -8,7 +8,9 @@ namespace OpenWorldSeries;
 public partial class VillageAnimal : Node3D
 {
     public Vector2 VillageLogical;   // logical centre of the village this animal belongs to
-    public float Radius = 4.4f;      // it stays this close to the middle, well inside the ring of huts
+    public float Radius = 4.4f;      // it stays this close to Home, well inside the ring of huts
+    public Vector2 Home = Vector2.Zero;   // where it wanders around, as an offset from the village centre
+    public float BaseY;              // the Y of the node it hangs under, so it stands on the real ground
     public float Speed = 0.8f;
 
     Node3D _body;
@@ -26,10 +28,10 @@ public partial class VillageAnimal : Node3D
     }
 
     Vector2 NextTarget()
-        => new Vector2((float)(_rng.NextDouble() * 2 - 1), (float)(_rng.NextDouble() * 2 - 1)) * Radius;
+        => Home + new Vector2((float)(_rng.NextDouble() * 2 - 1), (float)(_rng.NextDouble() * 2 - 1)) * Radius;
 
     void SnapToGround()
-        => Position = new Vector3(Position.X, Gen10Terrain.HeightD(VillageLogical.X + Position.X, VillageLogical.Y + Position.Z), Position.Z);
+        => Position = new Vector3(Position.X, Gen10Terrain.HeightD(VillageLogical.X + Position.X, VillageLogical.Y + Position.Z) - BaseY, Position.Z);
 
     public override void _Process(double delta)
     {

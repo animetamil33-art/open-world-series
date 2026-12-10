@@ -131,7 +131,10 @@ public partial class StructureField : Node3D
                 _live[key] = null;
                 if (!Spot(i, j, out float lx, out float lz, out float baseY, out float relief)) continue;
                 var node = new Node3D { Name = $"Ruin_{i}_{j}", Position = new Vector3(lx - ox, baseY, lz - oz) };
-                node.AddChild(Hut(relief, Hash((ulong)(uint)WorldSeedManager.Current, i, j), $"{i}:{j}"));
+                var ruinH = Hash((ulong)(uint)WorldSeedManager.Current, i, j);
+                var inner = Hut(relief, ruinH, $"{i}:{j}");
+                inner.AddChild(RuinLife(lx, lz, ruinH, relief, baseY));
+                node.AddChild(inner);
                 AddChild(node);
                 _live[key] = node;
             }

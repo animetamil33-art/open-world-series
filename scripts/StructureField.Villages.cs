@@ -106,61 +106,94 @@ public partial class StructureField
         st.SetColor(col); st.SetNormal(Vector3.Up); st.AddVertex(c);
     }
 
-    /// <summary>A worn dirt path from the middle of the village out to each hut, laid just above the ground
-    /// and following it, so nothing about the terrain itself changes. The edges are ragged, and the two
-    /// halves of each strip are slightly different shades, so it reads as trodden rather than painted on.</summary>
-    Node3D Path(float cx, float cz, List<Vector2> spots, ulong h)
+    static readonly Color Dirt = new Color(0.54f, 0.44f, 0.29f);
+    static readonly Color Dirt2 = new Color(0.47f, 0.38f, 0.25f);
+
+    /// <summary>One worn strip between two points, laid just above the ground and following it.</summary>
+    void Strip(SurfaceTool st, float cx, float cz, Vector2 a, Vector2 b, ulong h, float yShift = 0f)
     {
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        var dirt = new Color(0.54f, 0.44f, 0.29f);
-        var dirt2 = new Color(0.47f, 0.38f, 0.25f);
-        // the terrain mesh is coarser than the height field, so take the highest of a few samples and sit
-        // well clear of it: a strip laid at the exact sampled height sinks under the rendered ground
-        float Top(float lx, float lz)
+        float len = (b - a).Length();
+        if (len < 1.2f) return;
+        var dir = (b - a) / len;
+        var side = new Vector2(-dir.Y, dir.X);
+        int n = Mathf.Max(3, Mathf.RoundToInt(len / 1.3f));
+        for (int k = 0; k < n; k++)
         {
-            float g = Ground(lx, lz);
-            g = Mathf.Max(g, Ground(lx + 1.2f, lz));
-            g = Mathf.Max(g, Ground(lx - 1.2f, lz));
-            g = Mathf.Max(g, Ground(lx, lz + 1.2f));
-            g = Mathf.Max(g, Ground(lx, lz - 1.2f));
-            return g;
+            float t0 = k / (float)n, t1 = (k + 1) / (float)n;
+            float w0 = 0.60f + (Hash(h ^ 0x51ED270BUL, k, 3) & 63UL) / 63f * 0.36f;
+            float w1 = 0.60f + (Hash(h ^ 0x51ED270BUL, k + 1, 3) & 63UL) / 63f * 0.36f;
+            var p0 = a + dir * (len * t0); var p1 = a + dir * (len * t1);
+            var l0 = At(cx, cz, p0 + side * -w0, yShift); var r0 = At(cx, cz, p0 + side * w0, yShift);
+            var l1 = At(cx, cz, p1 + side * -w1, yShift); var r1 = At(cx, cz, p1 + side * w1, yShift);
+            var col = (k & 1) == 0 ? Dirt : Dirt2;
+            // both windings, so the strip is visible whichever way it is looked at or wound
+            Tri(st, l0, r0, r1, col); Tri(st, l0, r1, r0, col);
+            Tri(st, l0, r1, l1, col); Tri(st, l0, l1, r1, col);
         }
-        Vector3 At(Vector2 p) => new Vector3(p.X, Top(cx + p.X, cz + p.Y) + 0.16f, p.Y);
-        foreach (var s in spots)
-        {
-            float len = s.Length();
-            if (len < 1.5f) continue;
-            var dir = s / len;
-            var side = new Vector2(-dir.Y, dir.X);
-            int n = Mathf.Max(3, Mathf.RoundToInt(len / 1.3f));
-            for (int k = 0; k < n; k++)
-            {
-                float t0 = k / (float)n, t1 = (k + 1) / (float)n;
-                float w0 = 0.60f + (Hash(h ^ 0x51ED270BUL, k, 3) & 63UL) / 63f * 0.36f;
-                float w1 = 0.60f + (Hash(h ^ 0x51ED270BUL, k + 1, 3) & 63UL) / 63f * 0.36f;
-                var a0 = dir * (len * t0); var a1 = dir * (len * t1);
-                var l0 = At(a0 + side * -w0); var r0 = At(a0 + side * w0);
-                var l1 = At(a1 + side * -w1); var r1 = At(a1 + side * w1);
-                var col = (k & 1) == 0 ? dirt : dirt2;
-                // both windings, so the strip is visible whichever way it is looked at or wound
-                Tri(st, l0, r0, r1, col); Tri(st, l0, r1, r0, col);
-                Tri(st, l0, r1, l1, col); Tri(st, l0, l1, r1, col);
-            }
-        }
+    }
+
+    /// <summary>A point on the path surface: the highest ground nearby, well clear of the rendered terrain.</summary>
+    Vector3 At(float cx, float cz, Vector2 p, float yShift = 0f)
+    {
+        float lx = cx + p.X, lz = cz + p.Y;
+        float g = Ground(lx, lz);
+        g = Mathf.Max(g, Ground(lx + 1.2f, lz));
+        g = Mathf.Max(g, Ground(lx - 1.2f, lz));
+        g = Mathf.Max(g, Ground(lx, lz + 1.2f));
+        g = Mathf.Max(g, Ground(lx, lz - 1.2f));
+        return new Vector3(p.X, g + 0.16f + yShift, p.Y);
+    }
+
+    Node3D PathNode(SurfaceTool st)
+    {
         _pathMat ??= new StandardMaterial3D
         {
             VertexColorUseAsAlbedo = true, Roughness = 1f, Metallic = 0f, MetallicSpecular = 0f,
             EmissionEnabled = true, Emission = new Color(0.11f, 0.11f, 0.11f),
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,   // a flat strip seen from above
         };
         var node = new Node3D { Name = "Path" };
         node.AddChild(new MeshInstance3D
         {
             Mesh = st.Commit(), MaterialOverride = _mat,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,   // a ground strip should not shade the ground
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
         return node;
+    }
+
+    /// <summary>A worn dirt path from the middle of the village out to each hut.</summary>
+    Node3D Path(float cx, float cz, List<Vector2> spots, ulong h)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        foreach (var s in spots) Strip(st, cx, cz, Vector2.Zero, s, h);
+        return PathNode(st);
+    }
+
+    /// <summary>b92: a lone ruin gets the same treatment - a worn track leading in from the front, and one
+    /// small animal scratching about in front of the doorway, so it does not look like the odd one out.</summary>
+    Node3D RuinLife(float cx, float cz, ulong h, float relief, float baseY)
+    {
+        var root = new Node3D { Name = "Life" };
+        float dx = ((h >> 6) & 63UL) / 63f * 3.2f - 1.6f;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        Strip(st, cx, cz, new Vector2(0, 1.6f), new Vector2(dx, 8.6f), h ^ 0x7A1F3C5DUL, -baseY);
+        root.AddChild(PathNode(st));
+        ulong q = Hash(h ^ 0x3C6EF372FE94F82BUL, 1, 41);
+        bool goat = ((q >> 5) & 1UL) == 0;
+        var body = goat ? GoatBody() : ChickenBody();
+        var a = new VillageAnimal
+        {
+            Name = goat ? "Goat" : "Chicken",
+            Position = new Vector3(dx, 0, 5.0f),
+            Home = new Vector2(dx, 5.0f),
+            Radius = 1.9f,          // it stays in front of the door, never through a wall
+            BaseY = baseY,
+        };
+        a.AddChild(body);
+        a.Init(body, new Vector2(cx, cz), (int)(q & 0x7fffffff));
+        root.AddChild(a);
+        return root;
     }
 
     /// <summary>One or two small animals for the yard: a chicken or a goat, seeded per village.</summary>

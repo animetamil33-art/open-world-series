@@ -116,6 +116,31 @@ public partial class StructureProbe : Node
         Check(hitWall.Count > 0 && (hitWall["collider"].AsGodotObject() as Node)?.GetParent() == ruin,
             "a ray from outside stops on the ruin wall");
 
+        // b92: the lone ruin gets a track and an animal too
+        Node3D rlife = ruin?.GetNodeOrNull("Life") as Node3D;
+        Check(rlife != null, "the lone ruin has life around it");
+        if (rlife != null)
+        {
+            Check(rlife.GetNodeOrNull("Path") is Node3D, "a worn track leads up to the ruin door");
+            int ranimals = 0;
+            VillageAnimal ra = null;
+            foreach (var c in rlife.GetChildren()) if (c is VillageAnimal va2) { ranimals++; ra = va2; }
+            Check(ranimals == 1, $"one small animal lives at the ruin (found {ranimals})");
+            if (ra != null)
+            {
+                await Frames(70);
+                bool okStay = (new Vector2(ra.Position.X, ra.Position.Z) - ra.Home).Length() <= ra.Radius + 0.5f;
+                float rg = Gen10Terrain.HeightD(bx + ra.Position.X, bz + ra.Position.Z);
+                Check(okStay && Mathf.Abs((ra.Position.Y + by) - rg) < 0.35f, "it stays in front of the door and on the ground");
+                float rcx = bx + ra.Position.X + 3.0f, rcz = bz + ra.Position.Z + 3.6f;
+                p.Position = new Vector3(rcx - ox, Gen10Terrain.HeightD(rcx, rcz) + 1.2f, rcz - oz);
+                p.Cam.LookAt(new Vector3(bx - ox, by + 0.6f, bz - oz));
+                await Frames(8);
+                using (var im8 = Game.GetViewport().GetTexture().GetImage()) im8.SavePng("/downloads/b92-ruin-life.png");
+                GD.Print($"OWSSTRUCT ruin animal {ra.Name} shot");
+            }
+        }
+
         // b88: a crate inside, and opening it hands over its loot
         CrateNode crate = null;
         if (ruin != null) foreach (var c in ruin.GetChildren()) if (c is CrateNode cn) { crate = cn; break; }
