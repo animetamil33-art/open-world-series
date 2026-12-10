@@ -204,6 +204,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             float bz = (float)(TerrainNoise.Hash2(i, 307) - 0.5) * 400;
             float bh = TerrainNoise.HeightAt(bx, bz);
             if (bh < 1.2f || bh > 10.5f) continue;
+            if (WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.WetD(bx, bz)) continue;   // never in a river or lake
             if(WorldSeedManager.GeneratorVersion>=2&&BiomeGenerator.BiomeAt(bx,bz,bh,.2f) is Biome.Desert or Biome.Beach or Biome.SnowPeaks)continue;
             if(WorldSeedManager.GeneratorVersion>=8&&BiomeGenerator.BiomeAt(bx,bz,bh,.2f)==Biome.SnowRegion)continue;
             var bush = new MeshInstance3D { Mesh = MakeBushMesh(i), MaterialOverride = _treeMat };
@@ -221,6 +222,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             double rr = 15 + TerrainNoise.Hash2(i, 88) * (WorldSettings.WorldSize * 0.45f - 15);
             float rx = (float)(System.Math.Cos(ra) * rr);
             float rz = (float)(System.Math.Sin(ra) * rr);
+            if (WorldSeedManager.GeneratorVersion >= 10 && Gen10Terrain.WetD(rx, rz)) continue;   // never in a river or lake
             var rock = new MeshInstance3D { Mesh = MakeRockMesh(i), MaterialOverride = _treeMat };
             float rs = 0.5f + (float)TerrainNoise.Hash2(i, 99) * 1.4f;
             rock.Scale = new Vector3(rs, rs * 0.7f, rs);
