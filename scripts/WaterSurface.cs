@@ -66,7 +66,21 @@ void fragment(){
         Add(st, x0 + (i0 + (ip1 - i0) * t2) * ex, Mathf.Lerp(lvl[i0, j0], lvl[ip1, jp1], t2), z0 + (j0 + (jp1 - j0) * t2) * ez, 0f);
     }
 
-    private static MeshInstance3D Build(float x0, float z0, float sizeX, float sizeZ, int seg, string name)
+    /// <summary>b96: the water sheet out past the 4-tile block, in one mesh, on a 4.2 m grid (10 cells per
+    /// 42 m tile) so its cells line up exactly with the block it surrounds. The block itself is left out.</summary>
+    public static MeshInstance3D BuildFarRing(int ti, int tj, out long buildMs)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        const int seg = 170;                       // 714 m / 4.2 m: 8 tiles out each way plus the block
+        const int hole0 = 40, hole1 = 130;         // cells 40..130 are the 378 m block: 168 m in, 378 m wide
+        float x0 = (ti - 8) * 42f, z0 = (tj - 8) * 42f;
+        var mi = Build(x0, z0, 714f, 714f, seg, "WaterFar", hole0, hole1);
+        buildMs = sw.ElapsedMilliseconds;
+        return mi;
+    }
+
+    private static MeshInstance3D Build(float x0, float z0, float sizeX, float sizeZ, int seg, string name,
+        int hole0 = -1, int hole1 = -1)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
@@ -92,6 +106,7 @@ void fragment(){
         for (int iz = 0; iz < seg; iz++)
             for (int ix = 0; ix < seg; ix++)
             {
+                if (hole0 >= 0 && ix >= hole0 && ix < hole1 && iz >= hole0 && iz < hole1) continue;
                 int[] ax = { ix, ix + 1, ix + 1, ix };
                 int[] az = { iz, iz, iz + 1, iz + 1 };
                 int pos = 0;

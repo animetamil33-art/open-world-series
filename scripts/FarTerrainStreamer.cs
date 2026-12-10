@@ -31,6 +31,13 @@ public partial class FarTerrainStreamer : Node3D
     public bool ProbeHoldCommit;
     public bool ProbeReadyToCommit => _shellEnabled && _shell != null && _transaction && _pending.Count == 0 && _shell.ReplacementReady && _shell.ReadyCenter == _planTile;
     private readonly System.Collections.Generic.Dictionary<Vector2I, MeshInstance3D> _water = new();
+    // b96: the water sheet out past the 4-tile block, one mesh, rebuilt when the plan tile changes
+    private MeshInstance3D _waterFar;
+    private Vector2I _waterFarTile = new(int.MinValue, int.MinValue);
+    public long FarWaterBuildMs { get; private set; }
+    public long FarWaterTris { get; private set; }
+    public bool FarWaterPresent => _waterFar != null && GodotObject.IsInstanceValid(_waterFar);
+    public void SetFarWaterVisible(bool v) { if (_waterFar != null && GodotObject.IsInstanceValid(_waterFar)) _waterFar.Visible = v; }
     private readonly bool _shellEnabled = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoshell") < 0;
     public DistantTerrainShell Shell => _shell;
     private readonly Dictionary<Vector2I, List<ResourceGenerator>> _trees = new();
@@ -404,6 +411,18 @@ public partial class FarTerrainStreamer : Node3D
         {
             _transaction = true;
             _shell.Ensure(_planTile);
+            // b96: water out to 8 tiles. The far shell's ground is untouched; this only adds the sheet.
+            if (WorldSeedManager.GeneratorVersion >= 10 && _waterFarTile != _planTile)
+            {
+                if (_waterFar != null) { _waterFar.QueueFree(); _waterFar = null; }
+                _waterFar = WaterSurface.BuildFarRing(_planTile.X, _planTile.Y, out long farMs);
+                FarWaterBuildMs = farMs;
+                FarWaterTris = 0;
+                if (_waterFar?.Mesh is ArrayMesh am2)
+                    for (int si = 0; si < am2.GetSurfaceCount(); si++) FarWaterTris += am2.SurfaceGetArrayLen(si) / 3;
+                _waterFarTile = _planTile;
+                if (_waterFar != null) AddChild(_waterFar);
+            }
         }
         else
         {
