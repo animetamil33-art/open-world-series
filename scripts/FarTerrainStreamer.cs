@@ -34,9 +34,15 @@ public partial class FarTerrainStreamer : Node3D
     // b96: the water sheet out past the 4-tile block, one mesh, rebuilt when the plan tile changes
     private MeshInstance3D _waterFar;
     private Vector2I _waterFarTile = new(int.MinValue, int.MinValue);
-    public long FarWaterBuildMs { get; private set; }
+    public long FarWaterBuildMs { get; private set; }      // worst single frame the sheet cost, ms
+    public long FarWaterTotalMs { get; private set; }
+    public int FarWaterFrames { get; private set; }
+    private System.Collections.Generic.IEnumerator<int> _farWaterJob;
+    private Vector2I _farWaterJobTile = new(int.MinValue, int.MinValue);
+    private Vector2I _farWaterWanted = new(int.MinValue, int.MinValue);
     public long FarWaterTris { get; private set; }
     public bool FarWaterPresent => _waterFar != null && GodotObject.IsInstanceValid(_waterFar);
+    public bool FarWaterBusy => _farWaterJob != null;
     public void SetFarWaterVisible(bool v) { if (_waterFar != null && GodotObject.IsInstanceValid(_waterFar)) _waterFar.Visible = v; }
     private readonly bool _shellEnabled = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoshell") < 0;
     public DistantTerrainShell Shell => _shell;
@@ -283,8 +289,36 @@ public partial class FarTerrainStreamer : Node3D
         return true;
     }
 
+    private void TickFarWater()
+    {
+        if (_farWaterJob == null && _farWaterWanted != _waterFarTile && _farWaterWanted.X != int.MinValue)
+        {
+            _farWaterJobTile = _farWaterWanted;
+            FarWaterTotalMs = 0; FarWaterFrames = 0; FarWaterBuildMs = 0;
+            _farWaterJob = WaterSurface.BuildFarRingSteps(_farWaterJobTile.X, _farWaterJobTile.Y, mi =>
+            {
+                if (_farWaterJobTile != _farWaterWanted && _farWaterWanted.X != int.MinValue) { mi?.QueueFree(); return; }
+                if (_waterFar != null && GodotObject.IsInstanceValid(_waterFar)) _waterFar.QueueFree();
+                _waterFar = mi;
+                _waterFarTile = _farWaterJobTile;
+                FarWaterTris = 0;
+                if (mi?.Mesh is ArrayMesh am2)
+                    for (int si = 0; si < am2.GetSurfaceCount(); si++) FarWaterTris += am2.SurfaceGetArrayLen(si) / 3;
+                if (mi != null) AddChild(mi);
+            }).GetEnumerator();
+        }
+        if (_farWaterJob == null) return;
+        ulong t0 = Time.GetTicksUsec();
+        bool more = _farWaterJob.MoveNext();
+        long ms = (long)((Time.GetTicksUsec() - t0) / 1000);
+        FarWaterFrames++; FarWaterTotalMs += ms;
+        if (ms > FarWaterBuildMs) FarWaterBuildMs = ms;
+        if (!more) { _farWaterJob.Dispose(); _farWaterJob = null; }
+    }
+
     public override void _Process(double delta)
     {
+        TickFarWater();
         if (_player == null || !GodotObject.IsInstanceValid(_player))
         {
             _player = GetTree().Root.FindChild("Player", true, false) as Node3D;
@@ -411,18 +445,9 @@ public partial class FarTerrainStreamer : Node3D
         {
             _transaction = true;
             _shell.Ensure(_planTile);
-            // b96: water out to 8 tiles. The far shell's ground is untouched; this only adds the sheet.
-            if (WorldSeedManager.GeneratorVersion >= 10 && _waterFarTile != _planTile)
-            {
-                if (_waterFar != null) { _waterFar.QueueFree(); _waterFar = null; }
-                _waterFar = WaterSurface.BuildFarRing(_planTile.X, _planTile.Y, out long farMs);
-                FarWaterBuildMs = farMs;
-                FarWaterTris = 0;
-                if (_waterFar?.Mesh is ArrayMesh am2)
-                    for (int si = 0; si < am2.GetSurfaceCount(); si++) FarWaterTris += am2.SurfaceGetArrayLen(si) / 3;
-                _waterFarTile = _planTile;
-                if (_waterFar != null) AddChild(_waterFar);
-            }
+            // b96: water out to 8 tiles. The far shell's ground is untouched; this only adds the sheet,
+            // and the sheet is built a band of rows at a time in TickFarWater so no frame pays for it whole.
+            _farWaterWanted = _planTile;
         }
         else
         {

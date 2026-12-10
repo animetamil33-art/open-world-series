@@ -79,6 +79,110 @@ void fragment(){
         return mi;
     }
 
+    /// <summary>b96: the same ring sheet, built a band of rows at a time so no single frame pays for it.
+    /// Sampling is the expensive part; the caller ticks this once per frame and gets the mesh when it ends.</summary>
+    public static System.Collections.Generic.IEnumerable<int> BuildFarRingSteps(int ti, int tj, System.Action<MeshInstance3D> onDone)
+    {
+        const int seg = 170;                       // 714 m / 4.2 m: 8 tiles out each way plus the block
+        const int hole0 = 40, hole1 = 130;         // cells 40..130 are the 378 m block
+        float x0 = (ti - 8) * 42f, z0 = (tj - 8) * 42f;
+        float ex = 714f / seg, ez = ex;
+        int n = seg + 1;
+        var lvl = new float[n, n];
+        var sd = new float[n, n];
+        var dp = new float[n, n];
+        for (int iz = 0; iz < n; iz++)
+        {
+            float z = z0 + iz * ez;
+            for (int ix = 0; ix < n; ix++)
+            {
+                float x = x0 + ix * ex;
+                lvl[ix, iz] = Gen10Terrain.WaterLevel(x, z);
+                sd[ix, iz] = (float)Gen10Terrain.Signed(x, z);
+                dp[ix, iz] = Mathf.Max(0f, lvl[ix, iz] - (float)Gen10Terrain.Height(x, z));
+            }
+            if ((iz & 7) == 7) yield return 1;
+        }
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        int quads = 0;
+        var px = new float[8]; var pz = new float[8]; var py = new float[8]; var pd = new float[8];
+        int[] ci = { 0, 1, 1, 0 };
+        int[] cj = { 0, 0, 1, 1 };
+        for (int iz = 0; iz < seg; iz++)
+            for (int ix = 0; ix < seg; ix++)
+            {
+                if (hole0 >= 0 && ix >= hole0 && ix < hole1 && iz >= hole0 && iz < hole1) continue;
+                int[] ax = { ix, ix + 1, ix + 1, ix };
+                int[] az = { iz, iz, iz + 1, iz + 1 };
+                int pos = 0;
+                for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] > 0) pos++;
+                if (pos == 0) continue;
+
+                if (pos == 4)
+                {
+                    // b95: a quad that is fully wet can still have the bed rising through its middle
+                    float mcx = x0 + (ix + 0.5f) * ex, mcz = z0 + (iz + 0.5f) * ez;
+                    float mcl = Gen10Terrain.WaterLevel(mcx, mcz), mcb = Gen10Terrain.Height(mcx, mcz);
+                    if (mcb > mcl - 0.02f) continue;
+                    Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, dp[ax[0], az[0]]);
+                    Add(st, x0 + ax[1] * ex, lvl[ax[1], az[1]], z0 + az[1] * ez, dp[ax[1], az[1]]);
+                    Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, dp[ax[2], az[2]]);
+                    Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, dp[ax[0], az[0]]);
+                    Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, dp[ax[2], az[2]]);
+                    Add(st, x0 + ax[3] * ex, lvl[ax[3], az[3]], z0 + az[3] * ez, dp[ax[3], az[3]]);
+                    quads++;
+                    continue;
+                }
+
+                if (pos == 2 && sd[ax[0], az[0]] > 0 && sd[ax[2], az[2]] > 0 || pos == 2 && sd[ax[1], az[1]] > 0 && sd[ax[3], az[3]] > 0)
+                {
+                    for (int k = 0; k < 4; k++)
+                    {
+                        if (sd[ax[k], az[k]] <= 0) continue;
+                        Emit(st, x0, z0, ex, ez, ax, az, lvl, sd, dp, k, (k + 1) % 4, (k + 3) % 4);
+                    }
+                    quads++;
+                    continue;
+                }
+
+                int m = 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    int k2 = (k + 1) % 4;
+                    int i0 = ax[k], j0 = az[k], i1 = ax[k2], j1 = az[k2];
+                    if (sd[i0, j0] > 0)
+                    {
+                        px[m] = x0 + i0 * ex; pz[m] = z0 + j0 * ez; py[m] = lvl[i0, j0]; pd[m] = dp[i0, j0]; m++;
+                    }
+                    if ((sd[i0, j0] > 0) != (sd[i1, j1] > 0))
+                    {
+                        float t = sd[i0, j0] / (sd[i0, j0] - sd[i1, j1]);
+                        px[m] = x0 + (i0 + (i1 - i0) * t) * ex;
+                        pz[m] = z0 + (j0 + (j1 - j0) * t) * ez;
+                        py[m] = Mathf.Lerp(lvl[i0, j0], lvl[i1, j1], t); pd[m] = 0f; m++;
+                    }
+                }
+                if (m < 3) continue;
+                for (int k = 1; k + 1 < m; k++)
+                {
+                    Add(st, px[0], py[0], pz[0], pd[0]);
+                    Add(st, px[k], py[k], pz[k], pd[k]);
+                    Add(st, px[k + 1], py[k + 1], pz[k + 1], pd[k + 1]);
+                }
+                quads++;
+            }
+        if (quads == 0) { onDone(null); yield break; }
+        onDone(new MeshInstance3D
+        {
+            Name = "WaterFar",
+            Mesh = st.Commit(),
+            MaterialOverride = Mat(),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+    }
+
     private static MeshInstance3D Build(float x0, float z0, float sizeX, float sizeZ, int seg, string name,
         int hole0 = -1, int hole1 = -1)
     {

@@ -44,11 +44,12 @@ public partial class FarWaterShotProbe : Node
 
         // a stretch of river that keeps running: the longest continuous wet run in each of 16 directions
         Vector2 best = Vector2.Zero, dir = new Vector2(0, 1);
-        float bestRun = 0, bestDist = 0;
+        float bestRun = 0, bestDist = 0, bestScore = -1f, bestDepth = 0;
         for (float dz = -2000; dz <= 2000; dz += 60)
             for (float dx = -2000; dx <= 2000; dx += 60)
             {
                 if (!Gen10Terrain.Wet(dx, dz, out double lv0, out double d) || d <= 0.30 || lv0 < 2.0) continue;
+                float depth = (float)d;
                 for (int k = 0; k < 16; k++)
                 {
                     float a = k * Mathf.Tau / 16f;
@@ -59,13 +60,16 @@ public partial class FarWaterShotProbe : Node
                         if (!Gen10Terrain.Wet(dx + dd.X * r, dz + dd.Y * r, out _, out _)) break;
                         run = r;
                     }
-                    if (run > bestRun + 1f || (Mathf.Abs(run - bestRun) <= 1f && run >= 400f && Mathf.Sqrt(dx * dx + dz * dz) < bestDist))
+                    if (run < 300f) continue;
+                    float score = run + 40f * depth;
+                    if (score > bestScore)
                     {
-                        bestRun = run; best = new Vector2(dx, dz); dir = dd; bestDist = Mathf.Sqrt(dx * dx + dz * dz);
+                        bestScore = score; bestRun = run; bestDepth = depth; best = new Vector2(dx, dz); dir = dd;
+                        bestDist = Mathf.Sqrt(dx * dx + dz * dz);
                     }
                 }
             }
-        GD.Print($"OWSFARSHOT river at=({best.X:F0},{best.Y:F0}) dir=({dir.X:F2},{dir.Y:F2}) wetRun={bestRun:F0}m dist={bestDist:F0}");
+        GD.Print($"OWSFARSHOT river at=({best.X:F0},{best.Y:F0}) dir=({dir.X:F2},{dir.Y:F2}) wetRun={bestRun:F0}m depth={bestDepth:F2} dist={bestDist:F0}");
         if (bestRun < 100f) { GetTree().Quit(1); return; }
 
         var stream = GetTree().Root.FindChild("TerrainFar", true, false) as FarTerrainStreamer;
@@ -75,15 +79,15 @@ public partial class FarWaterShotProbe : Node
         var side = new Vector2(-dir.Y, dir.X);
         float off = 0f;
         for (float r = 0; r < 40; r += 0.5f)
-            if (!Gen10Terrain.Wet(best.X + side.X * r, best.Y + side.Y * r, out _, out _)) { off = r + 5f; break; }
+            if (!Gen10Terrain.Wet(best.X + side.X * r, best.Y + side.Y * r, out _, out _)) { off = r + 1.5f; break; }
         float px = best.X + side.X * off, pz = best.Y + side.Y * off;
         float eyeY = Gen10Terrain.Height(px, pz) + 1.6f;
-        float tx = best.X + dir.X * 300f, tz = best.Y + dir.Y * 300f;
+        float tx = best.X + dir.X * 170f, tz = best.Y + dir.Y * 170f;
 
         p.Position = Local(px, eyeY, pz);
         await Frames(4);
         p.Position += new Vector3(0, eyeY - p.Cam.GlobalPosition.Y, 0);
-        p.Cam.LookAt(Local(tx, Gen10Terrain.WaterLevel(tx, tz) + 1.0f, tz));
+        p.Cam.LookAt(Local(tx, Gen10Terrain.WaterLevel(tx, tz), tz));
         await Frames(4);
         Game.DropSpawnCover();
         for (int i = 0; i < 240; i++)
@@ -91,11 +95,12 @@ public partial class FarWaterShotProbe : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (stream != null && stream.Settled && stream.HasCompleteCoverage(new Vector2(p.X, p.Z))) break;
         }
+        for (int i = 0; i < 400 && stream != null && stream.FarWaterBusy; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         await Frames(6);
         p.Position = Local(px, eyeY, pz);
         await Frames(2);
         p.Position += new Vector3(0, eyeY - p.Cam.GlobalPosition.Y, 0);
-        p.Cam.LookAt(Local(tx, Gen10Terrain.WaterLevel(tx, tz) + 1.0f, tz));
+        p.Cam.LookAt(Local(tx, Gen10Terrain.WaterLevel(tx, tz), tz));
         await Frames(3);
         GD.Print($"OWSFARSHOT camY={p.Cam.GlobalPosition.Y:F2} ground={Gen10Terrain.Height(px, pz):F2} surface={Gen10Terrain.WaterLevel(best.X, best.Y):F2}");
 
@@ -115,7 +120,7 @@ public partial class FarWaterShotProbe : Node
             }
         GD.Print($"OWSFARSHOT ring waterCells={wet} aboveShellGround={above} buried={(wet - above)} worstBuried={worstBuried:F2}m");
         if (stream != null)
-            GD.Print($"OWSFARSHOT farWaterTris={stream.FarWaterTris} present={stream.FarWaterPresent} farWaterBuildMs={stream.FarWaterBuildMs}");
+            GD.Print($"OWSFARSHOT farWaterTris={stream.FarWaterTris} present={stream.FarWaterPresent} worstFrameMs={stream.FarWaterBuildMs} totalMs={stream.FarWaterTotalMs} frames={stream.FarWaterFrames}");
 
         int waterTiles = 0;
         foreach (var n in GetTree().Root.FindChildren("Water_*", "MeshInstance3D", true, false)) waterTiles++;
@@ -126,6 +131,7 @@ public partial class FarWaterShotProbe : Node
         stream?.SetFarWaterVisible(true);
         await Frames(3);
         using (var im2 = Game.GetViewport().GetTexture().GetImage()) im2.SavePng("/downloads/b96-far-after.png");
+        GD.Print($"OWSFARSHOT camera at ({px:F0},{pz:F0}) looking along ({dir.X:F2},{dir.Y:F2}); old edge is {168f:F0} m from block centre");
         GD.Print("OWSFARSHOT saved");
         GetTree().Quit(0);
     }
