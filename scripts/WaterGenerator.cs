@@ -45,7 +45,7 @@ public partial class WaterGenerator : MeshInstance3D
     }
 
     // ---- depth-shaded sea (generator 10 and later) ----
-    const int SeaSeg = 72;          // 1680 m across in 23 m cells
+    const int SeaSeg = 112;         // 1680 m across in 15 m cells
     const float DepthRange = 12f;   // metres of water the colour ramp covers
     float _outer = 840f;
     ArrayMesh _grid;
@@ -166,6 +166,10 @@ void fragment() {
         vec3 deep = vec3(0.12, 0.40, 0.62);
         color = mix(shallow, mid, smoothstep(0.12, 0.85, bed));
         color = mix(color, deep, smoothstep(1.1, 3.6, bed));
+        // white water where the bed comes up to the surface: a foam line along the waterline
+        float band = 1.0 - smoothstep(0.02, 0.45, bed);
+        float wash = smoothstep(0.15, 0.95, 0.5 + 0.5 * sin(ocean_pos.x * 0.42 + ocean_pos.y * 0.33 - t * 1.1));
+        color = mix(color, vec3(1.0, 1.0, 1.0), band * (0.62 + 0.38 * wash));
     }
     float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
     color = mix(color, vec3(0.32, 0.73, 0.89), fresnel * 0.48);
