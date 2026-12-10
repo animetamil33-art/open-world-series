@@ -15,20 +15,78 @@ public partial class WaterGenerator : MeshInstance3D
     public static WaterGenerator Create()
     {
         float outer = WorldSeedManager.GeneratorVersion>=2?840f:WorldSettings.WorldSize * 1.4f;
-        var mesh = new PlaneMesh { Size = new Vector2(outer * 2f, outer * 2f), SubdivideWidth = 48, SubdivideDepth = 48 };
+        bool depthShading = WorldSeedManager.GeneratorVersion >= 10;
         var node = new WaterGenerator
         {
-            Mesh = mesh,
             _expanded = WorldSeedManager.GeneratorVersion>=2,
             Position = new Vector3(0, WorldSettings.WaterY, 0),
             ExtraCullMargin = 0.35f,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
+        if (depthShading)
+        {
+            // the open sea shades by the real bed depth, the same way the rivers do, so the beach
+            // shallows read pale instead of one flat blue
+            node._outer = outer;
+            node._grid = new ArrayMesh();
+            node.Rebuild();
+            node.Mesh = node._grid;
+        }
+        else
+        {
+            node.Mesh = new PlaneMesh { Size = new Vector2(outer * 2f, outer * 2f), SubdivideWidth = 48, SubdivideDepth = 48 };
+        }
         node._mat = new ShaderMaterial { Shader = new Shader { Code = OceanShader } };
         node._mat.SetShaderParameter("island_half_size", WorldSettings.WorldSize * 0.5f);
         node._mat.SetShaderParameter("legacy_square_coast",node._expanded?0f:1f);
+        node._mat.SetShaderParameter("depth_shading", depthShading ? 1f : 0f);
         node.MaterialOverride = node._mat;
         return node;
+    }
+
+    // ---- depth-shaded sea (generator 10 and later) ----
+    const int SeaSeg = 72;          // 1680 m across in 23 m cells
+    const float DepthRange = 12f;   // metres of water the colour ramp covers
+    float _outer = 840f;
+    ArrayMesh _grid;
+    float[] _depth = new float[(SeaSeg + 1) * (SeaSeg + 1)];
+
+    void SampleDepth()
+    {
+        float ex = _outer * 2f / SeaSeg;
+        for (int iz = 0; iz <= SeaSeg; iz++)
+            for (int ix = 0; ix <= SeaSeg; ix++)
+            {
+                float lx = Position.X - _outer + ix * ex, lz = Position.Z - _outer + iz * ex;
+                float d = WorldSettings.WaterY - Gen10Terrain.Height(lx, lz);
+                _depth[iz * (SeaSeg + 1) + ix] = Mathf.Clamp(d / DepthRange, 0f, 1f);
+            }
+    }
+
+    /// <summary>Rebuilds the sea mesh colours. Called when the plane snaps to a new 42 m cell, not per frame.</summary>
+    void Rebuild()
+    {
+        if (_grid == null) return;
+        SampleDepth();
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        float ex = _outer * 2f / SeaSeg;
+        void V(int ix, int iz)
+        {
+            st.SetNormal(Vector3.Up);
+            st.SetUV(new Vector2(ix / (float)SeaSeg, iz / (float)SeaSeg));
+            float d = _depth[iz * (SeaSeg + 1) + ix];
+            st.SetColor(new Color(d, 0f, 0f, 1f));
+            st.AddVertex(new Vector3(-_outer + ix * ex, 0f, -_outer + iz * ex));
+        }
+        for (int iz = 0; iz < SeaSeg; iz++)
+            for (int ix = 0; ix < SeaSeg; ix++)
+            {
+                V(ix, iz); V(ix + 1, iz); V(ix + 1, iz + 1);
+                V(ix, iz); V(ix + 1, iz + 1); V(ix, iz + 1);
+            }
+        _grid.ClearSurfaces();
+        _grid.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, st.CommitToArrays());
     }
 
     /// <summary>Phase 6 water quality: 0 flat surface, 1 broad waves only,
@@ -42,7 +100,8 @@ public partial class WaterGenerator : MeshInstance3D
     public override void _Process(double delta)
     {
         if(!_expanded)return;var cam=GetViewport().GetCamera3D();if(cam==null)return;
-        Position=new Vector3(Mathf.Floor(cam.GlobalPosition.X/42)*42,WorldSettings.WaterY,Mathf.Floor(cam.GlobalPosition.Z/42)*42);
+        var want=new Vector3(Mathf.Floor(cam.GlobalPosition.X/42)*42,WorldSettings.WaterY,Mathf.Floor(cam.GlobalPosition.Z/42)*42);
+        if(want!=Position){Position=want;Rebuild();}
     }
     public float DetailLevel => _mat == null ? -1f : (float)_mat.GetShaderParameter("detail_level");
 
@@ -56,6 +115,7 @@ uniform float island_half_size = 210.0;
 uniform float legacy_square_coast = 1.0;
 uniform float wave_speed = 1.0;
 uniform float detail_level = 2.0;   // Phase 6 quality: 0 flat, 1 broad waves, 2 full
+uniform float depth_shading = 0.0;  // 1 on generator 10 and later: shade by the real bed depth in COLOR.r
 varying vec2 ocean_pos;
 varying vec2 broad_slope;
 
@@ -98,6 +158,15 @@ void fragment() {
     float coast_distance = max(abs(ocean_pos.x), abs(ocean_pos.y)) - island_half_size;
     float deep_mix = smoothstep(0.0, 34.0, max(coast_distance, 0.0));
     vec3 color = mix(coastal_color, deep_color, deep_mix);
+    if (depth_shading > 0.5) {
+        // same ramp as the river surface, so the beach shallows and the river shallows match
+        float bed = COLOR.r * 12.0;
+        vec3 shallow = vec3(0.62, 0.86, 0.85);
+        vec3 mid = vec3(0.32, 0.64, 0.78);
+        vec3 deep = vec3(0.12, 0.40, 0.62);
+        color = mix(shallow, mid, smoothstep(0.12, 0.85, bed));
+        color = mix(color, deep, smoothstep(1.1, 3.6, bed));
+    }
     float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
     color = mix(color, vec3(0.32, 0.73, 0.89), fresnel * 0.48);
     color += (sin(r1) * sin(r2)) * 0.006 * ripple_fade * rip;
