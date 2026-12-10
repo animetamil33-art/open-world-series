@@ -24,7 +24,7 @@ public partial class Main : Node3D
     public float Health=WorldRules.MaxHealth;
     public bool Hurting;
     public System.Random Rng=new();
-    public PickupField Pickups;public BuildSystem Build;
+    public PickupField Pickups;public BuildSystem Build;public StructureField Structs;
     public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick","pickaxe","apple","flower","mushroom","stew"};
     public static bool IsItemId(string s)=>System.Array.IndexOf(ItemIds,s)>=0;
     public int ItemCount(string item)=>item switch{"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"pickaxe"=>HasPickaxe?1:0,"stone"=>Stone,"stick"=>Stick,"apple"=>Apples,"flower"=>Flowers,"mushroom"=>Mushrooms,"stew"=>Stews,_=>0};
@@ -113,6 +113,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsswim")>=0){_world=new WorldStore.WorldEntry{id="probe-gen10",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscoast")>=0){_world=new WorldStore.WorldEntry{id="probe-gen10",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuildground")>=0){_world=new WorldStore.WorldEntry{id="probe-gen10",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstruct")>=0){_world=new WorldStore.WorldEntry{id="probe-gen10",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstew")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspickplant")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9p",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsreload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
@@ -147,6 +148,8 @@ public partial class Main : Node3D
         _water = FindDeep<WaterGenerator>(World);
         Pickups = new PickupField { Name = "Pickups", Game = this };
         AddChild(Pickups);
+        Structs = new StructureField { Name = "Structures", Game = this };
+        AddChild(Structs);
         Build=new BuildSystem{Name="Build",Game=this};AddChild(Build);
         Ui.Map.Who = PlayerNode; Ui.Map.Trees = World.Vegetation.Trees;
         Ui.WoodLabel.Visible = false;
@@ -159,6 +162,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsswim")>=0)AddChild(new SwimProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscoast")>=0)AddChild(new CoastProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuildground")>=0)AddChild(new BuildGroundProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstruct")>=0)AddChild(new StructureProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0)AddChild(new RebaseProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbiomes")>=0)AddChild(new BiomeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetarget")>=0)AddChild(new TreeTargetProbe{Game=this});
@@ -971,6 +975,7 @@ public partial class Main : Node3D
             World.Chunks.RebaseShift(sx, sz);
             World.Vegetation.ShiftStatic(sx, sz);
             Pickups?.Rebase();
+            Structs?.Rebase();
             Build?.Rebase((int)System.Math.Round(sx / BuildSystem.Cell), (int)System.Math.Round(sz / BuildSystem.Cell));
             if (Campfire != null && GodotObject.IsInstanceValid(Campfire))
                 Campfire.Position -= new Vector3((float)sx, 0f, (float)sz);
@@ -1274,6 +1279,7 @@ public partial class Main : Node3D
             // crosshair reacts to what the player is doing
             var rt = Ui.Reticle;
             Pickups?.Tick(PlayerNode.Position,delta);
+            Structs?.Tick(PlayerNode.Position,delta);
             var aimedPick = Pickups?.Aimed(PlayerNode.Cam);
             if (_strikeDue >= 0 && Time.GetTicksMsec() / 1000.0 >= _strikeDue) { _strikeDue = -1; Strike(); }
             var aimedRock = Pickups?.AimedBoulder(PlayerNode.Cam, StrikeReach);
