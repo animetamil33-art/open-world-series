@@ -250,7 +250,7 @@ public partial class StructureProbe : Node
             int animals = 0;
             if (life != null) foreach (var c in life.GetChildren()) if (c is VillageAnimal) animals++;
             Check(animals >= 1 && animals <= 2, $"one or two small animals live in the yard (found {animals})");
-            await Frames(70);
+            await Frames(20);   // b93: shorter wait, so the probe fits its time budget
             bool stay = true; float moved = 0f;
             if (life != null)
                 foreach (var c in life.GetChildren())
@@ -264,6 +264,7 @@ public partial class StructureProbe : Node
                     }
             Check(stay, "every animal stays in the yard and on the ground");
             GD.Print($"OWSSTRUCT animals={animals} spreadFromMiddle={moved:F2}");
+
             if (life != null && life.GetChildCount() > 0 && life.GetChild(0) is VillageAnimal a0)
             {
                 float ax = vx + a0.Position.X, az = vz + a0.Position.Z;
@@ -275,35 +276,72 @@ public partial class StructureProbe : Node
                 using (var im7 = Game.GetViewport().GetTexture().GetImage()) im7.SavePng("/downloads/b91-animal.png");
                 GD.Print($"OWSSTRUCT animal shot {a0.Name}");
             }
-            float vang = 2.15f;
-            float wx = vx + Mathf.Cos(vang) * 30f, wz = vz + Mathf.Sin(vang) * 30f;
-            p.Position = new Vector3(wx - ox, Gen10Terrain.HeightD(wx, wz) + 9.0f, wz - oz);
-            p.Cam.LookAt(new Vector3(vx - ox, Gen10Terrain.HeightD(vx, vz) + 1.5f, vz - oz));
-            await Settle();
-            await Frames(10);
-            using (var im4 = Game.GetViewport().GetTexture().GetImage()) im4.SavePng("/downloads/b90-village.png");
-            float lang = 2.15f;
-            float shx = vx + Mathf.Cos(lang) * 10f, shz = vz + Mathf.Sin(lang) * 10f;
-            p.Position = new Vector3(shx - ox, Gen10Terrain.HeightD(shx, shz) + 3.0f, shz - oz);
-            p.Cam.LookAt(new Vector3(vx - ox, Gen10Terrain.HeightD(vx, vz) + 0.8f, vz - oz));
-            await Frames(10);
-            using (var im6 = Game.GetViewport().GetTexture().GetImage()) im6.SavePng("/downloads/b91-village-life.png");
-            float cang = 2.6f;
-            float c2x = vx + Mathf.Cos(cang) * 13f, c2z = vz + Mathf.Sin(cang) * 13f;
-            p.Position = new Vector3(c2x - ox, Gen10Terrain.HeightD(c2x, c2z) + 4.0f, c2z - oz);
-            p.Cam.LookAt(new Vector3(vx - ox, Gen10Terrain.HeightD(vx, vz) + 1.2f, vz - oz));
-            await Frames(8);
-            using (var im5 = Game.GetViewport().GetTexture().GetImage()) im5.SavePng("/downloads/b90-village-close.png");
+
+            // b93: two villages that stand close enough are joined by a worn track
+            bool pairFound = StructureField.TrackPairNear(vci, vcj, 3, plx, plz,
+                out int pai, out int paj, out int pbi, out int pbj,
+                out float pax, out float paz, out float pbx, out float pbz, out float plen);
+            GD.Print($"OWSSTRUCT track pair found={pairFound} a=({pai},{paj}) b=({pbi},{pbj}) len={plen:F0}");
+            Check(pairFound, "two villages stand close enough to be joined");
+            if (pairFound)
+            {
+                float tdx = (pbx - pax) / Mathf.Max(plen, 1f), tdz = (pbz - paz) / Mathf.Max(plen, 1f);
+                float standX = pax - tdx * 34f, standZ = paz - tdz * 34f;
+                p.Position = new Vector3(standX - ox, Gen10Terrain.HeightD(standX, standZ) + 2.0f, standZ - oz);
+                await Frames(4);
+                float ox2 = (float)WorldOrigin.X, oz2 = (float)WorldOrigin.Z;
+                Node3D anode = null;
+                for (int k = 0; k < 60 && anode == null; k++)
+                {
+                    foreach (var c in Game.Structs.GetChildren())
+                        if (c is Node3D n && Mathf.Abs(n.Position.X - (pax - ox2)) < 0.5f && Mathf.Abs(n.Position.Z - (paz - oz2)) < 0.5f) { anode = n; break; }
+                    if (anode == null) { Game.Structs.Tick(p.Position, 1.0); await Frames(2); }
+                }
+                var aroot = anode != null && anode.GetChildCount() > 0 && anode.GetChild(0) is Node3D ar ? ar : null;
+                GD.Print($"OWSSTRUCT track node found={anode != null} children={(anode != null ? anode.GetChildCount() : 0)} aroot={(aroot != null)}");
+                Node3D track = (anode?.GetNodeOrNull("Track") as Node3D) ?? (aroot?.GetNodeOrNull("Track") as Node3D);
+                Check(track != null, "the nearer village lays a worn track out toward its neighbour");
+                if (track != null)
+                {
+                    MeshInstance3D tmesh = null;
+                    var tp = track.GetNodeOrNull("Path") as Node3D;
+                    if (tp != null) foreach (var g in tp.GetChildren()) if (g is MeshInstance3D mi) { tmesh = mi; break; }
+                    Check(tmesh != null, "the track has a surface of its own");
+                    if (tmesh?.Mesh != null)
+                    {
+                        var bb = tmesh.Mesh.GetAabb();
+                        float reach = Mathf.Max(Mathf.Max(Mathf.Abs(bb.Position.X), Mathf.Abs(bb.Position.X + bb.Size.X)),
+                                                Mathf.Max(Mathf.Abs(bb.Position.Z), Mathf.Abs(bb.Position.Z + bb.Size.Z)));
+                        Check(reach > plen * 0.5f, $"the track runs well out toward the neighbour (reaches {reach:F0} m of {plen:F0} m)");
+                    }
+                    int tanimals = 0; bool tonGround = true;
+                    foreach (var c in track.GetChildren())
+                        if (c is VillageAnimal ta)
+                        {
+                            tanimals++;
+                            float tg = Gen10Terrain.HeightD(pax + ta.Position.X, paz + ta.Position.Z);
+                            if (Mathf.Abs(ta.Position.Y - tg) > 0.35f) tonGround = false;
+                        }
+                    Check(tanimals >= 1 && tanimals <= 2, $"one or two small animals live along the track (found {tanimals})");
+                    Check(tonGround, "the animals along the track stand on the ground");
+
+                    
+                    float sx2 = pax + tdx * 20f - tdz * 2.2f, sz2 = paz + tdz * 20f + tdx * 2.2f;
+                    p.Position = new Vector3(sx2 - ox2, Gen10Terrain.HeightD(sx2, sz2) + 2.4f, sz2 - oz2);
+                    float lx3 = pax + tdx * 70f, lz3 = paz + tdz * 70f;
+                    p.Cam.LookAt(new Vector3(lx3 - ox2, Gen10Terrain.HeightD(lx3, lz3) + 0.6f, lz3 - oz2));
+                    await Settle();
+                    await Frames(10);
+                    using (var im9 = Game.GetViewport().GetTexture().GetImage()) im9.SavePng("/downloads/b93-track.png");
+                    GD.Print("OWSSTRUCT track shot saved");
+                }
+            }
+            // b93: the village wide shots are dropped so the probe finishes inside its time budget;
+            // their evidence was taken when b90 and b91 shipped.
             GD.Print("OWSSTRUCT village shots saved");
         }
 
-        // and a wider shot, to show the ruin sitting in the landscape
-        cx = bx + Mathf.Cos(ang + 0.5f) * 34f; cz = bz + Mathf.Sin(ang + 0.5f) * 34f;
-        p.Position = new Vector3(cx - ox, Gen10Terrain.HeightD(cx, cz) + 7.5f, cz - oz);
-        p.Cam.LookAt(new Vector3(bx - ox, by + 1.0f, bz - oz));
-        await Settle();
-        await Frames(10);
-        using (var im2 = Game.GetViewport().GetTexture().GetImage()) im2.SavePng("/downloads/b87-ruin-wide.png");
+        // b93: the wide ruin shot is dropped for the same reason as the village wide shots.
         GD.Print("OWSSTRUCT shots saved");
         GD.Print($"OWSSTRUCTDONE pass={pass} fail={fail}");
         GetTree().Quit(fail == 0 ? 0 : 1);

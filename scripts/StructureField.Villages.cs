@@ -347,7 +347,10 @@ public partial class StructureField
                 _villages[key] = null;
                 if (!ClusterSpot(i, j, out float cx, out float cz, out float relief, out int huts, out ClusterKind kind, out _)) continue;
                 var node = new Node3D { Name = $"Village_{i}_{j}", Position = new Vector3(cx - ox, 0, cz - oz) };
-                node.AddChild(Village(cx, cz, relief, huts, kind, Hash((ulong)(uint)WorldSeedManager.Current ^ 0x5BE0CD19137E2179UL, i, j), $"c{i}:{j}"));
+                ulong vh = Hash((ulong)(uint)WorldSeedManager.Current ^ 0x5BE0CD19137E2179UL, i, j);
+                node.AddChild(Village(cx, cz, relief, huts, kind, vh, $"c{i}:{j}"));
+                var track = VillageTrack(i, j, cx, cz, vh);   // b93: out to the neighbouring village
+                if (track != null) node.AddChild(track);
                 AddChild(node);
                 _villages[key] = node;
             }

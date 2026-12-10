@@ -1,0 +1,136 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+
+namespace OpenWorldSeries;
+
+/// <summary>b93: two villages that stand close enough are joined by a worn track. Each village looks at the
+/// eight squares around it, takes the nearest village within TrackMaxLen, and the lower-numbered square of
+/// the pair lays the track, so a pair is joined once and never twice. The track is the same dirt as the
+/// village paths, laid just above the ground and following it, with a shallow wobble so it does not read as a
+/// ruled line. It stops short of both rings of huts and stops at water rather than wading through it.
+/// Placement is a pure function of the seed and the two squares: same world, same tracks. One or two small
+/// animals live along it. Decoration only - no collision, nothing new in the save.</summary>
+public partial class StructureField
+{
+    public const float TrackMaxLen = 400f;    // villages farther apart than this are left unjoined
+    public const float TrackEndGap = 9.5f;    // the track stops short of each village's ring of huts
+
+    /// <summary>The village this one is joined to: the nearest village in the eight surrounding squares,
+    /// when it stands within TrackMaxLen. Pure.</summary>
+    public static bool TrackPartner(int i, int j, out int pi, out int pj, out float cx, out float cz,
+        out float px, out float pz, out float len)
+    {
+        pi = i; pj = j; cx = cz = px = pz = 0f; len = 0f;
+        if (!ClusterSpot(i, j, out cx, out cz, out _, out _, out _, out _)) return false;
+        bool found = false;
+        for (int dj = -1; dj <= 1; dj++)
+            for (int di = -1; di <= 1; di++)
+            {
+                if (di == 0 && dj == 0) continue;
+                if (!ClusterSpot(i + di, j + dj, out float nx, out float nz, out _, out _, out _, out _)) continue;
+                float d = new Vector2(nx - cx, nz - cz).Length();
+                if (d > TrackMaxLen) continue;
+                if (found && d >= len) continue;
+                found = true; len = d; pi = i + di; pj = j + dj; px = nx; pz = nz;
+            }
+        return found;
+    }
+
+    /// <summary>True when this square is the one that lays the track toward its partner.</summary>
+    public static bool LaysTrack(int i, int j, int pi, int pj) => !(pi < i || (pi == i && pj < j));
+
+    /// <summary>The closest joined pair in a box of squares, preferring the pair whose laying village is
+    /// nearest to the given point. Used by the probe.</summary>
+    public static bool TrackPairNear(int i0, int j0, int rad, float nx, float nz,
+        out int ai, out int aj, out int bi, out int bj, out float ax, out float az, out float bx, out float bz, out float len)
+    {
+        ai = aj = bi = bj = 0; ax = az = bx = bz = len = 0f;
+        float best = 1e9f;
+        bool any = false;
+        for (int j = j0 - rad; j <= j0 + rad; j++)
+            for (int i = i0 - rad; i <= i0 + rad; i++)
+            {
+                if (!TrackPartner(i, j, out int pi, out int pj, out float cx, out float cz, out float px, out float pz, out float d)) continue;
+                if (!LaysTrack(i, j, pi, pj)) continue;
+                float near = new Vector2(cx - nx, cz - nz).Length();
+                if (any && near >= best) continue;
+                any = true; best = near;
+                ai = i; aj = j; bi = pi; bj = pj;
+                ax = cx; az = cz; bx = px; bz = pz; len = d;
+            }
+        return any;
+    }
+
+    static bool DryGround(float lx, float lz)
+        => !Gen10Terrain.WetD(lx, lz) && Ground(lx, lz) > WorldSettings.WaterY + 0.5f;
+
+    /// <summary>The track from this village out to its neighbour, or null when there is no neighbour close
+    /// enough, when the other village lays it, or when the ground in between leaves no track to lay.</summary>
+    Node3D VillageTrack(int i, int j, float cx, float cz, ulong h)
+    {
+        if (!TrackPartner(i, j, out int pi, out int pj, out _, out _, out float px, out float pz, out float len))
+        { GD.Print($"OWSTRACK {i},{j} no partner"); return null; }
+        if (!LaysTrack(i, j, pi, pj)) { GD.Print($"OWSTRACK {i},{j} partner {pi},{pj} lays it"); return null; }
+        float start = TrackEndGap, end = len - TrackEndGap;
+        if (end - start < 14f) { GD.Print($"OWSTRACK {i},{j} too short {len:F0}"); return null; }
+
+        var dir = new Vector2(px - cx, pz - cz) / len;
+        var side = new Vector2(-dir.Y, dir.X);
+        ulong q = Hash(h ^ 0x7B9E1D4F2C3A5B6DUL, pi, pj);
+        float phase = ((q & 255UL) / 255f) * Mathf.Tau;
+        float amp = 2.0f + ((q >> 8) & 63UL) / 63f * 1.9f;
+
+        // a shallow wobble, pinned to nothing at either end so the track still leaves and arrives straight
+        Vector2 PointAt(float t)
+        {
+            float s = start + (end - start) * t;
+            float w = Mathf.Sin(t * Mathf.Pi * 2f + phase) * amp * Mathf.Sin(t * Mathf.Pi);
+            return dir * s + side * w;
+        }
+
+        int steps = Mathf.Max(4, Mathf.RoundToInt((end - start) / 4f));
+        var pts = new List<Vector2>(steps + 1);
+        for (int k = 0; k <= steps; k++) pts.Add(PointAt(k / (float)steps));
+
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        int segs = 0;
+        for (int k = 0; k < pts.Count - 1; k++)
+        {
+            var a = pts[k]; var b = pts[k + 1];
+            // a river or the sea stops the track rather than drowning it
+            if (!DryGround(cx + a.X, cz + a.Y) || !DryGround(cx + b.X, cz + b.Y)) continue;
+            Strip(st, cx, cz, a, b, h ^ (0x9E3779B1UL * (ulong)(k + 1)));
+            segs++;
+        }
+        if (segs < 4) { GD.Print($"OWSTRACK {i},{j}->{pi},{pj} len={len:F0} wet, only {segs} of {pts.Count - 1} segments dry"); return null; }
+        GD.Print($"OWSTRACK {i},{j}->{pi},{pj} len={len:F0} segs={segs}/{pts.Count - 1}");
+
+        var root = new Node3D { Name = "Track" };
+        root.AddChild(PathNode(st));
+
+        int n = 1 + (int)((q >> 20) & 1UL);
+        for (int k = 0; k < n; k++)
+        {
+            ulong qq = Hash(q ^ 0x1F3D5B7A9C2E4D6FUL, k, 53);
+            float t = n == 1 ? 0.34f + ((qq >> 6) & 31UL) / 31f * 0.32f : (k == 0 ? 0.30f : 0.66f);
+            var home = PointAt(t);
+            if (!DryGround(cx + home.X, cz + home.Y)) continue;
+            bool goat = ((qq >> 3) & 1UL) == 0;
+            var body = goat ? GoatBody() : ChickenBody();
+            var an = new VillageAnimal
+            {
+                Name = goat ? "Goat" : "Chicken",
+                Position = new Vector3(home.X, 0, home.Y),
+                Home = home,
+                Radius = 2.6f,        // it grazes along the track, never off it into a wall
+                BaseY = 0f,           // the village root sits at ground level, so the real ground is its Y
+            };
+            an.AddChild(body);
+            an.Init(body, new Vector2(cx, cz), (int)(qq & 0x7fffffff));
+            root.AddChild(an);
+        }
+        return root;
+    }
+}
