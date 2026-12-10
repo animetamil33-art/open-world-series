@@ -17,6 +17,23 @@ public partial class StructureField : Node3D
     readonly Dictionary<Vector2I, Node3D> _live = new();
     double _acc;
     int _pending, _lastCi = int.MinValue, _lastCj = int.MinValue;
+    readonly HashSet<string> _opened = new();   // crates opened this session, so a rebuilt ruin keeps them open
+    public void MarkOpened(string key) { if (!string.IsNullOrEmpty(key)) _opened.Add(key); }
+
+    /// <summary>The crate the crosshair is on. The ray stops at walls, so a crate cannot be reached
+    /// through a wall from outside.</summary>
+    public CrateNode AimedCrate(Camera3D cam, float reach)
+    {
+        if (cam == null) return null;
+        var origin = cam.GlobalPosition;
+        var dir = -cam.GlobalBasis.Z.Normalized();
+        var q = PhysicsRayQueryParameters3D.Create(origin, origin + dir * reach, 1u | 2u);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        if (hit.Count == 0) return null;
+        Node n = hit["collider"].AsGodotObject() as Node;
+        while (n != null && n is not CrateNode) n = n.GetParent();
+        return n as CrateNode;
+    }
     static StandardMaterial3D _mat;
 
     public static bool Enabled => WorldSeedManager.GeneratorVersion >= 10;
@@ -99,7 +116,7 @@ public partial class StructureField : Node3D
                 _live[key] = null;
                 if (!Spot(i, j, out float lx, out float lz, out float baseY, out float relief)) continue;
                 var node = new Node3D { Name = $"Ruin_{i}_{j}", Position = new Vector3(lx - ox, baseY, lz - oz) };
-                node.AddChild(Hut(relief, Hash((ulong)(uint)WorldSeedManager.Current, i, j)));
+                node.AddChild(Hut(relief, Hash((ulong)(uint)WorldSeedManager.Current, i, j), $"{i}:{j}"));
                 AddChild(node);
                 _live[key] = node;
             }
@@ -122,6 +139,13 @@ public partial class StructureField : Node3D
 
     // ---- the ruin itself: a broken stone hut, built from boxes with vertex colours ----
     static void Box(SurfaceTool st, Vector3 c, Vector3 s, Color col) => Box(st, c, s, col, Basis.Identity);
+
+    // walls are also turned into collision boxes, so a ruin is something the player walks into
+    static void Solid(SurfaceTool st, List<(Vector3 c, Vector3 s)> boxes, Vector3 c, Vector3 s, Color col)
+    {
+        Box(st, c, s, col);
+        boxes.Add((c, s));
+    }
 
     static void Box(SurfaceTool st, Vector3 c, Vector3 s, Color col, Basis rot)
     {
@@ -152,7 +176,7 @@ public partial class StructureField : Node3D
     /// <summary>One crumbled wall: a row of stone blocks whose heights vary and some of which have fallen
     /// out entirely, so the top edge is jagged instead of a clean box. Blocks start at the node origin and
     /// rise past the highest ground point, so the uphill side is buried and the downhill side meets the ground.</summary>
-    static void WallRow(SurfaceTool st, ulong h, int wall, Vector3 start, bool alongX, float len, float hMax, Color a, Color b, bool doorway)
+    static void WallRow(SurfaceTool st, List<(Vector3 c, Vector3 s)> boxes, ulong h, int wall, Vector3 start, bool alongX, float len, float hMax, Color a, Color b, bool doorway)
     {
         int n = Mathf.Max(2, Mathf.RoundToInt(len / 1.15f));
         float bw = len / n;
@@ -168,7 +192,7 @@ public partial class StructureField : Node3D
             float d = (k + 0.5f) * bw;
             Vector3 c = alongX ? start + new Vector3(d, hh * 0.5f, 0) : start + new Vector3(0, hh * 0.5f, d);
             Vector3 size = alongX ? new Vector3(bw * 0.97f, hh, 0.46f) : new Vector3(0.46f, hh, bw * 0.97f);
-            Box(st, c, size, col);
+            Solid(st, boxes, c, size, col);
         }
     }
 
@@ -179,9 +203,10 @@ public partial class StructureField : Node3D
     }
 
     /// <summary>A ruined structure. Two simple shapes: a broken stone hut with a doorway, and a corner ruin.
-    /// Both are pure decoration: no collision, no save entries, no terrain edits.</summary>
-    static Node3D Hut(float relief, ulong h)
+    /// The walls are solid, and one or two crates stand inside. Nothing is written to the save.</summary>
+    Node3D Hut(float relief, ulong h, string key)
     {
+        var boxes = new List<(Vector3 c, Vector3 s)>();
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         var stone = new Color(0.66f, 0.62f, 0.55f);
@@ -193,19 +218,19 @@ public partial class StructureField : Node3D
         if (variant == 0)
         {
             // a hut: three walls, and the south side broken open around a doorway with a lintel over it
-            WallRow(st, h, 0, new Vector3(-w * 0.5f, 0, -w * 0.5f), true, w, full, stone, stone2, false);
-            WallRow(st, h, 1, new Vector3(-w * 0.5f, 0, -w * 0.5f), false, w, full * 0.88f, stone2, stone, false);
-            WallRow(st, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w, full * 0.74f, stone, stone2, false);
-            WallRow(st, h, 3, new Vector3(-w * 0.5f, 0, w * 0.5f), true, w, full * 0.55f, stone2, stone, true);
-            Box(st, new Vector3(0, full * 0.52f, w * 0.5f), new Vector3(1.9f, 0.42f, 0.50f), stone);   // lintel
+            WallRow(st, boxes, h, 0, new Vector3(-w * 0.5f, 0, -w * 0.5f), true, w, full, stone, stone2, false);
+            WallRow(st, boxes, h, 1, new Vector3(-w * 0.5f, 0, -w * 0.5f), false, w, full * 0.88f, stone2, stone, false);
+            WallRow(st, boxes, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w, full * 0.74f, stone, stone2, false);
+            WallRow(st, boxes, h, 3, new Vector3(-w * 0.5f, 0, w * 0.5f), true, w, full * 0.55f, stone2, stone, true);
+            Solid(st, boxes, new Vector3(0, full * 0.52f, w * 0.5f), new Vector3(1.9f, 0.42f, 0.50f), stone);   // lintel
             Beam(st, new Vector3(0.3f, relief * 0.5f + 0.45f, 0.6f), 4.0f, 0.30f, wood);
         }
         else
         {
             // a corner: two walls still standing at a right angle, one broken down to a stump
-            WallRow(st, h, 0, new Vector3(-w * 0.5f, 0, -w * 0.5f), true, w, full * 0.95f, stone, stone2, false);
-            WallRow(st, h, 1, new Vector3(-w * 0.5f, 0, -w * 0.5f), false, w * 0.62f, full * 0.66f, stone2, stone, false);
-            WallRow(st, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w * 0.45f, full * 0.30f, stone, stone2, false);
+            WallRow(st, boxes, h, 0, new Vector3(-w * 0.5f, 0, -w * 0.5f), true, w, full * 0.95f, stone, stone2, false);
+            WallRow(st, boxes, h, 1, new Vector3(-w * 0.5f, 0, -w * 0.5f), false, w * 0.62f, full * 0.66f, stone2, stone, false);
+            WallRow(st, boxes, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w * 0.45f, full * 0.30f, stone, stone2, false);
             Beam(st, new Vector3(0.2f, relief * 0.5f + 0.7f, 0.8f), 3.6f, -0.34f, wood);
         }
         // rubble fallen off the walls, scattered around the footprint
@@ -223,9 +248,48 @@ public partial class StructureField : Node3D
             // a little flat lift so the shaded inside of a ruin still reads as stone instead of a black hole
             EmissionEnabled = true, Emission = new Color(0.11f, 0.11f, 0.11f),
         };
-        var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = _mat };
         var root = new Node3D();
-        root.AddChild(mi);
+        root.AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = _mat });
+        // the walls are solid: one static body carrying a box for every stone block
+        if (boxes.Count > 0)
+        {
+            var body = new StaticBody3D { Name = "RuinBody", CollisionLayer = 1, CollisionMask = 0 };
+            foreach (var b in boxes)
+                body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = b.s }, Position = b.c });
+            root.AddChild(body);
+        }
+        // crates inside, standing on the ground the ruin sits on
+        float cy = relief * 0.5f;
+        var crate0 = Crate(new Vector3(-w * 0.5f + 1.05f, cy, -w * 0.5f + 1.05f), h ^ 0xA1B2C3UL, key + ":0");
+        root.AddChild(crate0);
+        if (variant == 0 && ((h >> 40) & 1UL) == 0)
+            root.AddChild(Crate(new Vector3(w * 0.5f - 1.10f, cy, -w * 0.5f + 1.30f), h ^ 0xD4E5F6UL, key + ":1"));
         return root;
+    }
+
+    /// <summary>A wooden crate that can be opened once for wood, stone and a stick or two.</summary>
+    CrateNode Crate(Vector3 at, ulong h, string key)
+    {
+        var node = new CrateNode { Name = "Crate", Position = at, CollisionLayer = 1, CollisionMask = 0, Key = key };
+        node.LootWood = 1 + (int)((h >> 6) & 3UL);
+        node.LootStone = (int)((h >> 14) & 3UL);
+        node.LootStick = (int)((h >> 22) & 3UL);
+        var body = new SurfaceTool();
+        body.Begin(Mesh.PrimitiveType.Triangles);
+        var plank = new Color(0.55f, 0.39f, 0.22f);
+        var band = new Color(0.40f, 0.27f, 0.15f);
+        Box(body, new Vector3(0, 0.32f, 0), new Vector3(0.80f, 0.64f, 0.80f), plank);
+        Box(body, new Vector3(0, 0.55f, 0), new Vector3(0.86f, 0.09f, 0.86f), band);
+        Box(body, new Vector3(0, 0.10f, 0), new Vector3(0.86f, 0.09f, 0.86f), band);
+        var lid = new SurfaceTool();
+        lid.Begin(Mesh.PrimitiveType.Triangles);
+        Box(lid, Vector3.Zero, new Vector3(0.86f, 0.10f, 0.86f), band);
+        node.AddChild(new MeshInstance3D { Mesh = body.Commit(), MaterialOverride = _mat });
+        var lidNode = new MeshInstance3D { Mesh = lid.Commit(), MaterialOverride = _mat, Position = new Vector3(0, 0.65f, 0) };
+        node.AddChild(lidNode);
+        node.Lid = lidNode;
+        node.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.82f, 0.66f, 0.82f) }, Position = new Vector3(0, 0.33f, 0) });
+        if (_opened.Contains(key)) node.SetOpened();
+        return node;
     }
 }

@@ -98,6 +98,47 @@ public partial class StructureProbe : Node
 
         using (var im = Game.GetViewport().GetTexture().GetImage()) im.SavePng("/downloads/b87-ruin.png");
 
+        // b88: the walls are solid
+        Node3D ruin = null;
+        foreach (var c in Game.Structs.GetChildren())
+            if (c is Node3D n && Mathf.Abs(n.Position.X - (bx - ox)) < 0.5f && Mathf.Abs(n.Position.Z - (bz - oz)) < 0.5f) ruin = n;
+        if (ruin != null && ruin.GetChildCount() == 1 && ruin.GetChild(0) is Node3D inner) ruin = inner;   // the ruin's own root
+        Check(ruin != null && ruin.GetNodeOrNull("RuinBody") is StaticBody3D, "the ruin has a solid body for its walls");
+        int shapes = 0;
+        if (ruin != null && ruin.GetNodeOrNull("RuinBody") is StaticBody3D rb)
+            foreach (var c in rb.GetChildren()) if (c is CollisionShape3D) shapes++;
+        Check(shapes >= 6, $"the walls are made of solid blocks (found {shapes})");
+        var space = p.GetWorld3D().DirectSpaceState;
+        var from = new Vector3(bx - ox - 8f, by + 1.2f, bz - oz);   // at the west wall, clear of the doorway
+        var to = new Vector3(bx - ox, by + 1.2f, bz - oz);
+        var hitWall = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to, 1u | 2u));
+        Check(hitWall.Count > 0 && (hitWall["collider"].AsGodotObject() as Node)?.GetParent() == ruin,
+            "a ray from outside stops on the ruin wall");
+
+        // b88: a crate inside, and opening it hands over its loot
+        CrateNode crate = null;
+        if (ruin != null) foreach (var c in ruin.GetChildren()) if (c is CrateNode cn) { crate = cn; break; }
+        Check(crate != null, "a crate stands inside the ruin");
+        if (crate != null)
+        {
+            float px = crate.GlobalPosition.X + ox, pz = crate.GlobalPosition.Z + oz + 1.25f;   // standing right in front of it
+            p.Position = new Vector3(px - ox, Gen10Terrain.HeightD(px, pz) + 1.0f, pz - oz);
+            p.Cam.LookAt(crate.GlobalPosition + Vector3.Up * 0.4f);
+            await Frames(6);
+            Check(Game.Structs.AimedCrate(p.Cam, Game.StrikeReach) == crate, "the crosshair finds the crate in hand reach");
+            int w0 = Game.Wood, s0 = Game.Stone, k0 = Game.Stick;
+            Game.OpenCrate(crate);
+            Check(crate.Opened, "one hit opens the crate");
+            Check(Game.Wood - w0 == crate.LootWood && Game.Stone - s0 == crate.LootStone && Game.Stick - k0 == crate.LootStick,
+                $"the crate hands over its loot (wood {crate.LootWood}, stone {crate.LootStone}, stick {crate.LootStick})");
+            int w1 = Game.Wood;
+            Game.OpenCrate(crate);
+            Check(Game.Wood == w1, "an opened crate gives nothing more");
+            await Settle();
+            await Frames(8);
+            using (var im3 = Game.GetViewport().GetTexture().GetImage()) im3.SavePng("/downloads/b88-crate.png");
+        }
+
         // and a wider shot, to show the ruin sitting in the landscape
         cx = bx + Mathf.Cos(ang + 0.5f) * 34f; cz = bz + Mathf.Sin(ang + 0.5f) * 34f;
         p.Position = new Vector3(cx - ox, Gen10Terrain.HeightD(cx, cz) + 7.5f, cz - oz);

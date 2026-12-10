@@ -541,6 +541,8 @@ public partial class Main : Node3D
         if (plant != null) { PickPlant(plant); return; }
         var pick = Pickups?.Aimed(PlayerNode.Cam);
         if (pick != null) { PlayerNode.Kick(-0.05f, 0.02f, 0.06f); TakePickup(pick); return; }
+        var crate = Structs?.AimedCrate(PlayerNode.Cam, StrikeReach);
+        if (crate != null) { OpenCrate(crate); return; }
         var door = Build?.AimedDoor(PlayerNode.Cam, 3.0f);
         if (door != null) { Build.ToggleDoor(door); Ui.Reticle.Hit(); return; }
         if (NearCampfire && Mushrooms >= 2) { CookStew(); return; }
@@ -748,6 +750,22 @@ public partial class Main : Node3D
         Fx.Burst(this, it.Pos+Vector3.Up*0.15f, it.Kind=="stone"?new Color("b5b1a8"):new Color("a77c4d"), 8, 2.2f, 0.04f, 0.4f, Vector3.Up, 60f);
         Ui.Reticle.Hit();
         Ui.Say($"+{n} {it.Kind}");
+        RefreshHud();
+    }
+
+    /// <summary>b88: open a crate inside a ruin. Its contents are fixed by the world seed, and the crate
+    /// stays open for the rest of the session (nothing about it is written to the save).</summary>
+    public void OpenCrate(CrateNode c)
+    {
+        if (c.Opened) { Ui.Say("This crate is already empty."); return; }
+        c.SetOpened();
+        Wood += c.LootWood; Stone += c.LootStone; Stick += c.LootStick;
+        Structs?.MarkOpened(c.Key);
+        var p = c.GlobalPosition + Vector3.Up * 0.7f;
+        Fx.Burst(this, p, new Color("c9a06a"), 10, 2.2f, 0.05f, 0.5f, Vector3.Up, 90f);
+        PlayerNode.Kick(-0.04f, 0f, 0.06f);
+        Ui.Reticle.Hit();
+        Ui.Say($"+{c.LootWood} wood +{c.LootStone} stone +{c.LootStick} stick");
         RefreshHud();
     }
 
