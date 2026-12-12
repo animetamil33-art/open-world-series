@@ -208,7 +208,8 @@ public partial class Player : CharacterBody3D
         double wlv = 0.0;
         if (WorldSeedManager.GeneratorVersion >= 10
             && Gen10Terrain.Wet(nx, nz, out wlv, out _)
-            && Position.Y - WorldSettings.EyeHeight < (float)wlv - 0.10f)
+            && Position.Y - WorldSettings.EyeHeight < (float)wlv - 0.10f
+            && (!((GetParent() as Main)?.Structs?.FordSurface(nx, nz, out float deck) ?? false) || Position.Y < deck + 0.2f))
         {
             swimming = true;
             nx = Position.X + (nx - Position.X) * SwimSpeed;
@@ -322,7 +323,11 @@ public partial class Player : CharacterBody3D
     {
         // generator 10 digs river beds, so the player stands on the carved ground, not the old surface above it
         float t = WorldSeedManager.GeneratorVersion >= 10 ? Gen10Terrain.Height(x, z) : TerrainNoise.HeightAtFar(x, z);
-        var b = (GetParent() as Main)?.Build;
+        var main = GetParent() as Main;
+        if (WorldSeedManager.GeneratorVersion >= 10 && main?.Structs != null
+            && main.Structs.FordSurface(x, z, out float ford) && Position.Y >= ford + 0.2f)
+            t = Mathf.Max(t, ford);
+        var b = main?.Build;
         if (b != null && b.Count > 0 && b.Surface(x, z, Position.Y - WorldSettings.EyeHeight, out float h) && h > t) return h;
         return t;
     }

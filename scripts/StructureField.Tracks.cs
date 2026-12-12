@@ -75,29 +75,15 @@ public partial class StructureField
         float start = TrackEndGap, end = len - TrackEndGap;
         if (end - start < 14f) { GD.Print($"OWSTRACK {i},{j} too short {len:F0}"); return null; }
 
-        var dir = new Vector2(px - cx, pz - cz) / len;
-        var side = new Vector2(-dir.Y, dir.X);
-        ulong q = Hash(h ^ 0x7B9E1D4F2C3A5B6DUL, pi, pj);
-        float phase = ((q & 255UL) / 255f) * Mathf.Tau;
-        float amp = 2.0f + ((q >> 8) & 63UL) / 63f * 1.9f;
-
-        // a shallow wobble, pinned to nothing at either end so the track still leaves and arrives straight
-        Vector2 PointAt(float t)
-        {
-            float s = start + (end - start) * t;
-            float w = Mathf.Sin(t * Mathf.Pi * 2f + phase) * amp * Mathf.Sin(t * Mathf.Pi);
-            return dir * s + side * w;
-        }
-
-        int steps = Mathf.Max(4, Mathf.RoundToInt((end - start) / 4f));
-        var pts = new List<Vector2>(steps + 1);
-        for (int k = 0; k <= steps; k++) pts.Add(PointAt(k / (float)steps));
+        var (pts, q, PointAt) = TrackPoints(cx, cz, px, pz, len, h, pi, pj);
+        var fords = FordsOnTrack(cx, cz, pts);
 
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         int segs = 0;
         for (int k = 0; k < pts.Count - 1; k++)
         {
+            if (fords.Exists(f => k >= f.Start && k < f.End)) continue;
             var a = pts[k]; var b = pts[k + 1];
             // a river or the sea stops the track rather than drowning it
             if (!DryGround(cx + a.X, cz + a.Y) || !DryGround(cx + b.X, cz + b.Y)) continue;
@@ -109,6 +95,11 @@ public partial class StructureField
 
         var root = new Node3D { Name = "Track" };
         root.AddChild(PathNode(st));
+        if (fords.Count > 0)
+        {
+            _fords[new Vector2I(i, j)] = fords.ConvertAll(f => f.Span);
+            foreach (var f in fords) root.AddChild(FordStones(cx, cz, f.Span, q ^ (ulong)f.Start));
+        }
 
         int n = 1 + (int)((q >> 20) & 1UL);
         for (int k = 0; k < n; k++)
@@ -133,4 +124,29 @@ public partial class StructureField
         }
         return root;
     }
+    public static (List<Vector2> Points, ulong Key, Func<float, Vector2> PointAt) TrackPoints(
+        float cx, float cz, float px, float pz, float len, ulong h, int pi, int pj)
+    {
+        float start = TrackEndGap, end = len - TrackEndGap;
+        var dir = new Vector2(px - cx, pz - cz) / len;
+        var side = new Vector2(-dir.Y, dir.X);
+        ulong q = Hash(h ^ 0x7B9E1D4F2C3A5B6DUL, pi, pj);
+        float phase = ((q & 255UL) / 255f) * Mathf.Tau;
+        float amp = 2.0f + ((q >> 8) & 63UL) / 63f * 1.9f;
+
+        // a shallow wobble, pinned to nothing at either end so the track still leaves and arrives straight
+        Vector2 PointAt(float t)
+        {
+            float s = start + (end - start) * t;
+            float w = Mathf.Sin(t * Mathf.Pi * 2f + phase) * amp * Mathf.Sin(t * Mathf.Pi);
+            return dir * s + side * w;
+        }
+
+        int steps = Mathf.Max(4, Mathf.RoundToInt((end - start) / 4f));
+        var pts = new List<Vector2>(steps + 1);
+        for (int k = 0; k <= steps; k++) pts.Add(PointAt(k / (float)steps));
+
+        return (pts, q, PointAt);
+    }
+
 }

@@ -327,6 +327,17 @@ public partial class StructureField
         return root;
     }
 
+    void AddVillage(int i, int j, float cx, float cz, float relief, int huts, ClusterKind kind)
+    {
+        var node = new Node3D { Name = $"Village_{i}_{j}", Position = new Vector3(cx - (float)WorldOrigin.X, 0, cz - (float)WorldOrigin.Z) };
+        ulong vh = Hash((ulong)(uint)WorldSeedManager.Current ^ 0x5BE0CD19137E2179UL, i, j);
+        node.AddChild(Village(cx, cz, relief, huts, kind, vh, $"c{i}:{j}"));
+        var track = VillageTrack(i, j, cx, cz, vh);   // b93: out to the neighbouring village
+        if (track != null) node.AddChild(track);
+        AddChild(node);
+        _villages[new Vector2I(i, j)] = node;
+    }
+
     /// <summary>Builds villages around the player, one or two per call so a frame never stalls.</summary>
     void TickVillages(Vector3 p)
     {
@@ -346,18 +357,12 @@ public partial class StructureField
                 budget--;
                 _villages[key] = null;
                 if (!ClusterSpot(i, j, out float cx, out float cz, out float relief, out int huts, out ClusterKind kind, out _)) continue;
-                var node = new Node3D { Name = $"Village_{i}_{j}", Position = new Vector3(cx - ox, 0, cz - oz) };
-                ulong vh = Hash((ulong)(uint)WorldSeedManager.Current ^ 0x5BE0CD19137E2179UL, i, j);
-                node.AddChild(Village(cx, cz, relief, huts, kind, vh, $"c{i}:{j}"));
-                var track = VillageTrack(i, j, cx, cz, vh);   // b93: out to the neighbouring village
-                if (track != null) node.AddChild(track);
-                AddChild(node);
-                _villages[key] = node;
+                AddVillage(i, j, cx, cz, relief, huts, kind);
             }
         var drop = new List<Vector2I>();
         foreach (var k in _villages.Keys)
             if (Mathf.Abs(k.X - ci) > span + 1 || Mathf.Abs(k.Y - cj) > span + 1) drop.Add(k);
-        foreach (var k in drop) { _villages[k]?.QueueFree(); _villages.Remove(k); }
+        foreach (var k in drop) { _villages[k]?.QueueFree(); _villages.Remove(k); _fords.Remove(k); }
     }
 
     /// <summary>Villages move with the floating origin like the ruins do.</summary>
