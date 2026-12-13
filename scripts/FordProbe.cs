@@ -28,7 +28,8 @@ public partial class FordProbe : Node
         var p = Game.PlayerNode; p.SetProcess(false);
         Game.CurrentWorld.clockRunning = false; Game.GameMinutes = 640;
         float best = float.MaxValue; StructureField.Ford chosen = default;
-        int pairs = 0, count = 0;
+        int pairs = 0, count = 0, marked = 0;
+        StructureField.FordMarkerSite sa = default, sb = default;
         for (int j = -10; j <= 10; j++)
             for (int i = -10; i <= 10; i++)
             {
@@ -45,11 +46,24 @@ public partial class FordProbe : Node
                     count++; var f = c.Span; var mid = (f.A + f.B) * 0.5f;
                     float d = mid.LengthSquared();
                     GD.Print($"OWSFORD candidate village {i},{j} pos={mid} len={f.Length:F1} dir={f.Along}");
-                    if (d < best) { best = d; chosen = f; }
+                    var origin = new Vector2(ax, az);
+                    if (!StructureField.TryFordMarkerSites(origin, pts, c.Start, c.End, out var a, out var b)) continue;
+                    marked++;
+                    Check(StructureField.TryFordMarkerSites(origin, pts, c.Start, c.End, out var a2, out var b2) && a == a2 && b == b2,
+                        "marker placement is deterministic");
+                    bool ReadsBank(StructureField.FordMarkerSite m, Vector2 entry)
+                    {
+                        var right = new Vector2(-m.TowardWater.Y, m.TowardWater.X);
+                        var towardEntry = entry - m.Position;
+                        return !Gen10Terrain.WetD(m.Position.X, m.Position.Y) && Mathf.Abs(right.Dot(towardEntry)) > 1.8f
+                            && towardEntry.Dot(right * m.Inward) > 0f && towardEntry.Dot(m.TowardWater) > 0f;
+                    }
+                    Check(ReadsBank(a, f.A) && ReadsBank(b, f.B), "each marker stands on dry ground off its trail and its arrow points toward the entrance");
+                    if (d < best) { best = d; chosen = f; sa = a; sb = b; }
                 }
             }
-        GD.Print($"OWSFORD search pairs={pairs} crossings={count}");
-        if (count == 0) { GetTree().Quit(1); return; }
+        GD.Print($"OWSFORD search pairs={pairs} crossings={count} marked={marked}");
+        if (marked == 0) { GetTree().Quit(1); return; }
         var ford = chosen; var c0 = (ford.A + ford.B) * 0.5f;
         Vector3 Local(Vector2 pt, float y) => new(pt.X - (float)WorldOrigin.X, y, pt.Y - (float)WorldOrigin.Z);
         float G(Vector2 pt) => Gen10Terrain.HeightD(pt.X, pt.Y);
@@ -61,6 +75,11 @@ public partial class FordProbe : Node
         for (int i = 0; i < 36; i++) Game.Structs.Tick(p.Position, 1);
         Check(Game.Structs.FordSurface(c0.X - (float)WorldOrigin.X, c0.Y - (float)WorldOrigin.Z, out float deck)
             && Mathf.IsEqualApprox(deck, ford.Height(0.5f)), "live crossing uses the generated deck height");
+        var markerA = Game.Structs.FindChild("TrailMarkerA", true, false) as MeshInstance3D;
+        var markerB = Game.Structs.FindChild("TrailMarkerB", true, false) as MeshInstance3D;
+        bool IsLive(MeshInstance3D mesh, StructureField.FordMarkerSite site) => mesh != null && mesh.Mesh != null
+            && mesh.GlobalPosition.DistanceTo(Local(site.Position, site.GroundY)) < 0.05f && mesh.GetChildCount() == 0;
+        Check(IsLive(markerA, sa) && IsLive(markerB, sb), "two live decorative meshes with no collision");
         Check(Gen10Terrain.WetD(c0.X, c0.Y), "river still runs below the deck");
         var h0 = ford.A - ford.Along * 0.65f;
         p.Position = Local(h0, G(h0) + WorldSettings.EyeHeight);
@@ -95,11 +114,18 @@ public partial class FordProbe : Node
         Check(saved && loaded?.y != null && Mathf.Abs(p.Position.Y - (ford.Height(0.5f) + WorldSettings.EyeHeight)) < 0.12f, "saving on the stones and loading returns the player to the stones");
         var off = c0 + ford.Across * 2.5f;
         Check(Gen10Terrain.WetD(off.X, off.Y) && !Game.Structs.FordSurface(Local(off, 0).X, Local(off, 0).Z, out _), "water beside the crossing keeps normal swimming");
-        var stand = ford.A - ford.Along * 6f + ford.Across * 3.6f;
-        p.Position = Local(stand, Mathf.Max(G(stand), ford.Y0) + 2.6f);
-        p.Cam.LookAt(Local(ford.A.Lerp(ford.B, 0.39f), ford.Height(0.39f) + 0.09f));
-        for (int i = 0; i < 8; i++) await Frame();
-        using (var image = Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b97-river-crossing.png");
+        async Task Shot(StructureField.FordMarkerSite site, Vector2 entry, string filename)
+        {
+            var stand = entry - site.TowardWater * 5.0f + (site.Position - entry).Normalized() * 0.22f;
+            var target = site.Position.Lerp(c0, 0.18f);
+            p.Position = Local(stand, G(stand) + WorldSettings.EyeHeight + 0.45f);
+            p.Cam.LookAt(Local(target, site.GroundY + 1.15f));
+            for (int i = 0; i < 5; i++) await Frame();
+            using var image = Game.GetViewport().GetTexture().GetImage();
+            image.SavePng(filename);
+        }
+        await Shot(sa, ford.A, "/downloads/b98-trail-marker-bank-a.png");
+        await Shot(sb, ford.B, "/downloads/b98-trail-marker-bank-b.png");
         GD.Print($"OWSFORDDONE fail={failures}");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }

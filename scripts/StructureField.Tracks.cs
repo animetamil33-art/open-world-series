@@ -98,7 +98,17 @@ public partial class StructureField
         if (fords.Count > 0)
         {
             _fords[new Vector2I(i, j)] = fords.ConvertAll(f => f.Span);
-            foreach (var f in fords) root.AddChild(FordStones(cx, cz, f.Span, q ^ (ulong)f.Start));
+            var origin = new Vector2(cx, cz);
+            foreach (var f in fords)
+            {
+                var span = FordStones(cx, cz, f.Span, q ^ (ulong)f.Start);
+                root.AddChild(span);
+                if (TryFordMarkerSites(origin, pts, f.Start, f.End, out var first, out var second))
+                {
+                    span.AddChild(FordSign(origin, first, "TrailMarkerA"));
+                    span.AddChild(FordSign(origin, second, "TrailMarkerB"));
+                }
+            }
         }
 
         int n = 1 + (int)((q >> 20) & 1UL);
