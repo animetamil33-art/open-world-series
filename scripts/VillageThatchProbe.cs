@@ -87,7 +87,7 @@ public partial class VillageThatchProbe:Node
             // Same camera and scene, swapping only the hut meshes. Hold any simulation
             // that could step culling counts while the renderer warms after each swap.
             foreach(var body in Game.Structs.FindChildren("*","Node3D",true,false))
-                if(body is VillageWalker||body is VillageAnimal){body.SetProcess(false);body.SetPhysicsProcess(false);}
+                if(body is RoleVillager||body is VillageAnimal){body.SetProcess(false);body.SetPhysicsProcess(false);}
             async Task Shot(string label,Vector3 camera,Vector3 target,bool save)
             {
                 p.Cam.GlobalPosition=camera;p.Cam.Fov=Player.BaseFov;p.Cam.LookAt(target);

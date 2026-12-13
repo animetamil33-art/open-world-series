@@ -70,7 +70,7 @@ public partial class StructureField
         var life=village.GetNodeOrNull<Node3D>("Village/VillageLife");
         if(life!=null)foreach(var n in life.GetChildren())
         {
-            if(n is VillageWalker walker)walks.Add(new(walker.Route));
+            if(n is RoleVillager walker)walks.Add(new(walker.Route));
             if(n is VillageAnimal animal && animal.SafePatchRadius is float r)
                 foreach(float t in new[]{0f,.25f,.5f,.75f})
                     for(int k=0;k<8;k++)

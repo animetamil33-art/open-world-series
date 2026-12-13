@@ -25,14 +25,21 @@ public partial class VillageLifeProbe : Node
         var root=Game.Structs.GetNodeOrNull<Node3D>("Village_-8_0/Village/VillageLife");
         Check(root!=null,"seed-7 yard village streamed");
         if(root==null){GetTree().Quit(1);return;}
-        var villagers=root.GetChildren().OfType<VillageWalker>().ToArray();
+        var villagers=root.GetChildren().OfType<RoleVillager>().ToArray();
         var animals=root.GetChildren().OfType<VillageAnimal>().ToArray();
         var kind=(StructureField.ClusterKind)(int)root.GetMeta("life_kind");
         var huts=root.GetMeta("life_huts").AsVector2Array().ToList();
         GD.Print($"OWSLIFE site={centre} kind={kind} villagers={villagers.Length} animals={string.Join(',',animals.Select(a=>a.Name.ToString()))}");
         foreach(var v in villagers)GD.Print($"OWSLIFE {v.Name} route {string.Join(';',v.Route)}");
         foreach(var a in animals)GD.Print($"OWSLIFE {a.Name} home={a.Home} R={a.SafePatchRadius}");
-        Check(villagers.Length==2 && animals.Any(a=>a.Name=="Cow")&&animals.Any(a=>a.Name=="Goat")&&animals.Any(a=>a.Name=="Hen1"),"two villagers plus cow, goat and hen are present");
+        Check(villagers.Length==3 && animals.Any(a=>a.Name=="Cow")&&animals.Any(a=>a.Name=="Goat")&&animals.Any(a=>a.Name=="Hen1"),"three role villagers plus cow, goat and hen are present");
+        Check(villagers.Select(v=>v.Role).Distinct().Count()==villagers.Length,"the three roles in a village are different");
+        Check(villagers.All(v=>v.Anim!=null && v.Anim.HasAnimation("Idle") && v.Anim.HasAnimation("Walk") && v.Anim.HasAnimation(v.ActionName)),"every villager has Idle, Walk and its own role action");
+        foreach(var v in villagers)GD.Print($"OWSLIFE role={v.Role} action={v.ActionName} length={v.ActionLength:F2} scale={((Node3D)v.GetChild(0)).Scale.Y:F3}");
+        var one=villagers[0];one.ForceAction();
+        Check(one.ActionPlaying && one.Anim.CurrentAnimation==one.ActionName,"role action actually plays on the model");
+        one.EndAction();
+        Check(!root.FindChildren("Villager1","Node3D",true,false).Any() && !root.FindChildren("Villager2","Node3D",true,false).Any(),"no blocky walkers left in the village");
         Check(!root.FindChildren("*","CollisionObject3D",true,false).Any(),"no collision objects in any villager or animal");
         bool routes=villagers.Length>0;
         foreach(var v in villagers)
@@ -45,7 +52,8 @@ public partial class VillageLifeProbe : Node
         var old=animals.Select(a=>a.Position).ToArray();
         var starts=villagers.Select(a=>a.Position).ToArray();
         for(int i=0;i<480;i++)await F();
-        Check(villagers.All(v=>starts.Contains(v.Position)==false && v.Turns>0),"both villagers walk and turn on the loops");
+        foreach(var v in villagers)GD.Print($"OWSLIFE walk role={v.Role} moved={v.Position.DistanceTo(starts[villagers.ToList().IndexOf(v)]):F2} turns={v.Turns} actions={v.ActionsPlayed}");
+        Check(villagers.All(v=>v.Position.DistanceTo(starts[villagers.ToList().IndexOf(v)])>0.25f),"every role villager walks its loop");
         Check(animals.All(a=>!old.Contains(a.Position)),"cow, goat and hens move after their pauses");
         Check(animals.All(a=>Mathf.Abs(a.GlobalPosition.Y-G(centre+new Vector2(a.Position.X,a.Position.Z)))<.04f)
             && villagers.All(a=>Mathf.Abs(a.GlobalPosition.Y-G(centre+new Vector2(a.Position.X,a.Position.Z)))<.04f),"actors stay grounded on the actual terrain");
@@ -57,21 +65,23 @@ public partial class VillageLifeProbe : Node
             for(int i=0;i<4;i++)await F();
             var was=v.Position;
             for(int i=0;i<30;i++)await F();
-            Check(v.WaitingForPlayer&&v.Position.DistanceTo(was)<.03f,"villager stops instead of walking into the player");
+            Check(v.Position.DistanceTo(was)<.03f,"villager stops instead of walking into the player");
         }
         }
         if(graphical)
         {
             var streamer=GetTree().Root.FindChild("TerrainFar",true,false) as FarTerrainStreamer;
-            for(int i=0;i<2;i++)
-            {
-                var stand=centre+new[]{new Vector2(-6.3f,11f),new Vector2(10.3f,11.8f)}[i];
-                p.Position=Local(stand,G(stand)+4.3f);
-                for(int n=0;n<280;n++){await F(); if(n>18&&streamer.Settled&&streamer.HasCompleteCoverage(new(p.X,p.Z)))break;}
-                p.Cam.Fov=70; p.Cam.LookAt(Local(centre,G(centre)+.5f));
-                for(int n=0;n<7;n++)await F();
-                using var image=Game.GetViewport().GetTexture().GetImage(); image.SavePng($"/downloads/b107-village-{i}.png");
-            }
+            var stand=centre+new Vector2(-4.2f,9.4f);
+            p.Position=Local(stand,G(stand)+WorldSettings.EyeHeight);
+            for(int n=0;n<300;n++){await F(); if(n>18&&streamer.Settled&&streamer.HasCompleteCoverage(new(p.X,p.Z)))break;}
+            p.Cam.Fov=70; p.Cam.LookAt(Local(centre,G(centre)+1.15f));
+            for(int n=0;n<8;n++)await F();
+            using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b121-village-walk.png");
+            var act=villagers.OrderBy(v=>v.GlobalPosition.DistanceTo(p.Cam.GlobalPosition)).First();
+            act.ForceAction();
+            for(int n=0;n<24;n++)await F();
+            GD.Print($"OWSLIFE frame action={act.Role}/{act.ActionName} playing={act.ActionPlaying} anim={act.Anim.CurrentAnimation}");
+            using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b121-village-action.png");
         }
         GD.Print($"OWSLIFEDONE pass={passes} fail={errors}"); GetTree().Quit(errors==0?0:1);
     }

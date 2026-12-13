@@ -60,7 +60,8 @@ public partial class StructureField
                 if(ok){longLoops.Add((m,cand));break;}
             }
         }
-        for(int i=0;i<2;i++)
+        var usedRoles=new List<int>();
+        for(int i=0;i<3;i++)
         {
             Vector2[] route=null;
             foreach(var option in longLoops)
@@ -84,9 +85,18 @@ public partial class StructureField
                 if(route!=null)break;
             }
             if(route==null)continue;
-            var model=new ExplorerModel {VillagerOutfit=i+1};
-            var villager=new VillageWalker {Name=$"Villager{i+1}",Origin=centre,Route=route,Player=player,Model=model};
-            villager.AddChild(model); villager.Init(i==0?0:2,.65f+.55f*i);root.AddChild(villager);
+            // b121: three role villagers per village, picked by the village seed so they vary.
+            int ri=(int)(Hash(key,i,7777)%8UL);
+            while(usedRoles.Contains(ri))ri=(ri+1)%8;
+            usedRoles.Add(ri);
+            var role=RoleVillager.Roles[ri];
+            var built=RoleVillager.Build(role);
+            if(built==null)continue;
+            var villager=new RoleVillager{Name=$"Role_{role}",Origin=centre,Route=route,Player=player,Role=role,
+                ActionName=RoleVillager.ActionFor(role),Anim=built.GetNodeOrNull<AnimationPlayer>("AnimationPlayer")};
+            villager.AddChild(built);
+            villager.Init(i%route.Length,.55f+.5f*i,1.5f+i*2.2f);
+            root.AddChild(villager);
         }
 
         // Place compact circular patches. The whole patch is checked before points
