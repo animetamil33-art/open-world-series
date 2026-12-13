@@ -103,6 +103,36 @@ public partial class VillageLifeProbe : Node
                 GD.Print($"OWSLIFE shot12 role={g12.Role} dist={p.Cam.GlobalPosition.DistanceTo(gp):F1}");
                 using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b121-guard-12m.png");
             }
+            {
+                var an=root.GetChildren().OfType<VillageAnimal>().ToArray();
+                GD.Print($"OWSLIFE animals={string.Join(',',an.Select(a=>a.Name+":"+a.Species+":"+a.ActionName))}");
+                if(an.Length>0)
+                {
+                    var mid=Vector3.Zero;foreach(var a in an)mid+=a.GlobalPosition;mid/=an.Length;
+                    var md=new Vector3(mid.X-cl.X,0,mid.Z-cl.Z);if(md.LengthSquared()<0.04f)md=Vector3.Back;md=md.Normalized();
+                    // all three species in one eye-height frame, standing off the yard side
+                    var spread=6.6f;
+                    p.Cam.GlobalPosition=new Vector3(mid.X+md.X*spread,mid.Y+1.70f,mid.Z+md.Z*spread);
+                    p.Cam.Fov=70;p.Cam.LookAt(new Vector3(mid.X,mid.Y+0.55f,mid.Z));
+                    for(int n=0;n<12;n++)await F();
+                    using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b123-animals-close.png");
+                    foreach(var a in an)
+                    {
+                        var gp2=a.GlobalPosition;
+                        var d2=new Vector3(gp2.X-cl.X,0,gp2.Z-cl.Z);if(d2.LengthSquared()<0.04f)d2=Vector3.Back;d2=d2.Normalized();
+                        p.Cam.GlobalPosition=new Vector3(gp2.X+d2.X*3.0f,gp2.Y+1.10f,gp2.Z+d2.Z*3.0f);
+                        p.Cam.Fov=55;p.Cam.LookAt(new Vector3(gp2.X,gp2.Y+0.35f,gp2.Z));
+                        for(int n=0;n<10;n++)await F();
+                        using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng($"/downloads/b123-animal-{a.Species}.png");
+                    }
+                    var first=an[0];var ap=first.GlobalPosition;
+                    p.Cam.GlobalPosition=new Vector3(ap.X+md.X*2.3f,ap.Y+0.40f,ap.Z+md.Z*2.3f);
+                    p.Cam.Fov=62;p.Cam.LookAt(new Vector3(ap.X,ap.Y+0.10f,ap.Z));
+                    for(int n=0;n<10;n++)await F();
+                    using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b123-animals-feet.png");
+                    GD.Print($"OWSLIFE animalframes mid=({mid.X:F1},{mid.Y:F1},{mid.Z:F1}) spread={spread}");
+                }
+            }
             var act=villagers.OrderBy(v=>v.GlobalPosition.DistanceTo(p.Cam.GlobalPosition)).First();
             var near=act.GlobalPosition;
             var look=new Vector3(near.X,near.Y+0.95f,near.Z);

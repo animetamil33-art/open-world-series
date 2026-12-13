@@ -30,7 +30,12 @@ public partial class WorldSetupProbe : Node
             for(int i=0;i<200;i++){await F(); if(i>40 && st.Settled && st.HasCompleteCoverage(new(p.Position.X,p.Position.Z)))break;}
             Game.DropSpawnCover();
             for(int i=0;i<12;i++)await F();
+            var spawnW=new Vector2(p.Position.X+(float)WorldOrigin.X,p.Position.Z+(float)WorldOrigin.Z);
+            var trunks=Game.Streamer.TrunkList();
+            int within=trunks.Count(t=>(t.at-spawnW).Length()<=40f);
+            int within20=trunks.Count(t=>(t.at-spawnW).Length()<=20f);
             GD.Print($"OWSSETUP case={kase} mode={Game.CurrentWorld.mode} difficulty={Game.CurrentWorld.difficulty} seed={Game.CurrentWorld.seed} spawn=({p.Position.X:F1},{p.Position.Y:F1},{p.Position.Z:F1}) settled={st.Settled}");
+            GD.Print($"OWSSETUP case={kase} trees40={within} trees20={within20} treesStreamed={trunks.Count}");
             using(var img=Game.GetViewport().GetTexture().GetImage()) img.SavePng($"/downloads/b122-spawn-{kase}.png");
             GD.Print($"OWSSETUPDONE case={kase} pass={passes} fail={errors}");
             GetTree().Quit(errors==0?0:1);

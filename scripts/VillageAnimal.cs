@@ -15,6 +15,11 @@ public partial class VillageAnimal : Node3D
     public float? SafePatchRadius;
 
     Node3D _body;
+    public AnimationPlayer Anim;
+    public string Species = "Cow";
+    public int ActionsPlayed { get; private set; }
+    float _sinceAction, _actionLeft;
+    public string ActionName = "Graze";
     Vector2 _target;
     float _pause = 1.5f, _t;
     System.Random _rng;
@@ -26,6 +31,22 @@ public partial class VillageAnimal : Node3D
         _rng = new System.Random(seed);
         _target = NextTarget();
         SnapToGround();
+    }
+
+    void Play(string name)
+    {
+        if (Anim == null || !Anim.HasAnimation(name)) return;
+        if (Anim.CurrentAnimation == name && Anim.IsPlaying()) return;
+        Anim.Play(name);
+    }
+
+    public void ForceAction()
+    {
+        if (Anim == null || !Anim.HasAnimation(ActionName)) return;
+        Anim.Play(ActionName);
+        Anim.Seek(0.001, true);
+        ActionsPlayed++;
+        _actionLeft = Mathf.Max(0.4f, (float)Anim.GetAnimation(ActionName).Length);
     }
 
     Vector2 NextTarget()
@@ -46,9 +67,10 @@ public partial class VillageAnimal : Node3D
         {
             var to = _target - new Vector2(Position.X, Position.Z);
             float d = to.Length();
-            if (d < 0.18f) { _target = NextTarget(); _pause = 1.2f + (float)_rng.NextDouble() * 2.6f; }
+            if (d < 0.18f) { _target = NextTarget(); _pause = 1.2f + (float)_rng.NextDouble() * 2.6f; Play("Idle"); if (_rng.NextDouble() < .45) ForceAction(); }
             else
             {
+                Play("Walk");
                 var step = to / d * Mathf.Min(Speed * dt, d);
                 Position = new Vector3(Position.X + step.X, Position.Y, Position.Z + step.Y);
                 float want = Mathf.Atan2(to.X, to.Y);
@@ -56,6 +78,12 @@ public partial class VillageAnimal : Node3D
             }
         }
         SnapToGround();
+        if (Anim != null)
+        {
+            _sinceAction += dt;
+            if (_actionLeft > 0f) { _actionLeft -= dt; if (_actionLeft <= 0f) Play("Idle"); }
+            return;
+        }
         if (_body != null && GodotObject.IsInstanceValid(_body))
         {
             // a small bob and a peck, so it reads as alive without any skeleton

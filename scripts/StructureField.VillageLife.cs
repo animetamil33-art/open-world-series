@@ -127,7 +127,11 @@ public partial class StructureField
             if(chosen==0)continue;
             var animal=new VillageAnimal {Name=i==0?"Cow":i==1?"Goat":$"Hen{i-1}",Home=site,
                 Position=new Vector3(site.X,0,site.Y),Speed=i==0?.57f:i==1?.79f:.61f,SafePatchRadius=chosen};
-            var bodyNode=i==0?CowBody():i==1?GoatBody():ChickenBody();
+            var species=i==0?"Cow":i==1?"Goat":"Hen";
+            var model=RoleAnimal.Build(species,out var animalAnim);
+            var bodyNode=model??(i==0?CowBody():i==1?GoatBody():ChickenBody());
+            animal.Anim=animalAnim;animal.Species=species;
+            var acts=RoleAnimal.ActionsFor(species);animal.ActionName=acts[(int)(Hash(key,i,917)%(ulong)acts.Length)];
             animal.AddChild(bodyNode);animal.Init(bodyNode,centre,(int)(Hash(key,i,915)&0x7fffffff));root.AddChild(animal);
         }
         return root;
