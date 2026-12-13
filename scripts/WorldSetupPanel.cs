@@ -21,8 +21,8 @@ public partial class WorldSetupPanel:Control
   _general=new VBoxContainer();_general.AddThemeConstantOverride("separation",9);content.AddChild(_general);
   WorldName=new LineEdit{MaxLength=40};Row(_general,"World Name",WorldName);
   Mode=new InlineChoice();Mode.AddItem("Survival");Mode.AddItem("Creative");Row(_general,"Game Mode",Mode);
-  Difficulty=new InlineChoice();foreach(var t in new[]{"Easy","Normal","Hard"})Difficulty.AddItem(t);Row(_general,"Resource Difficulty",Difficulty);
-  var seedRow=new HBoxContainer();Seed=new LineEdit{PlaceholderText="Blank = random",MaxLength=11,SizeFlagsHorizontal=SizeFlags.ExpandFill};RandomSeed=Btn("Random");seedRow.AddChild(Seed);seedRow.AddChild(RandomSeed);Row(_general,"World Seed",seedRow);
+  Difficulty=new InlineChoice();foreach(var t in new[]{"Easy","Normal","Hard"})Difficulty.AddItem(t);Row(_general,"Difficulty",Difficulty);
+  var seedRow=new HBoxContainer();Seed=new LineEdit{PlaceholderText="Seed number",MaxLength=11,SizeFlagsHorizontal=SizeFlags.ExpandFill};RandomSeed=Btn("Random");seedRow.AddChild(Seed);seedRow.AddChild(RandomSeed);Row(_general,"World Seed",seedRow);
   Hint=new Label{AutowrapMode=TextServer.AutowrapMode.WordSmart};Hint.AddThemeFontSizeOverride("font_size",17);_general.AddChild(Hint);
   _options=new VBoxContainer{Visible=false};_options.AddThemeConstantOverride("separation",14);content.AddChild(_options);
   Regrowth=new CheckButton{Text="Trees grow back after harvesting"};Clock=new CheckButton{Text="Run the on-screen game clock"};_options.AddChild(Regrowth);_options.AddChild(Clock);Coordinates=new CheckButton{Text="Show player coordinates"};_options.AddChild(Coordinates);
@@ -37,6 +37,6 @@ public partial class WorldSetupPanel:Control
  public void Describe(){Difficulty.Disabled=Mode.Selected==1;Hint.Text=Mode.Selected==1?"Creative: free campfire, instant harvest, flight controls. No block building yet.":"Survival: gather wood and build a campfire. No health, hunger or enemies yet.";if(Mode.Selected!=1)Hint.Text+="\n"+(Difficulty.Selected==0?"Easy: 2 hits/tree, 3 wood/tree, campfire costs 3.":Difficulty.Selected==2?"Hard: 3 hits/tree, 2 wood/tree, campfire costs 8.":"Normal: 3 hits/tree, 3 wood/tree, campfire costs 5.");if(Mode.Selected==1)Hint.Text+=" Resource difficulty does not apply in Creative.";if(!Seed.Editable)Hint.Text+="\nSeed is locked to protect this existing world's terrain and saves. Duplicate copies saved progress only, not unsaved play or edits.";}
  public void Open(WorldStore.WorldEntry w,bool fresh)
  {
-  DuplicateButton.Visible=!fresh;Title.Text=fresh?"CREATE WORLD":"EDIT WORLD";WorldName.Text=w.name;Seed.Text=fresh?"":w.seed.ToString();Seed.Editable=fresh;RandomSeed.Visible=fresh;Mode.Select(w.mode=="creative"?1:0);Difficulty.Select(w.difficulty=="easy"?0:w.difficulty=="hard"?2:1);Regrowth.ButtonPressed=w.treeRegrowth;Clock.ButtonPressed=w.clockRunning;Coordinates.ButtonPressed=w.showCoordinates;Preview.Texture=fresh?null:WorldPreview.Load(w);Preview.Visible=!fresh;Save.Text=fresh?"CREATE & PLAY":"SAVE CHANGES";Error.Text="";Tab(false);Describe();Visible=true;
+  DuplicateButton.Visible=!fresh;Title.Text=fresh?"CREATE WORLD":"EDIT WORLD";WorldName.Text=w.name;Seed.Text=fresh?System.Random.Shared.Next(1,int.MaxValue).ToString():w.seed.ToString();Seed.Editable=fresh;RandomSeed.Visible=fresh;Mode.Select(w.mode=="creative"?1:0);Difficulty.Select(w.difficulty=="easy"?0:w.difficulty=="hard"?2:1);Regrowth.ButtonPressed=w.treeRegrowth;Clock.ButtonPressed=w.clockRunning;Coordinates.ButtonPressed=w.showCoordinates;Preview.Texture=fresh?null:WorldPreview.Load(w);Preview.Visible=!fresh;Save.Text=fresh?"CREATE & PLAY":"SAVE CHANGES";Error.Text="";Tab(false);Describe();Visible=true;
  }
 }
