@@ -77,6 +77,20 @@ public partial class VillageLifeProbe : Node
             p.Cam.Fov=70; p.Cam.LookAt(Local(centre,G(centre)+1.15f));
             for(int n=0;n<8;n++)await F();
             using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b121-village-walk.png");
+            // One eye-height frame per villager, so each is legible.
+            var cl=new Vector3(centre.X-(float)WorldOrigin.X,0,centre.Y-(float)WorldOrigin.Z);
+            foreach(var v in villagers)
+            {
+                var vp=v.GlobalPosition;
+                var dir=new Vector3(vp.X-cl.X,0,vp.Z-cl.Z);
+                if(dir.LengthSquared()<0.04f)dir=Vector3.Back;
+                dir=dir.Normalized();
+                p.Cam.GlobalPosition=new Vector3(vp.X+dir.X*4.6f,vp.Y+1.70f,vp.Z+dir.Z*4.6f);
+                p.Cam.Fov=62;p.Cam.LookAt(new Vector3(vp.X,vp.Y+0.95f,vp.Z));
+                for(int n=0;n<8;n++)await F();
+                GD.Print($"OWSLIFE shot role={v.Role} dist={p.Cam.GlobalPosition.DistanceTo(vp):F1} dy={p.Cam.GlobalPosition.Y-vp.Y:F2}");
+                using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng($"/downloads/b121-v-{v.Role}.png");
+            }
             var act=villagers.OrderBy(v=>v.GlobalPosition.DistanceTo(p.Cam.GlobalPosition)).First();
             var near=act.GlobalPosition;
             var look=new Vector3(near.X,near.Y+0.95f,near.Z);
