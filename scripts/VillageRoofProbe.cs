@@ -48,10 +48,16 @@ public partial class VillageRoofProbe:Node
             for(int k=0;k<270;k++){await Frame();if(k>18&&stream.Settled&&stream.HasCompleteCoverage(new(p.X,p.Z)))break;}
             Check(stream.Settled&&stream.HasCompleteCoverage(new(p.X,p.Z)),"complete terrain at wide view");
             Check(Game.Structs.GetNodeOrNull("Village_2_5/Village")!=null,"a real village at the target coordinate");
-            p.Cam.Fov=Player.BaseFov;p.Cam.LookAt(Local(c,Ground(c)+1.25f));
-            GD.Print($"OWSTOP VIEW distance={view.DistanceTo(c):F1}m cameraRise={p.Cam.GlobalPosition.Y-Ground(c):F2} FOV={p.Cam.Fov}");
-            for(int k=0;k<8;k++)await Frame();
-            using var im=Game.GetViewport().GetTexture().GetImage();im.SavePng(before?"/downloads/b112-wide-before.png":"/downloads/b112-wide-after.png");
+            p.Cam.Fov=Player.BaseFov;
+            for(int k=0;k<4;k++)
+            {
+                var q=c+Vector2.Right.Rotated(k*Mathf.Tau/4f)*75f;
+                p.Cam.GlobalPosition=Local(q,Ground(c)+14f);
+                p.Cam.LookAt(Local(c,Ground(c)+.65f));
+                GD.Print($"OWSTOP VIEW angle={k} distance={q.DistanceTo(c):F1}m FOV={p.Cam.Fov}");
+                for(int f=0;f<5;f++)await Frame();
+                using var im=Game.GetViewport().GetTexture().GetImage();im.SavePng($"/downloads/b112-wide-{(before?"before":"after")}-{k}.png");
+            }
         }
         GD.Print($"OWSTOPDONE pass={pass} fail={fail}");GetTree().Quit(fail==0?0:1);
     }
