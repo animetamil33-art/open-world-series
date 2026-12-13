@@ -83,18 +83,19 @@ public partial class StructureField
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         int segs = 0;
-        for (int k = 0; k < pts.Count - 1; k++)
+        int run = -1;
+        for (int k = 0; k < pts.Count; k++)
         {
-            if (fords.Exists(f => k >= f.Start && k < f.End)) continue;
-            var a = pts[k]; var b = pts[k + 1];
-            // a river or the sea stops the track rather than drowning it
-            if (!DryGround(cx + a.X, cz + a.Y) || !DryGround(cx + b.X, cz + b.Y)) continue;
-            Strip(st, cx, cz, a, b, h ^ (0x9E3779B1UL * (ulong)(k + 1)));
-            segs++;
+            // Use the same dry segment and ford exclusions as before. A break ends the ribbon.
+            bool draw = k < pts.Count - 1 && !fords.Exists(f => k >= f.Start && k < f.End)
+                && DryGround(cx + pts[k].X, cz + pts[k].Y) && DryGround(cx + pts[k + 1].X, cz + pts[k + 1].Y);
+            if (draw) { if (run < 0) run = k; segs++; }
+            else if (run >= 0) { TrailRibbon(st, cx, cz, pts, run, k, q); run = -1; }
         }
         if (segs < 4) { GD.Print($"OWSTRACK {i},{j}->{pi},{pj} len={len:F0} wet, only {segs} of {pts.Count - 1} segments dry"); return null; }
         GD.Print($"OWSTRACK {i},{j}->{pi},{pj} len={len:F0} segs={segs}/{pts.Count - 1}");
 
+        st.Index();
         var root = new Node3D { Name = "Track" };
         root.AddChild(PathNode(st));
         if (fords.Count > 0)
@@ -139,6 +140,56 @@ public partial class StructureField
         }
         return root;
     }
+    // Tessellate each dry run as one ribbon. Each cross-section is shared by the two
+    // neighbouring rows; it is not independently widened or turned by each short strip.
+    void TrailRibbon(SurfaceTool st, float cx, float cz, List<Vector2> points, int first, int last, ulong key)
+    {
+        float phase = (key & 1023UL) / 1023f * Mathf.Tau;
+        float distance = 0f;
+        Vector3[] previous = new Vector3[3], current = new Vector3[3];
+        Color[] oldColor = new Color[3], newColor = new Color[3];
+        bool haveRow = false;
+        void Vertex(Vector3 p, Color color)
+        { st.SetNormal(Vector3.Up); st.SetColor(color); st.AddVertex(p); }
+        Vector2 Tangent(int n)
+        {
+            if (n == first) return (points[n + 1] - points[n]).Normalized();
+            if (n == last) return (points[n] - points[n - 1]).Normalized();
+            return ((points[n] - points[n - 1]).Normalized() + (points[n + 1] - points[n]).Normalized()).Normalized();
+        }
+        for (int n = first; n < last; n++)
+        {
+            Vector2 a = points[n], b = points[n + 1], t0 = Tangent(n), t1 = Tangent(n + 1);
+            float length = a.DistanceTo(b);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(length / 0.95f));
+            for (int i = haveRow ? 1 : 0; i <= steps; i++)
+            {
+                float t = i / (float)steps, d = distance + length * t;
+                var p = a.Lerp(b, t);
+                var tangent = t0.Lerp(t1, t).Normalized();
+                var across = new Vector2(-tangent.Y, tangent.X);
+                float width = 0.78f + 0.09f * Mathf.Sin(d * 0.49f + phase) + 0.055f * Mathf.Sin(d * 0.17f - phase);
+                float tone = 0.50f + 0.17f * Mathf.Sin(d * 0.37f + phase) + 0.11f * Mathf.Sin(d * 0.15f);
+                for (int j = 0; j < 3; j++)
+                {
+                    current[j] = At(cx, cz, p + across * (width * (j - 1)));
+                    newColor[j] = Dirt2.Lerp(Dirt, tone + (j == 1 ? 0.11f : -0.09f));
+                }
+                if (haveRow)
+                    for (int j = 0; j < 2; j++)
+                    {
+                        // The Godot front winding for a top-facing strip.
+                        Vertex(previous[j], oldColor[j]); Vertex(current[j + 1], newColor[j + 1]); Vertex(previous[j + 1], oldColor[j + 1]);
+                        Vertex(previous[j], oldColor[j]); Vertex(current[j], newColor[j]); Vertex(current[j + 1], newColor[j + 1]);
+                    }
+                (previous, current) = (current, previous);
+                (oldColor, newColor) = (newColor, oldColor);
+                haveRow = true;
+            }
+            distance += length;
+        }
+    }
+
     public static (List<Vector2> Points, ulong Key, Func<float, Vector2> PointAt) TrackPoints(
         float cx, float cz, float px, float pz, float len, ulong h, int pi, int pj)
     {

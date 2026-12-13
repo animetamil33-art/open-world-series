@@ -76,6 +76,40 @@ public partial class FordProbe : Node
         for (int i = 0; i < 36; i++) Game.Structs.Tick(p.Position, 1);
         Check(Game.Structs.FordSurface(c0.X - (float)WorldOrigin.X, c0.Y - (float)WorldOrigin.Z, out float deck)
             && Mathf.IsEqualApprox(deck, ford.Height(0.5f)), "live crossing uses the generated deck height");
+        var tracks = Game.Structs.FindChildren("Track", "Node3D", true, false).OfType<Node3D>().ToList();
+        int edgesTested = 0, ribbons = 0;
+        bool joined = tracks.Count > 0, winding = joined;
+        foreach (var track in tracks)
+        {
+            var pathMesh = track.GetNode("Path").GetChild<MeshInstance3D>(0).Mesh;
+            var data = pathMesh.SurfaceGetArrays(0);
+            var vertices = data[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var indices = data[(int)Mesh.ArrayType.Index].AsInt32Array();
+            var edges = new Dictionary<(int,int),int>();
+            void Edge(int x, int y) { var e = (Math.Min(x,y), Math.Max(x,y)); edges[e] = edges.GetValueOrDefault(e)+1; }
+            for (int k=0;k+2<indices.Length;k+=3)
+            {
+                int a=indices[k], b=indices[k+1], c=indices[k+2];
+                Edge(a,b); Edge(b,c); Edge(c,a);
+                winding &= (vertices[b]-vertices[a]).Cross(vertices[c]-vertices[a]).Y < 0f;
+            }
+            var boundary = new Dictionary<int,List<int>>();
+            void Add(int a, int b) { if (!boundary.TryGetValue(a,out var list)) boundary[a] = list = new(); list.Add(b); }
+            foreach (var e in edges.Where(e=>e.Value==1)) { Add(e.Key.Item1,e.Key.Item2); Add(e.Key.Item2,e.Key.Item1); }
+            var seen = new HashSet<int>();
+            foreach (int v in boundary.Keys)
+            {
+                if (!seen.Add(v)) continue;
+                ribbons++;
+                var stack = new Stack<int>(); stack.Push(v);
+                while (stack.Count > 0) foreach(int next in boundary[stack.Pop()]) if(seen.Add(next)) stack.Push(next);
+            }
+            joined &= indices.Length>0 && edges.Values.All(n=>n==1 || n==2) && boundary.Values.All(l=>l.Count==2);
+            edgesTested += edges.Count(e=>e.Value==2);
+        }
+        GD.Print($"OWSTRAIL tracks={tracks.Count} ribbons={ribbons} weldedEdges={edgesTested}");
+        Check(joined && edgesTested>500, "live strips have shared interior edges and closed ribbon outlines");
+        Check(winding, "all trail faces face up, with no folded joins");
         var markerA = Game.Structs.FindChild("TrailMarkerA", true, false) as MeshInstance3D;
         var markerB = Game.Structs.FindChild("TrailMarkerB", true, false) as MeshInstance3D;
         bool IsLive(MeshInstance3D mesh, StructureField.FordMarkerSite site) => mesh != null && mesh.Mesh != null
@@ -125,8 +159,8 @@ public partial class FordProbe : Node
             using var image = Game.GetViewport().GetTexture().GetImage();
             image.SavePng(filename);
         }
-        await Shot(sa, ford.A, "/downloads/b98-trail-marker-bank-a.png");
-        await Shot(sb, ford.B, "/downloads/b98-trail-marker-bank-b.png");
+        await Shot(sa, ford.A, "/downloads/b102-trail-marker-bank-a.png");
+        await Shot(sb, ford.B, "/downloads/b102-trail-marker-bank-b.png");
         var variants = new int[12];
         for (int model = 0; model < 12; model++)
         {
@@ -203,7 +237,7 @@ public partial class FordProbe : Node
             for(int i=0;i<5;i++) await Frame();
             using var shot=Game.GetViewport().GetTexture().GetImage(); shot.SavePng(name);
         }
-        await View(centre-along*17.5f,centre-along*4f,2.5f,"/downloads/b101-orchard-trail.png",true);
+        await View(centre-along*17.5f,centre-along*4f,2.5f,"/downloads/b102-trail-after.png",true);
         var target = (OrchardTree)stems[0];
         var other = (OrchardTree)stems[1];
         var targetLogical = Logical(target);
@@ -226,12 +260,12 @@ public partial class FordProbe : Node
             p.Cam.LookAt(aim);
             for(int n=0;n<3;n++) await Frame();
         }
-        await FruitShot("/downloads/b101-harvest-before.png");
+        await FruitShot("/downloads/b102-harvest-before.png");
         Game.SelectedSlot=0;
         int initial=target.Left, bag=Game.Apples, otherCount=other.Left;
         Game.Chop();
         Check(target.Left==initial-1 && Game.Apples==bag+1 && other.Left==otherCount,"one gather hides one fruit on the aimed tree and adds one apple to the bag only");
-        await FruitShot("/downloads/b101-harvest-one-picked.png");
+        await FruitShot("/downloads/b102-harvest-one-picked.png");
         const string orchardPath="user://probe_orchard_harvest.json";
         bool wrote=WorldSaveManager.Save(Game.CollectSave(),orchardPath);
         var harvestSave=WorldSaveManager.Load(orchardPath); DirAccess.RemoveAbsolute(orchardPath);
@@ -246,7 +280,60 @@ public partial class FordProbe : Node
         Game.SelectedSlot=0;
         for(int n=0;n<initial;n++) Game.Chop();
         Check(target.Left==0 && Game.Apples==bag+initial && other.Left==otherCount,"empty tree gives nothing and does not touch a neighbour");
-        await FruitShot("/downloads/b101-harvest-after.png");
+        await FruitShot("/downloads/b102-harvest-after.png");
+        // Exercise the normal equipped-axe action on an ordinary imported resource tree.
+        Game.HasAxe = true; Game.SelectedSlot = 0; Game.HotbarItems[0] = "axe";
+        var axeTrees = Game.World.Vegetation.Trees.Where(t => GodotObject.IsInstanceValid(t) && t.ImportedVisual
+            && !t.Registry && t.Hp>0 && t.IsVisibleInTree() && t.SolidTrunk.CollisionLayer==1)
+            .OrderBy(t => t.GlobalPosition.DistanceSquaredTo(p.Position)).Take(20).ToList();
+        ResourceGenerator axeTree = null;
+        Vector2 axeStand = default;
+        foreach (var candidate in axeTrees)
+        {
+            foreach (var dir in new[] {Vector2.Right,Vector2.Left,Vector2.Up,Vector2.Down})
+            {
+                var stand = Logical(candidate)+dir*2.3f;
+                if (Gen10Terrain.WetD(stand.X,stand.Y)) continue;
+                p.Position = Local(stand,G(stand)+WorldSettings.EyeHeight);
+                p.Cam.LookAt(candidate.GlobalPosition+Vector3.Up*1.35f);
+                await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);
+                if (p.NearestTreeInView(Game.World.Vegetation.Trees,Game.StrikeReach)!=candidate) continue;
+                if (Game.Structs.AimedOrchard(p.Cam,Game.StrikeReach)!=null) continue;
+                axeTree=candidate; axeStand=stand; break;
+            }
+            if (axeTree!=null) break;
+        }
+        Check(Game.AxeEquipped && axeTree!=null,"equipped axe targets an ordinary supplied tree trunk");
+        if (axeTree!=null)
+        {
+            int wood0=Game.Wood, hits=0, expected=WorldRules.ChopDamage(Game.CurrentWorld)+WorldRules.AxeBonus;
+            bool realAxe=true;
+            while (axeTree.Hp>0 && hits<8)
+            {
+                p.Cam.LookAt(axeTree.GlobalPosition+Vector3.Up*1.35f);
+                int hp=axeTree.Hp, wood=Game.Wood;
+                Game.Chop();
+                realAxe &= hp-axeTree.Hp==expected && Game.Wood-wood>=6 && Game.Wood-wood<=9;
+                hits++;
+                await Frame();
+            }
+            var standingMesh=axeTree.Visual.GetChild<MeshInstance3D>(0);
+            bool Felled() => axeTree.Hp<=0 && !standingMesh.IsVisibleInTree() && axeTree.SolidTrunk.CollisionLayer==0;
+            GD.Print($"OWSAXE hits={hits} wood={Game.Wood-wood0} hp={axeTree.Hp} standing={standingMesh.IsVisibleInTree()} collision={axeTree.SolidTrunk.CollisionLayer}");
+            Check(realAxe && hits>0 && Felled(),"equipped swings grant wood and remove the tree and its collider");
+            int afterWood=Game.Wood;
+            const string axePath="user://probe_b102_axe.json";
+            bool savedAxe=WorldSaveManager.Save(Game.CollectSave(),axePath);
+            var disk=WorldSaveManager.Load(axePath); DirAccess.RemoveAbsolute(axePath);
+            axeTree.Hp=ResourceGenerator.MaxHp; axeTree.Visible=true; Game.Wood=0;
+            if (disk!=null) Game.ApplySave(disk,true);
+            Check(savedAxe && disk?.chopped?.Contains(axeTree.Id)==true && Felled() && Game.Wood==afterWood,
+                "disk reload restores felled resource ID, hidden mesh, disabled collision and wood");
+            p.Position=Local(axeStand,G(axeStand)+WorldSettings.EyeHeight);
+            p.Cam.LookAt(axeTree.GlobalPosition+Vector3.Up*1.35f);
+            await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);
+            Check(p.NearestTreeInView(Game.World.Vegetation.Trees,Game.StrikeReach)!=axeTree,"reloaded tree cannot be targeted again");
+        }
         GD.Print($"OWSFORDDONE fail={failures}");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }
