@@ -15,6 +15,7 @@ public partial class VillageThatchProbe:Node
     {
         await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);
         bool straw=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstraw")>=0;
+        bool masonry=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmasonry")>=0;
         int baked=0,shortened=0,skipped=0;
         for(ulong h=1;h<100;h++)
         {
@@ -22,6 +23,15 @@ public partial class VillageThatchProbe:Node
             ulong key=unchecked(h*0x2545f4914f6cdd1dUL);
             var a=Game.Structs.Hut(relief,key,"thatch-probe",true);
             var b=Game.Structs.Hut(relief,key,"thatch-probe",true,(int)h%4);
+            if(masonry)
+            {
+                var wall=Game.Structs.Hut(relief,key,"thatch-probe",true,(int)h%4,true,true);
+                var wc=wall.GetNode<StaticBody3D>("RuinBody").GetChildren().OfType<CollisionShape3D>();
+                var bc=b.GetNode<StaticBody3D>("RuinBody").GetChildren().OfType<CollisionShape3D>();
+                var wm=wall.GetChild<MeshInstance3D>(0).Mesh;var bm=b.GetChild<MeshInstance3D>(0).Mesh;
+                if(wm.GetAabb().Position.DistanceTo(bm.GetAabb().Position)>.001f||wm.GetAabb().Size.DistanceTo(bm.GetAabb().Size)>.001f||wm.GetSurfaceCount()!=bm.GetSurfaceCount()||!wc.Select(c=>(c.Position,((BoxShape3D)c.Shape).Size)).SequenceEqual(bc.Select(c=>(c.Position,((BoxShape3D)c.Shape).Size))))Check(false,$"wall bounds, collision or material count changed for {h}");
+                wall.Free();
+            }
             var ma=a.GetChild<MeshInstance3D>(0).Mesh;var mb=b.GetChild<MeshInstance3D>(0).Mesh;
             int shape=(int)b.GetMeta("roof_style"),extra=Tris(mb)-Tris(ma);
             if(shape==0)skipped++;else if(shape==1)baked++;else shortened++;
@@ -67,7 +77,7 @@ public partial class VillageThatchProbe:Node
             var stream=GetTree().Root.FindChild("TerrainFar",true,false) as FarTerrainStreamer;
             Vector2 V(Vector3 a)=>new(a.X+(float)WorldOrigin.X,a.Z+(float)WorldOrigin.Z);
             var dir=(V(hutAt.GlobalPosition)-c).Normalized();
-            var scenes=roofs.Select(hut=>(inst:hut.GetChild<MeshInstance3D>(0),before:hut.GetMeta("roof_baseline").AsGodotObject() as Mesh)).ToArray();
+            var scenes=(masonry?group.SelectMany(a=>a.huts).ToArray():roofs).Select(hut=>(inst:hut.GetChild<MeshInstance3D>(0),before:hut.GetMeta("roof_baseline").AsGodotObject() as Mesh)).ToArray();
             var meshes=scenes.Select(s=>s.inst.Mesh).ToArray();
             var terrainView=c+dir.Rotated(.48f)*31f;
             p.Position=Local(terrainView,G(terrainView)+1.72f);
@@ -89,12 +99,12 @@ public partial class VillageThatchProbe:Node
                     tris.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame));
                 }
                 GD.Print($"OWSTHATCH RENDER {label} draws={draws.OrderBy(i=>i).ElementAt(2)} primitives={tris.OrderBy(i=>i).ElementAt(2)} drawRange={draws.Min()}..{draws.Max()} primitiveRange={tris.Min()}..{tris.Max()}");
-                if(save){using var im=Game.GetViewport().GetTexture().GetImage();im.SavePng($"/downloads/{(straw?"b115":"b113")}-{label}.png");}
+                if(save){using var im=Game.GetViewport().GetTexture().GetImage();im.SavePng($"/downloads/{(masonry?"b116":straw?"b115":"b113")}-{label}.png");}
             }
             var camera=Local(terrainView,G(terrainView)+1.72f);
             var target=Local(c,G(c)+1.6f);
             for(int i=0;i<scenes.Length;i++)scenes[i].inst.Mesh=scenes[i].before;
-            await Shot("wide-before",camera,target,straw);
+            await Shot("wide-before",camera,target,straw||masonry);
             for(int i=0;i<scenes.Length;i++)scenes[i].inst.Mesh=meshes[i];
             await Shot("wide",camera,target,true);
             await Shot("wide-alt",Local(c-dir.Rotated(.48f)*32f,G(c)+2.75f),target,true);
@@ -103,7 +113,7 @@ public partial class VillageThatchProbe:Node
             await Shot("damaged",at+front*7.1f+side*5.8f+Vector3.Up*2.5f,at+Vector3.Up*2.3f,true);
             var close=at+front*4.4f-side*7.8f+Vector3.Up*2.9f;var closeTarget=at+Vector3.Up*2.6f;
             await Shot("damaged-alt",close,closeTarget,true);
-            if(straw)
+            if(straw||masonry)
             {
                 for(int i=0;i<scenes.Length;i++)scenes[i].inst.Mesh=scenes[i].before;
                 await Shot("damaged-before",close,closeTarget,true);

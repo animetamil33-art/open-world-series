@@ -92,11 +92,12 @@ public partial class StructureField
                 Rotation = new Vector3(0, -ang + Mathf.Pi * 0.5f, 0),   // the open side faces the middle
             };
             ulong hutKey=Hash(h ^ 0x8F51D3C7UL, k, 11);
-            var hut=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops,thatchTone);
+            var hut=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops,thatchTone,true,true);
+            bool masonryProbe=Array.IndexOf(args,"--owsmasonry")>=0;
             bool materialProbe=Array.IndexOf(args,"--owsstraw")>=0;
-            if(materialProbe||Array.IndexOf(args,"--owsthatch")>=0)
+            if(masonryProbe||materialProbe||Array.IndexOf(args,"--owsthatch")>=0)
             {
-                var baseline=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops,materialProbe?thatchTone:-1,false);
+                var baseline=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops,masonryProbe||materialProbe?thatchTone:-1,masonryProbe,!masonryProbe);
                 hut.SetMeta("roof_baseline",baseline.GetChild<MeshInstance3D>(0).Mesh);
                 baseline.Free();
             }

@@ -196,7 +196,7 @@ public partial class StructureField : Node3D
     /// <summary>One crumbled wall: a row of stone blocks whose heights vary and some of which have fallen
     /// out entirely, so the top edge is jagged instead of a clean box. Blocks start at the node origin and
     /// rise past the highest ground point, so the uphill side is buried and the downhill side meets the ground.</summary>
-    static void WallRow(SurfaceTool st, List<(Vector3 c, Vector3 s)> boxes, ulong h, int wall, Vector3 start, bool alongX, float len, float hMax, Color a, Color b, bool doorway, Color? top)
+    static void WallRow(SurfaceTool st, List<(Vector3 c, Vector3 s)> boxes, ulong h, int wall, Vector3 start, bool alongX, float len, float hMax, Color a, Color b, bool doorway, Color? top, bool masonry)
     {
         int n = Mathf.Max(2, Mathf.RoundToInt(len / 1.15f));
         float bw = len / n;
@@ -212,7 +212,12 @@ public partial class StructureField : Node3D
             float d = (k + 0.5f) * bw;
             Vector3 c = alongX ? start + new Vector3(d, hh * 0.5f, 0) : start + new Vector3(0, hh * 0.5f, d);
             Vector3 size = alongX ? new Vector3(bw * 0.97f, hh, 0.46f) : new Vector3(0.46f, hh, bw * 0.97f);
-            Solid(st, boxes, c, size, col, top?.Darkened(1f-shade));
+            if(masonry)
+            {
+                boxes.Add((c,size));
+                MasonryBlock(st,c,size,col,top?.Darkened(1f-shade),q);
+            }
+            else Solid(st, boxes, c, size, col, top?.Darkened(1f-shade));
         }
     }
 
@@ -224,7 +229,7 @@ public partial class StructureField : Node3D
 
     /// <summary>A ruined structure. Two simple shapes: a broken stone hut with a doorway, and a corner ruin.
     /// The walls are solid, and one or two crates stand inside. Nothing is written to the save.</summary>
-    internal Node3D Hut(float relief, ulong h, string key, bool warmTops=false, int thatchTone=-1, bool layeredThatch=true)
+    internal Node3D Hut(float relief, ulong h, string key, bool warmTops=false, int thatchTone=-1, bool layeredThatch=true, bool masonry=false)
     {
         var boxes = new List<(Vector3 c, Vector3 s)>();
         var st = new SurfaceTool();
@@ -240,19 +245,19 @@ public partial class StructureField : Node3D
         if (variant == 0)
         {
             // a hut: three walls, and the south side broken open around a doorway with a lintel over it
-            WallRow(st, boxes, h, 0, new Vector3(-w * 0.5f, 0, -w * 0.5f), true, w, full, stone, stone2, false, upper);
-            WallRow(st, boxes, h, 1, new Vector3(-w * 0.5f, 0, -w * 0.5f), false, w, full * 0.88f, stone2, stone, false, upper);
-            WallRow(st, boxes, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w, full * 0.74f, stone, stone2, false, upper);
-            WallRow(st, boxes, h, 3, new Vector3(-w * 0.5f, 0, w * 0.5f), true, w, full * 0.55f, stone2, stone, true, upper);
+            WallRow(st, boxes, h, 0, new Vector3(-w * 0.5f, 0, -w * 0.5f), true, w, full, stone, stone2, false, upper, masonry);
+            WallRow(st, boxes, h, 1, new Vector3(-w * 0.5f, 0, -w * 0.5f), false, w, full * 0.88f, stone2, stone, false, upper, masonry);
+            WallRow(st, boxes, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w, full * 0.74f, stone, stone2, false, upper, masonry);
+            WallRow(st, boxes, h, 3, new Vector3(-w * 0.5f, 0, w * 0.5f), true, w, full * 0.55f, stone2, stone, true, upper, masonry);
             Solid(st, boxes, new Vector3(0, full * 0.52f, w * 0.5f), new Vector3(1.9f, 0.42f, 0.50f), stone, upper);   // lintel
             Beam(st, new Vector3(0.3f, relief * 0.5f + 0.45f, 0.6f), 4.0f, 0.30f, wood);
         }
         else
         {
             // a corner: two walls still standing at a right angle, one broken down to a stump
-            WallRow(st, boxes, h, 0, new Vector3(-w * 0.5f, 0, -w * 0.5f), true, w, full * 0.95f, stone, stone2, false, upper);
-            WallRow(st, boxes, h, 1, new Vector3(-w * 0.5f, 0, -w * 0.5f), false, w * 0.62f, full * 0.66f, stone2, stone, false, upper);
-            WallRow(st, boxes, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w * 0.45f, full * 0.30f, stone, stone2, false, upper);
+            WallRow(st, boxes, h, 0, new Vector3(-w * 0.5f, 0, -w * 0.5f), true, w, full * 0.95f, stone, stone2, false, upper, masonry);
+            WallRow(st, boxes, h, 1, new Vector3(-w * 0.5f, 0, -w * 0.5f), false, w * 0.62f, full * 0.66f, stone2, stone, false, upper, masonry);
+            WallRow(st, boxes, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w * 0.45f, full * 0.30f, stone, stone2, false, upper, masonry);
             Beam(st, new Vector3(0.2f, relief * 0.5f + 0.7f, 0.8f), 3.6f, -0.34f, wood);
         }
         if(variant==0 && thatchTone>=0) AddHutThatch(st,boxes,relief,thatchTone,layeredThatch,out roofStyle,out roofTriangles);
