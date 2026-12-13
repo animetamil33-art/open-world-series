@@ -58,10 +58,10 @@ public partial class StructureField
 
     /// <summary>One village, centred on the square's chosen point. The huts stand on a ring around the
     /// centre, each facing it, and any hut whose own ground is too steep or wet is left out.</summary>
-    Node3D Village(float cx, float cz, float relief, int huts, ClusterKind kind, ulong h, string keyBase)
+    Node3D Village(float cx, float cz, float relief, int huts, ClusterKind kind, ulong h, string keyBase, out List<Vector2> spots)
     {
         var root = new Node3D { Name = "Village" };
-        var spots = new List<Vector2>();
+        spots = new List<Vector2>();
         float centreY = Ground(cx, cz);
         var centre = new Node3D { Position = new Vector3(0, centreY - 0.15f, 0) };
         centre.AddChild(kind == ClusterKind.Well ? Well(h) : Yard(h));
@@ -331,9 +331,10 @@ public partial class StructureField
     {
         var node = new Node3D { Name = $"Village_{i}_{j}", Position = new Vector3(cx - (float)WorldOrigin.X, 0, cz - (float)WorldOrigin.Z) };
         ulong vh = Hash((ulong)(uint)WorldSeedManager.Current ^ 0x5BE0CD19137E2179UL, i, j);
-        node.AddChild(Village(cx, cz, relief, huts, kind, vh, $"c{i}:{j}"));
+        node.AddChild(Village(cx, cz, relief, huts, kind, vh, $"c{i}:{j}", out var hutSpots));
         var track = VillageTrack(i, j, cx, cz, vh, out var trail, out var orchard);   // b93: out to the neighbouring village
         if (track != null) node.AddChild(track);
+        AddVillageEntrances(node, i, j, new Vector2(cx, cz), kind, hutSpots);
         VillageTrees(node, new Vector2(cx, cz), vh, trail, orchard);
         AddChild(node);
         _villages[new Vector2I(i, j)] = node;

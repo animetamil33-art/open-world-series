@@ -87,8 +87,7 @@ public partial class StructureField
         for (int k = 0; k < pts.Count; k++)
         {
             // Use the same dry segment and ford exclusions as before. A break ends the ribbon.
-            bool draw = k < pts.Count - 1 && !fords.Exists(f => k >= f.Start && k < f.End)
-                && DryGround(cx + pts[k].X, cz + pts[k].Y) && DryGround(cx + pts[k + 1].X, cz + pts[k + 1].Y);
+            bool draw = TrailSegmentDrawn(cx, cz, pts, fords, k);
             if (draw) { if (run < 0) run = k; segs++; }
             else if (run >= 0) { TrailRibbon(st, cx, cz, pts, run, k, q); run = -1; }
         }
@@ -140,12 +139,23 @@ public partial class StructureField
         }
         return root;
     }
+    static bool TrailSegmentDrawn(float cx, float cz, List<Vector2> pts,
+        List<(int Start, int End, Ford Span)> fords, int k)
+        => k < pts.Count - 1 && !fords.Exists(f => k >= f.Start && k < f.End)
+            && DryGround(cx + pts[k].X, cz + pts[k].Y) && DryGround(cx + pts[k + 1].X, cz + pts[k + 1].Y);
+
+    static float TrailPhase(ulong key) => (key & 1023UL) / 1023f * Mathf.Tau;
+    static float TrailWidth(float distance, float phase)
+        => 0.78f + 0.09f * Mathf.Sin(distance * 0.49f + phase) + 0.055f * Mathf.Sin(distance * 0.17f - phase);
+    static float TrailTone(float distance, float phase)
+        => 0.50f + 0.17f * Mathf.Sin(distance * 0.37f + phase) + 0.11f * Mathf.Sin(distance * 0.15f);
+
     // Tessellate each dry run as one ribbon. Each cross-section is shared by the two
     // neighbouring rows; it is not independently widened or turned by each short strip.
-    void TrailRibbon(SurfaceTool st, float cx, float cz, List<Vector2> points, int first, int last, ulong key)
+    void TrailRibbon(SurfaceTool st, float cx, float cz, List<Vector2> points, int first, int last, ulong key, Vector2? entryTangent = null, float entryDistance = 0f, bool connector = false)
     {
-        float phase = (key & 1023UL) / 1023f * Mathf.Tau;
-        float distance = 0f;
+        float phase = TrailPhase(key);
+        float distance = entryDistance;
         Vector3[] previous = new Vector3[3], current = new Vector3[3];
         Color[] oldColor = new Color[3], newColor = new Color[3];
         bool haveRow = false;
@@ -153,7 +163,7 @@ public partial class StructureField
         { st.SetNormal(Vector3.Up); st.SetColor(color); st.AddVertex(p); }
         Vector2 Tangent(int n)
         {
-            if (n == first) return (points[n + 1] - points[n]).Normalized();
+            if (n == first) return entryTangent ?? (points[n + 1] - points[n]).Normalized();
             if (n == last) return (points[n] - points[n - 1]).Normalized();
             return ((points[n] - points[n - 1]).Normalized() + (points[n + 1] - points[n]).Normalized()).Normalized();
         }
@@ -168,11 +178,13 @@ public partial class StructureField
                 var p = a.Lerp(b, t);
                 var tangent = t0.Lerp(t1, t).Normalized();
                 var across = new Vector2(-tangent.Y, tangent.X);
-                float width = 0.78f + 0.09f * Mathf.Sin(d * 0.49f + phase) + 0.055f * Mathf.Sin(d * 0.17f - phase);
-                float tone = 0.50f + 0.17f * Mathf.Sin(d * 0.37f + phase) + 0.11f * Mathf.Sin(d * 0.15f);
+                float width = TrailWidth(d, phase);
+                float tone = TrailTone(d, phase);
                 for (int j = 0; j < 3; j++)
                 {
-                    current[j] = At(cx, cz, p + across * (width * (j - 1)));
+                    // As it merges into an existing hut path, lift by at most 2 cm to avoid z-fighting.
+                    float lift = connector ? 0.02f * Mathf.Clamp((d - entryDistance) * 0.3f, 0, 1) : 0f;
+                    current[j] = At(cx, cz, p + across * (width * (j - 1)), lift);
                     newColor[j] = Dirt2.Lerp(Dirt, tone + (j == 1 ? 0.11f : -0.09f));
                 }
                 if (haveRow)

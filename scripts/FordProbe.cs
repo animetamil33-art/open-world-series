@@ -110,6 +110,69 @@ public partial class FordProbe : Node
         GD.Print($"OWSTRAIL tracks={tracks.Count} ribbons={ribbons} weldedEdges={edgesTested}");
         Check(joined && edgesTested>500, "live strips have shared interior edges and closed ribbon outlines");
         Check(winding, "all trail faces face up, with no folded joins");
+        var entrances = Game.Structs.FindChildren("Entrance_*", "Node3D", true, false).OfType<Node3D>().ToList();
+        bool clear = entrances.Count>0;
+        foreach (var e in entrances)
+        {
+            var mesh = e.GetChild<MeshInstance3D>(0);
+            var va = mesh.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var v = e.GlobalPosition;
+            var o = new Vector2(v.X + (float)WorldOrigin.X,v.Z + (float)WorldOrigin.Z);
+            var kind = (StructureField.ClusterKind)(int)e.GetMeta("entrance_kind");
+            var hutSpots = e.GetMeta("entrance_huts").AsVector2Array().ToList();
+            var points = e.GetMeta("entrance_points").AsVector2Array();
+            float length = Enumerable.Range(1,points.Length-1).Sum(k=>points[k].DistanceTo(points[k-1]));
+            bool realClear = va.All(p=>StructureField.EntranceClear(o,new Vector2(p.X,p.Z),kind,hutSpots));
+            bool hitsHutPath = hutSpots.Any(h=>Mathf.Abs(h.Normalized().Cross(points[^1]))<0.005f && points[^1].Length()<h.Length()-3.3f);
+            GD.Print($"OWSENTRANCE {e.GetParent().Name}/{e.Name} start={(bool)e.GetMeta("entrance_start")} kind={kind} length={length:F2} dry={realClear} hutPath={hitsHutPath}");
+            clear &= realClear && hitsHutPath && e.GetChildCount()==1 && mesh.GetChildCount()==0 && length<=20f;
+        }
+        Check(clear,"village entrances touch a hut path and stay dry and clear of fixtures, with no new collision");
+        bool correctSeams = entrances.Count>0;
+        int seamsChecked = 0;
+        foreach (var e in entrances)
+        {
+            var parts=e.Name.ToString().Split('_');
+            var trackRoot=Game.Structs.GetNodeOrNull<Node3D>($"Village_{parts[1]}_{parts[2]}/Track/Path");
+            if(trackRoot==null) continue; // the other endpoint can be out of the streamed ring
+            var road=trackRoot.GetChild<MeshInstance3D>(0);
+            var roadVertices=road.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var mesh=e.GetChild<MeshInstance3D>(0);
+            var points=e.GetMeta("entrance_points").AsVector2Array();
+            var inward=e.GetMeta("entrance_inward").AsVector2();
+            var join=mesh.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array()
+                .Where(v=>Mathf.Abs((new Vector2(v.X,v.Z)-points[0]).Dot(inward))<0.004f).ToArray();
+            GD.Print($"OWSENTRANCE SEAM n={join.Length} start={points[0]} axis={inward} closest={string.Join(",",join.Select(v=>roadVertices.Min(w=>(mesh.GlobalPosition+v).DistanceTo(road.GlobalPosition+w)).ToString("F4")))}");
+            correctSeams &= join.Length == 3;
+            seamsChecked++;
+            correctSeams &= join.All(v=>roadVertices.Any(w=>(mesh.GlobalPosition+v).DistanceSquaredTo(road.GlobalPosition+w)<0.001f));
+        }
+        Check(correctSeams && seamsChecked>0,"entrance edge and existing trail vertices meet at the same position");
+        if (entrances.Count>0)
+        {
+            var e = entrances.Where(x=>(bool)x.GetMeta("entrance_start")).FirstOrDefault() ?? entrances[0];
+            var v = e.GlobalPosition;
+            var o = new Vector2(v.X+(float)WorldOrigin.X,v.Z+(float)WorldOrigin.Z);
+            var points = e.GetMeta("entrance_points").AsVector2Array();
+            var a = o + points[0]; var b = o + points[^1];
+            var axis = (b-a).Normalized(); var entranceSide = new Vector2(-axis.Y,axis.X);
+            var stand = a - axis*9f + entranceSide*2.7f;
+            p.Position = Local(stand,G(stand)+5.1f);
+            await Settle();
+            p.Cam.LookAt(Local(a.Lerp(b,0.42f),G(a.Lerp(b,0.42f))+0.5f));
+            async Task EntranceShot(string path, bool show)
+            {
+                e.Visible=show;
+                for(int n=0;n<8;n++) await Frame();
+                using var image=Game.GetViewport().GetTexture().GetImage(); image.SavePng(path);
+            }
+            await EntranceShot("/downloads/b103-entrance-before.png",false);
+            await EntranceShot("/downloads/b103-entrance-after.png",true);
+            if (System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsentrancecheck")>=0)
+            { GD.Print($"OWSENTRANCEDONE fail={failures}"); GetTree().Quit(failures == 0 ? 0 : 1); return; }
+            p.Position=Local(ford.A,G(ford.A)+WorldSettings.EyeHeight);
+            await Settle();
+        }
         var markerA = Game.Structs.FindChild("TrailMarkerA", true, false) as MeshInstance3D;
         var markerB = Game.Structs.FindChild("TrailMarkerB", true, false) as MeshInstance3D;
         bool IsLive(MeshInstance3D mesh, StructureField.FordMarkerSite site) => mesh != null && mesh.Mesh != null
@@ -159,8 +222,8 @@ public partial class FordProbe : Node
             using var image = Game.GetViewport().GetTexture().GetImage();
             image.SavePng(filename);
         }
-        await Shot(sa, ford.A, "/downloads/b102-trail-marker-bank-a.png");
-        await Shot(sb, ford.B, "/downloads/b102-trail-marker-bank-b.png");
+        await Shot(sa, ford.A, "/downloads/b103-trail-marker-bank-a.png");
+        await Shot(sb, ford.B, "/downloads/b103-trail-marker-bank-b.png");
         var variants = new int[12];
         for (int model = 0; model < 12; model++)
         {
@@ -237,7 +300,7 @@ public partial class FordProbe : Node
             for(int i=0;i<5;i++) await Frame();
             using var shot=Game.GetViewport().GetTexture().GetImage(); shot.SavePng(name);
         }
-        await View(centre-along*17.5f,centre-along*4f,2.5f,"/downloads/b102-trail-after.png",true);
+        await View(centre-along*17.5f,centre-along*4f,2.5f,"/downloads/b103-trail-after.png",true);
         var target = (OrchardTree)stems[0];
         var other = (OrchardTree)stems[1];
         var targetLogical = Logical(target);
@@ -260,12 +323,12 @@ public partial class FordProbe : Node
             p.Cam.LookAt(aim);
             for(int n=0;n<3;n++) await Frame();
         }
-        await FruitShot("/downloads/b102-harvest-before.png");
+        await FruitShot("/downloads/b103-harvest-before.png");
         Game.SelectedSlot=0;
         int initial=target.Left, bag=Game.Apples, otherCount=other.Left;
         Game.Chop();
         Check(target.Left==initial-1 && Game.Apples==bag+1 && other.Left==otherCount,"one gather hides one fruit on the aimed tree and adds one apple to the bag only");
-        await FruitShot("/downloads/b102-harvest-one-picked.png");
+        await FruitShot("/downloads/b103-harvest-one-picked.png");
         const string orchardPath="user://probe_orchard_harvest.json";
         bool wrote=WorldSaveManager.Save(Game.CollectSave(),orchardPath);
         var harvestSave=WorldSaveManager.Load(orchardPath); DirAccess.RemoveAbsolute(orchardPath);
@@ -280,7 +343,7 @@ public partial class FordProbe : Node
         Game.SelectedSlot=0;
         for(int n=0;n<initial;n++) Game.Chop();
         Check(target.Left==0 && Game.Apples==bag+initial && other.Left==otherCount,"empty tree gives nothing and does not touch a neighbour");
-        await FruitShot("/downloads/b102-harvest-after.png");
+        await FruitShot("/downloads/b103-harvest-after.png");
         // Exercise the normal equipped-axe action on an ordinary imported resource tree.
         Game.HasAxe = true; Game.SelectedSlot = 0; Game.HotbarItems[0] = "axe";
         var axeTrees = Game.World.Vegetation.Trees.Where(t => GodotObject.IsInstanceValid(t) && t.ImportedVisual

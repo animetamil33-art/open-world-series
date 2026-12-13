@@ -1,0 +1,123 @@
+using Godot;
+using System.Collections.Generic;
+
+namespace OpenWorldSeries;
+
+public partial class StructureField
+{
+    // Build on the village's own root so its approach is independent of which village streams first.
+    void AddVillageEntrances(Node3D village, int i, int j, Vector2 centre, ClusterKind kind, List<Vector2> huts)
+    {
+        if (huts.Count == 0) return;
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int a = i + dx, b = j + dz;
+                if (!TrackPartner(a, b, out int pi, out int pj, out float ax, out float az, out float bx, out float bz, out float len)
+                    || !LaysTrack(a, b, pi, pj) || len < 2f * TrackEndGap + 14f) continue;
+                bool startsHere = dx == 0 && dz == 0;
+                if (!startsHere && (pi != i || pj != j)) continue;
+                ulong h = Hash((ulong)(uint)WorldSeedManager.Current ^ 0x5BE0CD19137E2179UL, a, b);
+                var (pts, key, _) = TrackPoints(ax, az, bx, bz, len, h, pi, pj);
+                var fords = FordsOnTrack(ax, az, pts);
+                int last = pts.Count - 1;
+                var dry = new bool[last];
+                int count = 0;
+                for (int n = 0; n < last; n++) if (dry[n] = TrailSegmentDrawn(ax, az, pts, fords, n)) count++;
+                int endpoint = startsHere ? 0 : last;
+                if (count < 4 || !dry[startsHere ? 0 : last - 1]) { GD.Print($"OWSENTRANCE skip wet {i},{j} road={a},{b}"); continue; }
+
+                // First connector row matches the old trail end in position, width, heading and colour.
+                int adjacent = startsHere ? 1 : last - 1;
+                var inward = (pts[endpoint] - pts[adjacent]).Normalized();
+                var routeOrigin = new Vector2(ax, az);
+                var start = routeOrigin + pts[endpoint] - centre;
+                float d = 0;
+                if (!startsHere)
+                {
+                    int n = last - 1;
+                    while (n > 0 && dry[n - 1]) n--;
+                    for (; n < last; n++) d += pts[n].DistanceTo(pts[n + 1]);
+                }
+                var connector = FindEntrance(centre, start, inward, kind, huts);
+                if (connector == null) { GD.Print($"OWSENTRANCE skip clearance {i},{j} {kind} road={a},{b} start={start} huts={string.Join(";",huts)}"); continue; }
+                var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+                TrailRibbon(st, centre.X, centre.Y, connector, 0, connector.Count - 1, key, inward, d, true);
+                st.Index();
+                var node = PathNode(st);
+                node.Name = $"Entrance_{a}_{b}";
+                node.SetMeta("entrance_points", connector.ToArray());
+                node.SetMeta("entrance_huts", huts.ToArray());
+                node.SetMeta("entrance_kind", (int)kind);
+                node.SetMeta("entrance_start", startsHere);
+                node.SetMeta("entrance_inward", inward);
+                village.AddChild(node);
+            }
+    }
+
+    internal static bool EntranceClear(Vector2 centre, Vector2 p, ClusterKind kind, List<Vector2> huts)
+    {
+        if (!DryGround(centre.X + p.X, centre.Y + p.Y)) return false;
+        // Use the outside of the entire yard, not its fence gap. Rotated hut bounds include rubble.
+        float obstacle = kind == ClusterKind.Yard ? 5.20f : 1.65f;
+        if (Mathf.Max(Mathf.Abs(p.X), Mathf.Abs(p.Y)) < obstacle) return false;
+        foreach (var hut in huts)
+        {
+            Vector2 axis = hut.Normalized(), across = new(-axis.Y, axis.X), delta = p - hut;
+            if (Mathf.Abs(delta.Dot(axis)) < 3.25f && Mathf.Abs(delta.Dot(across)) < 3.25f) return false;
+            if (delta.LengthSquared() < 5.65f * 5.65f && delta.Dot(axis) > -3.35f) return false;
+        }
+        return true;
+    }
+
+    static List<Vector2> FindEntrance(Vector2 centre, Vector2 start, Vector2 inward, ClusterKind kind, List<Vector2> huts)
+    {
+        List<Vector2> best = null;
+        float bestLen = 20f;
+        foreach (var hut in huts)
+        {
+            var towardHut = hut.Normalized();
+            // Meet a section of a hut path outside its building and clear of the well/fence.
+            for (float r = 3.15f; r <= hut.Length() - 3.36f; r += 0.55f)
+            {
+                Vector2 goal = towardHut * r;
+                float dist = start.DistanceTo(goal);
+                if (dist < 1.6f || dist > bestLen) continue;
+                // Finish nearly square to the existing footpath so the two strips visibly meet.
+                var side = new Vector2(-towardHut.Y, towardHut.X);
+                if (side.Dot(goal - start) < 0f) side = -side;
+                foreach (float reach in new[] {0.31f, 0.49f, 0.17f, 0.63f})
+                    foreach (float skew in new[] {0f, -0.33f, 0.33f})
+                {
+                    Vector2 b = start + inward * Mathf.Clamp(dist * reach, 0.7f, 4.5f);
+                    Vector2 c = goal - side * Mathf.Clamp(dist * 0.22f, 0.7f, 2.1f)
+                        + towardHut * Mathf.Clamp(dist * skew, -3.2f, 3.2f);
+                    int steps = Mathf.Max(8, Mathf.CeilToInt(dist * 2.2f));
+                    var points = new List<Vector2>(steps + 1);
+                    float length = 0, lastY = 0;
+                    bool good = true;
+                    for (int n = 0; n <= steps && good; n++)
+                    {
+                        float t = n / (float)steps, u = 1f - t;
+                        Vector2 p = start * (u*u*u) + b * (3*u*u*t) + c * (3*u*t*t) + goal * (t*t*t);
+                        Vector2 tangent = ((b-start)*(u*u)+(c-b)*(2*u*t)+(goal-c)*(t*t)).Normalized();
+                        Vector2 across = new(-tangent.Y, tangent.X);
+                        float y = Ground(centre.X + p.X, centre.Y + p.Y);
+                        if (n > 0)
+                        {
+                            float step = p.DistanceTo(points[^1]);
+                            if (step < 0.04f || Mathf.Abs(y - lastY) > step * 0.42f) { good = false; break; }
+                            length += step;
+                        }
+                        for (int w = -2; w <= 2; w++)
+                            if (!EntranceClear(centre, p + across * (0.52f * w), kind, huts)) { good = false; break; }
+                        points.Add(p); lastY = y;
+                    }
+                    if (!good || length >= bestLen) continue;
+                    best = points; bestLen = length;
+                }
+            }
+        }
+        return best;
+    }
+}
