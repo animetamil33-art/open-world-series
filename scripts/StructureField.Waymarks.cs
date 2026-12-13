@@ -29,6 +29,16 @@ public partial class StructureField
             var p=new Vector2(rest.Position.X,rest.Position.Z);
             paths.Add(new(){p,p+Vector2.Right*.001f});
         }
+        var trunks=new List<Vector2>();
+        var local=centre-new Vector2((float)WorldOrigin.X,(float)WorldOrigin.Z);
+        int ci=Mathf.FloorToInt(local.X/42f),cj=Mathf.FloorToInt(local.Y/42f);
+        var hits=new List<SpawnRegistry.Hit>();
+        for(int j=cj-1;j<=cj+1;j++)for(int i=ci-1;i<=ci+1;i++)
+        {
+            for(int slot=0;slot<9;slot++) if(NewWorldTerrain.TreePosition(i,j,slot,out var p))trunks.Add(p-local);
+            hits.Clear();SpawnRegistry.Fill(i,j,hits);
+            foreach(var h in hits)if(h.Def.Kind==SpawnKind.AppleTree)trunks.Add(new Vector2(h.X,h.Z)-local);
+        }
         foreach(var link in links)
         {
             var points=link.GetMeta("entrance_points").AsVector2Array();
@@ -47,7 +57,7 @@ public partial class StructureField
                 foreach(float distance in new[]{2.25f,-2.25f,2.75f,-2.75f,3.25f,-3.25f})
                 {
                     var q=points[k]+side*distance;
-                    if(paths.Exists(w=>TrackDistance(q,w)<=1.92f)||!WaymarkClear(centre,q,kind,huts,paths))continue;
+                    if(trunks.Exists(w=>w.DistanceSquaredTo(q)<2.05f*2.05f)||!WaymarkClear(centre,q,kind,huts,paths))continue;
                     post=q;axis=d;break;
                 }
             }
@@ -65,7 +75,7 @@ public partial class StructureField
     {
         var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
         Color wood=new("54382c"), board=new("654837"), paint=new("ffe4ab"), rim=new("a48150");
-        Box(st,new(0,.79f,0),new(.17f,1.90f,.17f),wood);
+        Box(st,new(0,.79f,0),new(.125f,1.90f,.125f),wood);
         Box(st,new(0,.05f,0),new(.41f,.40f,.38f),new Color("7a7668"));
         void Triangle(Vector3 a,Vector3 b,Vector3 c,Color tint)
         {
@@ -77,7 +87,7 @@ public partial class StructureField
             Box(st,new(0,y,0),new(1.36f,.43f,.13f),board);
             foreach(int face in new[]{-1,1})
             {
-                float z=face*.071f;
+                float z=face*.085f;
                 void Flat(float x,float dy,float w,float h,Color c)=>Box(st,new(x,y+dy,z),new(w,h,.012f),c);
                 void Face(float ax,float ay,float bx,float by,float cx,float cy,Color c)
                 {
@@ -91,7 +101,7 @@ public partial class StructureField
                     Face(x-width*.56f,.025f,x+width*.56f,.025f,x,.157f,paint);
                     Flat(x,-.074f,.052f,.094f,board);
                 }
-                float centreIcon=-dir*.21f;
+                float centreIcon=-dir*.30f;
                 if(pair){House(centreIcon-.108f,.166f);House(centreIcon+.108f,.166f);Flat(centreIcon,-.108f,.30f,.025f,rim);}
                 else House(centreIcon,.31f);
                 Flat(dir*.347f,0,.26f,.058f,paint);
