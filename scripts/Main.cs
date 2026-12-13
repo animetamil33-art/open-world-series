@@ -123,6 +123,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsreload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen6",name="probe",seed=7,generator=6,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen7",name="probe",seed=7,generator=7,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslantern")>=0){_world=new WorldStore.WorldEntry{id="probe-lantern",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage")>=0){_world=new WorldStore.WorldEntry{id="probe-village",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0){_world=new WorldStore.WorldEntry{id="probe-ford",name="probe",seed=7,generator=10,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -166,6 +167,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owschunkpersist")>=0)AddChild(new ChunkPersistProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsswim")>=0)AddChild(new SwimProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslantern")>=0)AddChild(new VillageLanternProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage")>=0)AddChild(new VillageLifeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0)AddChild(new FordProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscoast")>=0)AddChild(new CoastProbe{Game=this});

@@ -89,11 +89,47 @@ public partial class StructureField
                 Rotation = new Vector3(0, -ang + Mathf.Pi * 0.5f, 0),   // the open side faces the middle
             };
             holder.AddChild(Hut(hi - lo, Hash(h ^ 0x8F51D3C7UL, k, 11), $"{keyBase}:{k}"));
+            var hutSeed=Hash(h ^ 0x8F51D3C7UL, k, 11);
+            var lantern = HutLantern();
+            // Local +Z faces the village; keep the lamp to one side of the entrance.
+            if ((hutSeed >> 58 & 1UL) == 0)
+                lantern.Position=new Vector3(1.38f,1.96f+(hi-lo)*0.53f,2.96f);
+            else
+            {
+                // The open ruin has no front wall: a short post mounts its lamp instead.
+                lantern.Position=new Vector3(1.65f,0,3.05f);
+                var at=new Vector2(hx,hz)+new Vector2(lantern.Position.X,lantern.Position.Z).Rotated(-holder.Rotation.Y);
+                lantern.Position=new Vector3(lantern.Position.X,Ground(at.X,at.Y)-holder.Position.Y+1.62f,lantern.Position.Z);
+                var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
+                Box(st,new Vector3(0,-.67f,-.18f),new Vector3(.115f,1.91f,.115f),new Color("684a30"));
+                lantern.AddChild(new MeshInstance3D{Mesh=st.Commit(),MaterialOverride=_mat});
+            }
+            holder.AddChild(lantern);
             root.AddChild(holder);
             spots.Add(new Vector2(hx - cx, hz - cz));
         }
         if (spots.Count > 0) root.AddChild(Path(cx, cz, spots, h));
         root.AddChild(VillageLife(new Vector2(cx, cz), kind, spots, h));
+        return root;
+    }
+
+    static ArrayMesh _lanternFrame;
+    static VillageLantern HutLantern()
+    {
+        if(_lanternFrame==null)
+        {
+            var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
+            var iron=new Color("48392f");var bronze=new Color("92734b");
+            Box(st,new Vector3(0,-.032f,0),new Vector3(.37f,.064f,.36f),iron);
+            Box(st,new Vector3(0,.34f,0),new Vector3(.39f,.075f,.38f),bronze);
+            Box(st,new Vector3(0,.388f,0),new Vector3(.24f,.048f,.24f),iron);
+            foreach(float x in new[]{-.145f,.145f})foreach(float z in new[]{-.145f,.145f})
+                Box(st,new Vector3(x,.16f,z),new Vector3(.038f,.33f,.038f),iron);
+            Box(st,new Vector3(0,.42f,-.15f),new Vector3(.05f,.05f,.41f),iron);
+            _lanternFrame=st.Commit();
+        }
+        var root=new VillageLantern {Name="DoorLantern"};
+        root.AddChild(new MeshInstance3D {Mesh=_lanternFrame,MaterialOverride=_mat,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off});
         return root;
     }
 
