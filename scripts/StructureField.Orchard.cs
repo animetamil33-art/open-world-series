@@ -9,7 +9,7 @@ public partial class StructureField
     static readonly string[] OrchardNames = { "red", "green", "golden", "young" };
 
     static readonly Mesh[] OrchardFruitMeshes = new Mesh[4];
-    static readonly Vector3[][] OrchardFruitPoints = {
+    internal static readonly Vector3[][] OrchardFruitPoints = {
         new Vector3[] { new(2.60f,3.75f,0.03f), new(-2.17f,3.09f,0.25f), new(-0.26f,3.98f,-2.17f), new(0.94f,4.25f,2.19f), new(-0.78f,3.20f,2.02f), new(1.62f,3.68f,-1.72f), new(-1.57f,4.20f,-0.92f) },
         new Vector3[] { new(2.29f,3.28f,1.86f), new(-1.22f,3.64f,-2.57f), new(-2.34f,2.92f,1.37f), new(2.28f,3.77f,-2.07f), new(-0.52f,2.71f,2.13f), new(-2.08f,2.82f,-0.55f), new(0.87f,3.39f,2.52f) },
         new Vector3[] { new(-1.19f,2.67f,1.80f), new(1.45f,2.50f,-1.22f), new(-1.49f,2.84f,-1.43f), new(1.22f,2.71f,1.67f), new(-2.06f,2.57f,-0.06f) },
@@ -46,6 +46,9 @@ public partial class StructureField
 
     public static Mesh OrchardMesh(int variant) => OrchardMeshes[variant] ??=
         LoadOrchardMesh($"res://assets/orchard/apple_{OrchardNames[variant]}.glb");
+
+    public static Mesh OrchardFruitMesh(int variant) => OrchardFruitMeshes[variant] ??=
+        LoadOrchardMesh($"res://assets/orchard/fruit_{OrchardNames[variant]}.glb");
 
     static Mesh LoadOrchardMesh(string path)
     {
@@ -88,26 +91,23 @@ public partial class StructureField
     {
         if (!OrchardSites(origin, pts, fords, out var sites, out var centre)) return null;
         var group = new Node3D { Name = "AppleOrchard" };
-        _trailTreeMat ??= new StandardMaterial3D {
-            VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled, Roughness = 1f, MetallicSpecular = 0f,
-        };
         var along = (sites[1] - sites[0]).Normalized();
         void Tree(int variant, Vector2 p, int index)
         {
             var mesh = OrchardMesh(variant);
-            var fruit = OrchardFruitMeshes[variant] ??= LoadOrchardMesh($"res://assets/orchard/fruit_{OrchardNames[variant]}.glb");
+            var fruit = OrchardFruitMesh(variant);
             if (mesh == null || fruit == null) return;
             ulong h = Hash(key, index, 10019);
             var instance = new OrchardTree {
                 Key = $"{key:x16}:{index}",
-                Name = $"Orchard_{OrchardNames[variant]}_{index}", Mesh = mesh, MaterialOverride = _trailTreeMat,
+                Name = $"Orchard_{OrchardNames[variant]}_{index}", Mesh = mesh, MaterialOverride = ImportedTreeMaterial,
+                Scale = Vector3.One * ImportedTreeScale(mesh),
                 Position = new Vector3(p.X, Ground(origin.X+p.X, origin.Y+p.Y)-0.13f, p.Y),
                 Rotation = new Vector3(0, (h & 255UL)/256f*Mathf.Tau, 0),
                 VisibilityRangeEnd = 85f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             };
             instance.SetMeta("orchard_variant", variant);
-            instance.SetFruit(fruit,OrchardFruitPoints[variant],_trailTreeMat,_orchardPicked.GetValueOrDefault(instance.Key));
+            instance.SetFruit(fruit,OrchardFruitPoints[variant],ImportedTreeMaterial,_orchardPicked.GetValueOrDefault(instance.Key));
             group.AddChild(instance);
         }
         for (int i = 0; i < sites.Length; i++)

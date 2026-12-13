@@ -482,6 +482,8 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
     {
         var tree = new ResourceGenerator { Id = id, X = x, Z = z, Name = $"FarTree_{id}",
             Position = new Vector3(x, TerrainNoise.HeightAtFar(x, z), z) };
+        if (WorldSeedManager.GeneratorVersion >= 10)
+            return FinishImportedResource(tree, StructureField.TrailTreeMesh((int)(StructureField.Hash((ulong)(uint)WorldSeedManager.Current,id,101)%12)), 0.30f, 0f);
         tree.Visual = MakeTreeVisual(x, z, false, id);
         tree.AddChild(tree.Visual);
         TreeKey(id,x,z,out float khx,out float khz);
@@ -506,6 +508,12 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
     {
         var tree = new ResourceGenerator { Id = id, X = x, Z = z, Registry = true, Name = $"AppleTree_{id}",
             Position = new Vector3(x, TerrainNoise.HeightAtFar(x, z), z) };
+        if (WorldSeedManager.GeneratorVersion >= 10)
+        {
+            FinishImportedResource(tree, StructureField.OrchardMesh(0), colliderRadius, yaw);
+            AddImportedWildApples(tree, id);
+            return tree;
+        }
         tree.Visual = MakeTreeVisual(x, z, false, id, 4);
         tree.Visual.Scale = Vector3.One * scale;
         tree.Visual.Rotation = new Vector3(0, yaw, 0);
@@ -519,6 +527,41 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         AddApples(tree, id);
         Trees.Add(tree);
         return tree;
+    }
+
+    ResourceGenerator FinishImportedResource(ResourceGenerator tree, Mesh mesh, float radius, float yaw)
+    {
+        tree.ImportedVisual = true;
+        tree.Visual = new Node3D { Rotation = new Vector3(0,yaw==0 ? (float)TerrainNoise.Hash2(tree.Id,101)*Mathf.Tau : yaw,0) };
+        tree.SolidTrunk = new StaticBody3D { CollisionLayer=1, CollisionMask=0 };
+        const float trunkHeight = 2.5f;
+        tree.SolidTrunk.AddChild(new CollisionShape3D { Shape=new CylinderShape3D { Radius=radius, Height=trunkHeight },
+            Position=Vector3.Up*(trunkHeight*0.5f) });
+        tree.Visual.AddChild(new MeshInstance3D { Name="BilalTree", Mesh=mesh, MaterialOverride=StructureField.ImportedTreeMaterial,
+            Scale=Vector3.One*StructureField.ImportedTreeScale(mesh), CastShadow=GeometryInstance3D.ShadowCastingSetting.Off });
+        tree.Visual.AddChild(tree.SolidTrunk);
+        tree.AddChild(tree.Visual);
+        Trees.Add(tree);
+        return tree;
+    }
+
+    static void AddImportedWildApples(ResourceGenerator tree, int id)
+    {
+        tree.Apples = new System.Collections.Generic.List<MeshInstance3D>();
+        var fruit = StructureField.OrchardFruitMesh(0);
+        var points = StructureField.OrchardFruitPoints[0];
+        float scale = StructureField.ImportedTreeScale(StructureField.OrchardMesh(0));
+        // Preserve the exact old apple total and per-tree save key. Only the visible models change.
+        int total = 11 + (int)(TerrainNoise.Hash2(id % 977, 97) * 6);
+        for (int i=0;i<total;i++)
+        {
+            var p = points[i % points.Length];
+            if (i >= points.Length) p = p.Rotated(Vector3.Up, (i / points.Length) * 0.72f) + Vector3.Up * (0.43f * (i / points.Length));
+            var apple = new MeshInstance3D { Mesh=fruit, MaterialOverride=StructureField.ImportedTreeMaterial,
+                Position=p*scale, Scale=Vector3.One*scale, CastShadow=GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd=44f };
+            tree.Visual.AddChild(apple);
+            tree.Apples.Add(apple);
+        }
     }
 
     /// <summary>Fruit sits on the crown shell so it reads from a distance without adding much geometry.</summary>

@@ -144,6 +144,11 @@ public partial class FordProbe : Node
         Check(trees.Select(t => (int)t.GetMeta("tree_variant")).Distinct().Count() >= 6, "streamed trees use varied shapes");
         Check(trees.All(t => !Gen10Terrain.WetD(t.GlobalPosition.X + WorldOrigin.X, t.GlobalPosition.Z + WorldOrigin.Z)
             && t.GetChildCount() == 0), "decoration remains on dry land and adds no collision or harvest logic");
+        var resources = Game.World.Vegetation.Trees.Where(t=>GodotObject.IsInstanceValid(t)).ToList();
+        Check(resources.Count>0 && resources.All(t=>t.ImportedVisual && t.Visual.GetChild(0) is MeshInstance3D m && m.Name=="BilalTree"), "all live resource trees use supplied meshes");
+        Check(resources.All(t=>t.Hp>0 || (!t.Visible && t.SolidTrunk.CollisionLayer==0)), "chopped records do not leave a floating mesh or solid stump");
+        Check(trees.All(t=>Mathf.Abs(t.Scale.Y*t.GetAabb().End.Y-StructureField.ImportedTreeHeight)<0.02f)
+            && resources.All(t=>t.Visual.GetChild(0) is MeshInstance3D m && Mathf.Abs(m.Scale.Y*m.GetAabb().End.Y-StructureField.ImportedTreeHeight)<0.02f), "trail, village and resource trees share the old reference height");
         var beforeShift = trees.ToDictionary(t => t, t => t.GlobalPosition);
         Game.Rebase(4200, 0);
         Check(beforeShift.All(e => e.Key.GlobalPosition.DistanceTo(e.Value - Vector3.Right * 4200f) < 0.002f), "tree placements move with the world origin");
@@ -160,6 +165,7 @@ public partial class FordProbe : Node
                 $"orchard model {v} loads upright in one surface; triangles={(mesh?.GetFaces().Length ?? 0)/3}");
         }
         var stems = orchard.GetChildren().OfType<MeshInstance3D>().ToList();
+        Check(stems.All(t=>Mathf.Abs(t.Scale.Y*t.GetAabb().End.Y-StructureField.ImportedTreeHeight)<0.02f), "orchard models share the same reference height");
         foreach (var t in stems) countByVariant[(int)t.GetMeta("orchard_variant")]++;
         GD.Print($"OWSORCHARD groups red={countByVariant[0]} green={countByVariant[1]} golden={countByVariant[2]} young={countByVariant[3]}");
         Check(countByVariant[0]==1 && countByVariant[1]==1 && countByVariant[2]<=1 && countByVariant[3]>=13 && stems.Count==16
@@ -197,7 +203,7 @@ public partial class FordProbe : Node
             for(int i=0;i<5;i++) await Frame();
             using var shot=Game.GetViewport().GetTexture().GetImage(); shot.SavePng(name);
         }
-        await View(centre-along*17.5f,centre-along*4f,2.5f,"/downloads/b100-orchard-trail.png",true);
+        await View(centre-along*17.5f,centre-along*4f,2.5f,"/downloads/b101-orchard-trail.png",true);
         var target = (OrchardTree)stems[0];
         var other = (OrchardTree)stems[1];
         var targetLogical = Logical(target);
@@ -220,12 +226,12 @@ public partial class FordProbe : Node
             p.Cam.LookAt(aim);
             for(int n=0;n<3;n++) await Frame();
         }
-        await FruitShot("/downloads/b100-harvest-before.png");
+        await FruitShot("/downloads/b101-harvest-before.png");
         Game.SelectedSlot=0;
         int initial=target.Left, bag=Game.Apples, otherCount=other.Left;
         Game.Chop();
         Check(target.Left==initial-1 && Game.Apples==bag+1 && other.Left==otherCount,"one gather hides one fruit on the aimed tree and adds one apple to the bag only");
-        await FruitShot("/downloads/b100-harvest-one-picked.png");
+        await FruitShot("/downloads/b101-harvest-one-picked.png");
         const string orchardPath="user://probe_orchard_harvest.json";
         bool wrote=WorldSaveManager.Save(Game.CollectSave(),orchardPath);
         var harvestSave=WorldSaveManager.Load(orchardPath); DirAccess.RemoveAbsolute(orchardPath);
@@ -240,7 +246,7 @@ public partial class FordProbe : Node
         Game.SelectedSlot=0;
         for(int n=0;n<initial;n++) Game.Chop();
         Check(target.Left==0 && Game.Apples==bag+initial && other.Left==otherCount,"empty tree gives nothing and does not touch a neighbour");
-        await FruitShot("/downloads/b100-harvest-after.png");
+        await FruitShot("/downloads/b101-harvest-after.png");
         GD.Print($"OWSFORDDONE fail={failures}");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }

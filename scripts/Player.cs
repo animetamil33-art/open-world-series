@@ -345,6 +345,7 @@ public partial class Player : CharacterBody3D
         Node node = hit["collider"].AsGodotObject() as Node;
         while (node != null && node is not ResourceGenerator) node = node.GetParent();
         if (node is not ResourceGenerator tree || tree.Hp <= 0 || !tree.Visible) return null;
+        if (tree.ImportedVisual) return tree; // the authored canopy is not a valid target; only its trunk collider is
         if (tree.Visual.GetChild(0) is not MeshInstance3D trunk) return null;
         var inverse = trunk.GlobalTransform.AffineInverse();
         var localOrigin = inverse * origin;

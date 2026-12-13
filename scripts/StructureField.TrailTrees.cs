@@ -26,6 +26,14 @@ public partial class StructureField
         return TrailTreeMeshes[model];
     }
 
+    // Median visible top above ground of the old seed-7 forest near the test trail (5.710 m).
+    public const float ImportedTreeHeight = 5.71f;
+    public static float ImportedTreeScale(Mesh mesh) => ImportedTreeHeight / Mathf.Max(0.01f, mesh.GetAabb().End.Y);
+    public static StandardMaterial3D ImportedTreeMaterial => _trailTreeMat ??= new StandardMaterial3D {
+        VertexColorUseAsAlbedo=true, ShadingMode=BaseMaterial3D.ShadingModeEnum.Unshaded,
+        CullMode=BaseMaterial3D.CullModeEnum.Disabled, Roughness=1f, MetallicSpecular=0f,
+    };
+
     static bool TreeFooting(Vector2 p, float radius)
     {
         float y = Ground(p.X, p.Y);
@@ -37,20 +45,16 @@ public partial class StructureField
         return true;
     }
 
-    static MeshInstance3D PlaceTrailTree(Node3D root, Vector2 origin, Vector2 p, int model, float scale, ulong key)
+    static MeshInstance3D PlaceTrailTree(Node3D root, Vector2 origin, Vector2 p, int model, ulong key)
     {
         var mesh = TrailTreeMesh(model);
         if (mesh == null) return null;
-        _trailTreeMat ??= new StandardMaterial3D {
-            VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled, Roughness = 1f, MetallicSpecular = 0f,
-        };
         var v = p - origin;
         var tree = new MeshInstance3D {
-            Name = $"TrailTree{model + 1:00}", Mesh = mesh, MaterialOverride = _trailTreeMat,
+            Name = $"TrailTree{model + 1:00}", Mesh = mesh, MaterialOverride = ImportedTreeMaterial,
             Position = new Vector3(v.X, Ground(p.X, p.Y) - (model == 10 ? 0.25f : 0.12f), v.Y),
             Rotation = new Vector3(0f, ((key >> 24) & 255UL) / 256f * Mathf.Tau, 0f),
-            Scale = Vector3.One * scale, VisibilityRangeEnd = model == 7 ? 135f : 92f,
+            Scale = Vector3.One * ImportedTreeScale(mesh), VisibilityRangeEnd = model == 7 ? 135f : 92f,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         tree.SetMeta("tree_variant", model);
@@ -87,7 +91,7 @@ public partial class StructureField
                 var p = pts[k] + side * (((h & 8UL) == 0) == (flip == 0) ? 1 : -1) * (small ? 5.6f : 10.5f);
                 if (orchard != null && Array.Exists(orchard, v => p.DistanceSquaredTo(v) < 7f*7f)) continue;
                 if (TrackDistance(p, pts) < (small ? 4.7f : 7.8f) || !TreeFooting(origin + p, 1.9f)) continue;
-                PlaceTrailTree(group, origin, origin + p, model, small ? 0.88f : 1.06f, h);
+                PlaceTrailTree(group, origin, origin + p, model, h);
                 placed++; break;
             }
         }
@@ -109,7 +113,7 @@ public partial class StructureField
             if (orchard != null && Array.Exists(orchard, v => p.DistanceSquaredTo(v) < 8f*8f)) continue;
             if ((track != null && TrackDistance(p, track) < 9f) || placed.Exists(v => p.DistanceSquaredTo(v) < 11f * 11f)
                 || !TreeFooting(origin + p, giant ? 3.8f : 2.0f)) continue;
-            if (PlaceTrailTree(group, origin, p + origin, model, giant ? 1.66f : small ? 0.9f : 1.10f, h) != null) placed.Add(p);
+            if (PlaceTrailTree(group, origin, p + origin, model, h) != null) placed.Add(p);
         }
         if (group.GetChildCount() > 0) root.AddChild(group); else group.Free();
     }
