@@ -247,7 +247,7 @@ void fragment(){
         bool goat = ((q >> 5) & 1UL) == 0;
         var species = goat ? "Goat" : "Hen";
         var model = RoleAnimal.Build(species, out var anim2);
-        var body = model ?? (goat ? GoatBody() : ChickenBody());
+        var body = model;
         var a = new VillageAnimal
         {
             Name = goat ? "Goat" : "Chicken",

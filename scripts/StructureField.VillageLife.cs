@@ -107,7 +107,8 @@ public partial class StructureField
         patchAnchors.AddRange(anchors);
         foreach(var a in anchors)patchAnchors.Add(a+a.Normalized()*3f);
         var animals=new List<(Vector2 Pos,float R)>();
-        int count=3+(int)((key>>16)&1UL);
+        string[] kinds={"Cow","Goat","Hen","Sheep","Rooster"};
+        int count=5+(int)((key>>16)&1UL);
         for(int i=0;i<count;i++)
         {
             Vector2 site=default; float chosen=0f;
@@ -115,8 +116,9 @@ public partial class StructureField
             {
                 if(actors.Exists(p=>p.DistanceSquaredTo(a)<2f*2f))continue;
                 bool inside=kind==ClusterKind.Yard&&Mathf.Max(Mathf.Abs(a.X),Mathf.Abs(a.Y))<4.82f;
-                float body=i==0?1.16f:i==1?.66f:.34f;
-                float r=i==0?1.35f:i==1?1.10f:.67f;
+                var kk=kinds[i%kinds.Length];
+                float body=kk=="Cow"?1.16f:kk=="Goat"?.66f:kk=="Sheep"?.80f:kk=="Rooster"?.42f:.34f;
+                float r=kk=="Cow"?1.35f:kk=="Goat"?1.10f:kk=="Sheep"?1.18f:kk=="Rooster"?.74f:.67f;
                 if(animals.Exists(p=>p.Pos.DistanceSquaredTo(a)<(p.R+r+body)*(p.R+r+body)))continue;
                 bool good=true;
                 for(int n=0;n<12&&good;n++)
@@ -125,11 +127,12 @@ public partial class StructureField
                 site=a;chosen=r;animals.Add((a,r+body));break;
             }
             if(chosen==0)continue;
-            var animal=new VillageAnimal {Name=i==0?"Cow":i==1?"Goat":$"Hen{i-1}",Home=site,
-                Position=new Vector3(site.X,0,site.Y),Speed=i==0?.57f:i==1?.79f:.61f,SafePatchRadius=chosen};
-            var species=i==0?"Cow":i==1?"Goat":"Hen";
-            var model=RoleAnimal.Build(species,out var animalAnim);
-            var bodyNode=model??(i==0?CowBody():i==1?GoatBody():ChickenBody());
+            var species=kinds[i%kinds.Length];
+            string nm=species switch{"Cow"=>"Cow","Goat"=>"Goat","Sheep"=>"Sheep","Rooster"=>"Rooster",_=>$"Hen{i}"};
+            var animal=new VillageAnimal {Name=nm,Home=site,
+                Position=new Vector3(site.X,0,site.Y),Speed=species=="Cow"?.57f:species=="Goat"?.79f:species=="Sheep"?.55f:species=="Rooster"?.66f:.61f,SafePatchRadius=chosen};
+            var model=RoleAnimal.Build(species,((key>>3)&1UL)==1,out var animalAnim);
+            var bodyNode=model;
             animal.Anim=animalAnim;animal.Species=species;
             var acts=RoleAnimal.ActionsFor(species);animal.ActionName=acts[(int)(Hash(key,i,917)%(ulong)acts.Length)];
             animal.AddChild(bodyNode);animal.Init(bodyNode,centre,(int)(Hash(key,i,915)&0x7fffffff));root.AddChild(animal);

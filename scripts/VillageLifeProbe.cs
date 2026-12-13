@@ -27,12 +27,21 @@ public partial class VillageLifeProbe : Node
         if(root==null){GetTree().Quit(1);return;}
         var villagers=root.GetChildren().OfType<RoleVillager>().ToArray();
         var animals=root.GetChildren().OfType<VillageAnimal>().ToArray();
+        foreach(var f in RoleAnimal.AllFiles)
+        {
+            var sc=GD.Load<PackedScene>($"res://assets/animals/{f}.glb");
+            GD.Print($"OWSANIMALLOAD file={f} ok={(sc!=null)}");
+            Check(sc!=null,$"his model {f}.glb loads as a scene");
+        }
+        Check(animals.All(a=>a.GetChildren().OfType<Node3D>().Any(n=>n.Name.ToString().StartsWith("Role_"))),"every animal body is his GLB model, never a fallback");
+        Check(animals.Select(a=>a.Species).Distinct().Count()>=5,"cow, goat, hen, sheep and rooster all present in one village");
+        Check(animals.All(a=>a.Anim!=null&&a.Anim.HasAnimation("Idle")&&a.Anim.HasAnimation("Walk")),"every animal model carries Idle and Walk");
         var kind=(StructureField.ClusterKind)(int)root.GetMeta("life_kind");
         var huts=root.GetMeta("life_huts").AsVector2Array().ToList();
         GD.Print($"OWSLIFE site={centre} kind={kind} villagers={villagers.Length} animals={string.Join(',',animals.Select(a=>a.Name.ToString()))}");
         foreach(var v in villagers)GD.Print($"OWSLIFE {v.Name} route {string.Join(';',v.Route)}");
         foreach(var a in animals)GD.Print($"OWSLIFE {a.Name} home={a.Home} R={a.SafePatchRadius}");
-        Check(villagers.Length==3 && animals.Any(a=>a.Name=="Cow")&&animals.Any(a=>a.Name=="Goat")&&animals.Any(a=>a.Name=="Hen1"),"three role villagers plus cow, goat and hen are present");
+        Check(villagers.Length==3 && animals.Any(a=>a.Name=="Cow")&&animals.Any(a=>a.Name=="Goat")&&animals.Any(a=>a.Name.ToString().StartsWith("Hen")),"three role villagers plus cow, goat and hen are present");
         Check(villagers.Select(v=>v.Role).Distinct().Count()==villagers.Length,"the three roles in a village are different");
         Check(villagers.All(v=>v.Anim!=null && v.Anim.HasAnimation("Idle") && v.Anim.HasAnimation("Walk") && v.Anim.HasAnimation(v.ActionName)),"every villager has Idle, Walk and its own role action");
         foreach(var v in villagers)GD.Print($"OWSLIFE role={v.Role} action={v.ActionName} length={v.ActionLength:F2} scale={((Node3D)v.GetChild(0)).Scale.Y:F3}");
@@ -79,8 +88,10 @@ public partial class VillageLifeProbe : Node
             using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b121-village-walk.png");
             // One eye-height frame per villager, so each is legible.
             var cl=new Vector3(centre.X-(float)WorldOrigin.X,0,centre.Y-(float)WorldOrigin.Z);
+            bool animalsOnly=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimalsonly")>=0;
             foreach(var v in villagers)
             {
+                if(animalsOnly)break;
                 var vp=v.GlobalPosition;
                 var dir=new Vector3(vp.X-cl.X,0,vp.Z-cl.Z);
                 if(dir.LengthSquared()<0.04f)dir=Vector3.Back;

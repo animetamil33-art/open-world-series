@@ -127,7 +127,7 @@ public partial class StructureField
             bool goat = ((qq >> 3) & 1UL) == 0;
             var species = goat ? "Goat" : "Hen";
             var model = RoleAnimal.Build(species, out var anim2);
-            var body = model ?? (goat ? GoatBody() : ChickenBody());
+            var body = model;
             var an = new VillageAnimal
             {
                 Name = goat ? "Goat" : "Chicken",
