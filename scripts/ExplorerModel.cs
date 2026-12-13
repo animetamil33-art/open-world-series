@@ -3,9 +3,9 @@ namespace OpenWorldSeries;
 /// <summary>Original low-poly explorer. Shared real-time model for player and Gear.</summary>
 public partial class ExplorerModel:Node3D
 {
- public Node3D LeftArm,RightArm,LeftLeg,RightLeg,Head;public bool FirstPerson;public float WalkPhase;public int MeshCount;
+ public Node3D LeftArm,RightArm,LeftLeg,RightLeg,Head;public bool FirstPerson;public int VillagerOutfit;public float WalkPhase;public int MeshCount;
  StandardMaterial3D Mat(string c){return new StandardMaterial3D{AlbedoColor=new Color(c),Roughness=.95f};}
- MeshInstance3D Part(Node3D parent,Mesh mesh,Vector3 pos,StandardMaterial3D mat,bool head=false){var m=new MeshInstance3D{Mesh=mesh,Position=pos,MaterialOverride=mat,Layers=(head||(FirstPerson&&(parent==this||((parent.Name=="LeftArm"||parent.Name=="RightArm")&&pos.Y>-.31f))))?2u:1u};parent.AddChild(m);MeshCount++;return m;}
+ MeshInstance3D Part(Node3D parent,Mesh mesh,Vector3 pos,StandardMaterial3D mat,bool head=false){var m=new MeshInstance3D{Mesh=mesh,Position=pos,MaterialOverride=mat,Layers=((head&&VillagerOutfit==0)||(FirstPerson&&(parent==this||((parent.Name=="LeftArm"||parent.Name=="RightArm")&&pos.Y>-.31f))))?2u:1u};parent.AddChild(m);MeshCount++;return m;}
  void Ball(Node3D p,Vector3 at,Vector3 scale,StandardMaterial3D mat,bool head=false){var m=Part(p,new SphereMesh{Radius=1,Height=2,RadialSegments=12,Rings=6},at,mat,head);m.Scale=scale;}
  void Box(Node3D p,Vector3 at,Vector3 size,StandardMaterial3D mat,bool head=false){Part(p,new BoxMesh{Size=size},at,mat,head);}
  void Taper(Node3D p,Vector3 at,float height,float top,float bottom,StandardMaterial3D mat,bool head=false){Part(p,new CylinderMesh{Height=height,TopRadius=top,BottomRadius=bottom,RadialSegments=10},at,mat,head);}
@@ -13,6 +13,21 @@ public partial class ExplorerModel:Node3D
  void Spike(Vector3 root,Vector3 tip,float width,StandardMaterial3D mat){var mid=(root+tip)/2;var m=Part(Head,new CylinderMesh{TopRadius=0,BottomRadius=width,Height=root.DistanceTo(tip),RadialSegments=4},mid,mat,true);var direction=(tip-root).Normalized();m.Quaternion=new Quaternion(Vector3.Up,direction);}
  public override void _Ready(){
  var skin=Mat("f4c6a0");var shade=Mat("d59a79");var hair=Mat("2b2020");var hairLight=Mat("49312a");var coat=Mat("ac3030");var coatEdge=Mat("cc4940");var shirt=Mat("f4efdf");var pants=Mat("403c38");var leather=Mat("73523a");var boot=Mat("624430");var gold=Mat("e8bc65");var scarf=Mat("dc7755");var white=Mat("fffaf0");var eye=Mat("53b6bd");var dark=Mat("162a40");
+ if(VillagerOutfit>0)
+ {
+   var cloth=Mat(VillagerOutfit==1?"d6c299":"638f8d"); var trim=Mat(VillagerOutfit==1?"94684a":"426262");
+   Taper(this,new Vector3(0,1.02f,0),.46f,.21f,.195f,cloth);
+   Box(this,new Vector3(0,.79f,0),new Vector3(.40f,.07f,.28f),trim);
+   Head=Joint("Head",new Vector3(0,1.51f,0));
+   Box(Head,Vector3.Zero,new Vector3(.30f,.34f,.28f),skin,true);
+   Box(Head,new Vector3(0,.13f,.022f),new Vector3(.32f,.13f,.29f),hair,true);
+   for(int side=-1;side<=1;side+=2)
+      Box(Head,new Vector3(side*.066f,.022f,-.144f),new Vector3(.021f,.029f,.012f),dark,true);
+   LeftArm=SimpleArm(-1);RightArm=SimpleArm(1);LeftLeg=SimpleLeg(-1);RightLeg=SimpleLeg(1);
+   return;
+   Node3D SimpleArm(int side){var j=Joint(side<0?"LeftArm":"RightArm",new Vector3(side*.23f,1.22f,0));Taper(j,new Vector3(0,-.12f,0),.31f,.085f,.073f,cloth);Taper(j,new Vector3(0,-.335f,0),.21f,.065f,.057f,skin);return j;}
+   Node3D SimpleLeg(int side){var j=Joint(side<0?"LeftLeg":"RightLeg",new Vector3(side*.102f,.77f,0));Taper(j,new Vector3(0,-.27f,0),.55f,.086f,.065f,pants);Taper(j,new Vector3(0,-.61f,0),.22f,.073f,.073f,boot);Box(j,new Vector3(0,-.726f,-.045f),new Vector3(.15f,.10f,.23f),boot);return j;}
+ }
  // Red-jacket explorer, original geometry guided by the supplied reference.
  Taper(this,new Vector3(0,1.04f,0),.51f,.245f,.21f,coat);Box(this,new Vector3(0,1.065f,-.246f),new Vector3(.16f,.43f,.026f),shirt);Box(this,new Vector3(0,.805f,-.015f),new Vector3(.44f,.065f,.32f),leather);Box(this,new Vector3(0,.81f,-.19f),new Vector3(.085f,.065f,.035f),gold);
  for(int i=-1;i<=1;i+=2){Box(this,new Vector3(i*.14f,1.16f,-.221f),new Vector3(.048f,.31f,.025f),leather);Box(this,new Vector3(i*.14f,1.15f,-.24f),new Vector3(.065f,.06f,.015f),gold);var collar=Part(this,new BoxMesh{Size=new Vector3(.105f,.17f,.05f)},new Vector3(i*.13f,1.285f,-.135f),coatEdge);collar.Rotation=new Vector3(0,0,i*.3f);}

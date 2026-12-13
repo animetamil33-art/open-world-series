@@ -12,6 +12,7 @@ public partial class VillageAnimal : Node3D
     public Vector2 Home = Vector2.Zero;   // where it wanders around, as an offset from the village centre
     public float BaseY;              // the Y of the node it hangs under, so it stands on the real ground
     public float Speed = 0.8f;
+    public float? SafePatchRadius;
 
     Node3D _body;
     Vector2 _target;
@@ -28,7 +29,10 @@ public partial class VillageAnimal : Node3D
     }
 
     Vector2 NextTarget()
-        => Home + new Vector2((float)(_rng.NextDouble() * 2 - 1), (float)(_rng.NextDouble() * 2 - 1)) * Radius;
+    {
+        var pick=new Vector2((float)(_rng.NextDouble()*2-1),(float)(_rng.NextDouble()*2-1));
+        return Home + (SafePatchRadius is float r ? pick.LimitLength()*r : pick*Radius);
+    }
 
     void SnapToGround()
         => Position = new Vector3(Position.X, Gen10Terrain.HeightD(VillageLogical.X + Position.X, VillageLogical.Y + Position.Z) - BaseY, Position.Z);

@@ -93,7 +93,7 @@ public partial class StructureField
             spots.Add(new Vector2(hx - cx, hz - cz));
         }
         if (spots.Count > 0) root.AddChild(Path(cx, cz, spots, h));
-        root.AddChild(Life(cx, cz, h));
+        root.AddChild(VillageLife(new Vector2(cx, cz), kind, spots, h));
         return root;
     }
 
@@ -193,28 +193,6 @@ public partial class StructureField
         a.AddChild(body);
         a.Init(body, new Vector2(cx, cz), (int)(q & 0x7fffffff));
         root.AddChild(a);
-        return root;
-    }
-
-    /// <summary>One or two small animals for the yard: a chicken or a goat, seeded per village.</summary>
-    Node3D Life(float cx, float cz, ulong h)
-    {
-        var root = new Node3D { Name = "Life" };
-        int n = 1 + (int)((h >> 26) & 1UL);
-        for (int k = 0; k < n; k++)
-        {
-            ulong q = Hash(h ^ 0x2545F4914F6CDD1DUL, k, 29);
-            bool goat = ((q >> 3) & 1UL) == 0;
-            var body = goat ? GoatBody() : ChickenBody();
-            var a = new VillageAnimal
-            {
-                Name = goat ? "Goat" : "Chicken",
-                Position = new Vector3(((q >> 8) & 63UL) / 63f * 3.4f - 1.7f, 0, ((q >> 16) & 63UL) / 63f * 3.4f - 1.7f),
-            };
-            a.AddChild(body);
-            a.Init(body, new Vector2(cx, cz), (int)(q & 0x7fffffff));
-            root.AddChild(a);
-        }
         return root;
     }
 
