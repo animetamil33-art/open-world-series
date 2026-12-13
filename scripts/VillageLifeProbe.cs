@@ -78,6 +78,14 @@ public partial class VillageLifeProbe : Node
             for(int n=0;n<8;n++)await F();
             using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b121-village-walk.png");
             var act=villagers.OrderBy(v=>v.GlobalPosition.DistanceTo(p.Cam.GlobalPosition)).First();
+            var near=act.GlobalPosition;
+            var look=new Vector3(near.X,near.Y+0.95f,near.Z);
+            var back=(near-new Vector3(centre.X-(float)WorldOrigin.X,0,centre.Y-(float)WorldOrigin.Z)).Normalized();
+            if(back.LengthSquared()<0.01f)back=Vector3.Back;
+            p.Cam.GlobalPosition=near+back*3.1f+Vector3.Up*1.30f;
+            p.Cam.Fov=60;p.Cam.LookAt(look);
+            for(int n=0;n<10;n++)await F();
+            using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b121-villager-close.png");
             act.ForceAction();
             for(int n=0;n<24;n++)await F();
             GD.Print($"OWSLIFE frame action={act.Role}/{act.ActionName} playing={act.ActionPlaying} anim={act.Anim.CurrentAnimation}");

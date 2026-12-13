@@ -50,10 +50,11 @@ public partial class RoleVillager : Node3D
         }
         // The GLBs carry vertex colours on an unlit material with no texture; Godot imports them
         // flat white, so give every part the same vertex-colour unshaded material the trees use.
-        var mat = new StandardMaterial3D {
-            VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            Roughness = 1f, MetallicSpecular = 0f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        };
+        var mat = new ShaderMaterial { Shader = new Shader { Code = @"
+shader_type spatial;
+render_mode unshaded, specular_disabled;
+void fragment(){ ALBEDO = COLOR.rgb; }
+" } };
         foreach (var mi in node.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
             mi.MaterialOverride = mat;
         var wrapper = new Node3D { Name = $"Role_{role}" };
