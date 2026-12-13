@@ -126,6 +126,66 @@ public partial class FordProbe : Node
         }
         await Shot(sa, ford.A, "/downloads/b98-trail-marker-bank-a.png");
         await Shot(sb, ford.B, "/downloads/b98-trail-marker-bank-b.png");
+        var variants = new int[12];
+        for (int model = 0; model < 12; model++)
+        {
+            var mesh = StructureField.TrailTreeMesh(model);
+            var faces = mesh?.GetFaces();
+            variants[model] = (faces?.Length ?? 0) / 3;
+            Check(mesh != null && mesh.GetSurfaceCount() == 1 && variants[model] > 0 && variants[model] < 5600
+                && mesh.GetAabb().Size.Y > 3.5f, $"tree {model + 1:00} imported upright; triangles={variants[model]}");
+        }
+        var groups = Game.Structs.FindChildren("*Trees", "Node3D", true, false).OfType<Node3D>()
+            .Where(g => g.Name == "TrailTrees" || g.Name == "VillageTrees").ToList();
+        var trees = groups.SelectMany(g => g.GetChildren().OfType<MeshInstance3D>()).ToList();
+        Check(groups.Any(g => g.Name == "TrailTrees") && groups.Any(g => g.Name == "VillageTrees")
+            && groups.All(g => g.GetChildCount() <= (g.Name == "TrailTrees" ? StructureField.MaxTrailTrees : StructureField.MaxVillageTrees)), "trail and field groups exist and stay within their caps");
+        Check(trees.Select(t => (int)t.GetMeta("tree_variant")).Distinct().Count() >= 6, "streamed trees use varied shapes");
+        Check(trees.All(t => !Gen10Terrain.WetD(t.GlobalPosition.X + WorldOrigin.X, t.GlobalPosition.Z + WorldOrigin.Z)
+            && t.GetChildCount() == 0), "decoration remains on dry land and adds no collision or harvest logic");
+        var beforeShift = trees.ToDictionary(t => t, t => t.GlobalPosition);
+        Game.Rebase(4200, 0);
+        Check(beforeShift.All(e => e.Key.GlobalPosition.DistanceTo(e.Value - Vector3.Right * 4200f) < 0.002f), "tree placements move with the world origin");
+        Game.Rebase(-4200, 0);
+        async Task View(Vector2 stand, Vector2 at, string filename, bool measure)
+        {
+            p.Position = Local(stand, G(stand) + 2.60f);
+            await Settle();
+            p.Cam.LookAt(Local(at, G(at) + 2.35f));
+            if (measure)
+            {
+                async Task<string> Sample(bool show)
+                {
+                    foreach (var g in groups) g.Visible = show;
+                    for (int i = 0; i < 8; i++) await Frame();
+                    var draws = new System.Collections.Generic.List<ulong>();
+                    var tris = new System.Collections.Generic.List<ulong>();
+                    for (int i = 0; i < 15; i++)
+                    {
+                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+                        draws.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame));
+                        tris.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame));
+                    }
+                    draws.Sort(); tris.Sort();
+                    return $"draws={draws[7]} tris={tris[7]}";
+                }
+                var no = await Sample(false); var yes = await Sample(true);
+                GD.Print($"OWSFORD RENDER same view off {no}; on {yes}");
+            }
+            for (int i = 0; i < 4; i++) await Frame();
+            using var shot = Game.GetViewport().GetTexture().GetImage();
+            shot.SavePng(filename);
+        }
+        await View(ford.A - ford.Along * 44f + ford.Across * 5f, ford.A + ford.Along * 21f,
+            "/downloads/b99-in-game-trail.png", true);
+        var grove = groups.First(g => g.Name == "VillageTrees" && g.GetChildCount() >= 3);
+        var centre = new Vector2(grove.GlobalPosition.X + (float)WorldOrigin.X, grove.GlobalPosition.Z + (float)WorldOrigin.Z);
+        var choice = grove.GetChildren().OfType<MeshInstance3D>().FirstOrDefault(g => (int)g.GetMeta("tree_variant") == 7)
+            ?? grove.GetChildren().OfType<MeshInstance3D>().First();
+        var aim = new Vector2(choice.GlobalPosition.X + (float)WorldOrigin.X, choice.GlobalPosition.Z + (float)WorldOrigin.Z);
+        var stem = (aim - centre).Normalized();
+        await View(aim - stem * 21f + new Vector2(-stem.Y, stem.X) * 9f, aim,
+            "/downloads/b99-in-game-field.png", false);
         GD.Print($"OWSFORDDONE fail={failures}");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }

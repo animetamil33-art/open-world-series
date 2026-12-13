@@ -67,8 +67,9 @@ public partial class StructureField
 
     /// <summary>The track from this village out to its neighbour, or null when there is no neighbour close
     /// enough, when the other village lays it, or when the ground in between leaves no track to lay.</summary>
-    Node3D VillageTrack(int i, int j, float cx, float cz, ulong h)
+    Node3D VillageTrack(int i, int j, float cx, float cz, ulong h, out List<Vector2> path)
     {
+        path = null;
         if (!TrackPartner(i, j, out int pi, out int pj, out _, out _, out float px, out float pz, out float len))
         { GD.Print($"OWSTRACK {i},{j} no partner"); return null; }
         if (!LaysTrack(i, j, pi, pj)) { GD.Print($"OWSTRACK {i},{j} partner {pi},{pj} lays it"); return null; }
@@ -111,6 +112,8 @@ public partial class StructureField
             }
         }
 
+        path = pts;
+        TrailTrees(root, new Vector2(cx, cz), pts, fords, q);
         int n = 1 + (int)((q >> 20) & 1UL);
         for (int k = 0; k < n; k++)
         {
