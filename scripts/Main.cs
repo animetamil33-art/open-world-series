@@ -133,6 +133,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslantern")>=0){_world=new WorldStore.WorldEntry{id="probe-lantern",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage")>=0){_world=new WorldStore.WorldEntry{id="probe-village",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0){_world=new WorldStore.WorldEntry{id="probe-ford",name="probe",seed=7,generator=10,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
+        WorldRules.TreeDensityFactor = WorldRules.TreeFactorFor(_world);
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
         // Generator 7: the origin has to be known BEFORE any terrain, tree or decor is generated.
         _loadedSave = WorldSaveManager.Load(CurrentSavePath);
@@ -192,6 +193,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsfarcost")>=0)AddChild(new FarWaterCostProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsfarshot")>=0)AddChild(new FarWaterShotProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owssetup")>=0)AddChild(new WorldSetupProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsdensity")>=0)AddChild(new DensityProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0)AddChild(new RebaseProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbiomes")>=0)AddChild(new BiomeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetarget")>=0)AddChild(new TreeTargetProbe{Game=this});

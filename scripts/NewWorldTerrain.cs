@@ -45,7 +45,7 @@ public static class NewWorldTerrain
   float x=i*42+(slot%3)*14+3+(float)Hash(I*3+slot,J,617)*8;
   float z=j*42+(slot/3)*14+3+(float)Hash(I,J*3+slot,631)*8;
   p=new Godot.Vector2(x,z);float h=Height(x,z);
-  return Hash(I*9+slot,J,653)<TreeDensity(x,z,h);
+  return Hash(I*9+slot,J,653)<TreeDensity(x,z,h)*WorldRules.TreeDensityFactor;
  }
  public static float Height(float x,float z)
  {

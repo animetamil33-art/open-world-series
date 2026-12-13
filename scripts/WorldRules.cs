@@ -5,6 +5,9 @@ public static class WorldRules
  public static int CraftCost(WorldStore.WorldEntry w)=>w.mode=="creative"?0:w.difficulty=="easy"?3:w.difficulty=="hard"?8:5;
  public static int ChopDamage(WorldStore.WorldEntry w)=>w.mode=="creative"?99:w.difficulty=="easy"?2:1;
  public const int AxeBonus=2;
+ /// <summary>Difficulty scales tree placement only; terrain, spawn and saves are untouched. Normal is exactly 1 so existing worlds keep their trees.</summary>
+ public static float TreeDensityFactor = 1f;
+ public static float TreeFactorFor(WorldStore.WorldEntry w)=>w.mode=="creative"||w.difficulty=="normal"?1f:w.difficulty=="easy"?3.0f:w.difficulty=="hard"?0.35f:1f;
  public static int AxeCost(WorldStore.WorldEntry w)=>w.mode=="creative"?0:3;
  public static int AxeStoneCost(WorldStore.WorldEntry w)=>w.mode=="creative"?0:2;
  /// <summary>Wood from one hit. Random each time. The axe gives clearly more per hit and needs fewer hits.</summary>
