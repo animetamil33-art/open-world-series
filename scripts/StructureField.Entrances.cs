@@ -5,6 +5,52 @@ namespace OpenWorldSeries;
 
 public partial class StructureField
 {
+    // b118: the trunk-free band along each entrance link, in world coordinates, per cluster.
+    static readonly Dictionary<Vector2I, List<Vector2[]>> _entranceLinks = new();
+    public const float EntranceTrunkRadius = 2.0f;
+    public int EntranceTrunksCleared { get; private set; }
+
+    public static bool EntranceClearance =>
+        System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoclear") < 0;
+
+    public static bool TrunkAllowed(Vector2 worldPoint) =>
+        !EntranceClearance || !NearEntrance(worldPoint, EntranceTrunkRadius);
+
+    static void RegisterEntrance(int i, int j, Vector2[] world)
+    {
+        var key = new Vector2I(i, j);
+        if (!_entranceLinks.TryGetValue(key, out var list)) _entranceLinks[key] = list = new();
+        list.Add(world);
+    }
+
+    public static void DropEntranceLinks(Vector2I key) => _entranceLinks.Remove(key);
+    public static void ResetEntranceLinks() => _entranceLinks.Clear();
+
+    public static float DistanceToEntrance(Vector2 worldPoint)
+    {
+        float best = float.PositiveInfinity;
+        foreach (var list in _entranceLinks.Values)
+            foreach (var poly in list)
+                for (int n = 0; n < poly.Length - 1; n++)
+                {
+                    Vector2 a = poly[n], d = poly[n + 1] - a;
+                    float t = Mathf.Clamp(d.Dot(worldPoint - a) / Mathf.Max(1e-6f, d.LengthSquared()), 0f, 1f);
+                    best = Mathf.Min(best, worldPoint.DistanceTo(a + d * t));
+                }
+        return best;
+    }
+
+    public static bool NearEntrance(Vector2 worldPoint, float radius) => DistanceToEntrance(worldPoint) < radius;
+
+    // Trunks standing in the band go once the village that owns the link is built. Only plain
+    // forest trunks are removed: apple trees, rocks, grass, signs, loot and huts are untouched.
+    void SweepEntranceTrunks(int i, int j)
+    {
+        var stream = Game?.Streamer;
+        if (stream == null) return;
+        EntranceTrunksCleared += stream.ClearTrunksNearEntrances(p => NearEntrance(p, EntranceTrunkRadius));
+    }
+
     // Build on the village's own root so its approach is independent of which village streams first.
     void AddVillageEntrances(Node3D village, int i, int j, Vector2 centre, ClusterKind kind, List<Vector2> huts)
     {
@@ -57,7 +103,14 @@ public partial class StructureField
                     if(!dry[n] && !fords.Exists(f=>n>=f.Start && n<f.End)) {connected=false;break;}
                 node.SetMeta("entrance_connected",connected);
                 village.AddChild(node);
+                if (EntranceClearance && connector.Count > 1)
+                {
+                    var poly = new Vector2[connector.Count];
+                    for (int n = 0; n < connector.Count; n++) poly[n] = centre + connector[n];
+                    RegisterEntrance(i, j, poly);
+                }
             }
+        SweepEntranceTrunks(i, j);
     }
 
     internal static bool EntranceClear(Vector2 centre, Vector2 p, ClusterKind kind, List<Vector2> huts)

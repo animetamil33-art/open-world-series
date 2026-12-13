@@ -53,6 +53,48 @@ public partial class FarTerrainStreamer : Node3D
     /// so a picked plant stays picked after its chunk unloads, after a save and after a reload.</summary>
     private readonly HashSet<int> _pickedPlants = new();
     /// <summary>Probe support: every registry asset currently streamed, in LOGICAL world coordinates.</summary>
+    /// <summary>b118: frees plain forest trunks that sit inside a village entrance band.
+    /// Apple trees (Registry spawns), rocks, grass and structures are left alone.</summary>
+    public int ClearTrunksNearEntrances(System.Func<Vector2,bool> near)
+    {
+        int removed = 0;
+        foreach (var list in _trees.Values)
+            for (int n = list.Count - 1; n >= 0; n--)
+            {
+                var tr = list[n];
+                if (tr == null || !GodotObject.IsInstanceValid(tr)) { list.RemoveAt(n); continue; }
+                if (tr.Registry) continue;
+                var at = new Vector2(tr.X, tr.Z);
+                if (!near(at)) continue;
+                list.RemoveAt(n);
+                _vegetation?.Trees.Remove(tr);
+                int model = (int)(StructureField.Hash((ulong)(uint)WorldSeedManager.Current, tr.Id, 101) % 12UL);
+                GD.Print($"OWSENTRANCETRUNK cleared id={tr.Id} model={StructureField.TrailTreeName(model)} at=({tr.X:F2},{tr.Z:F2}) band={StructureField.DistanceToEntrance(at):F2}m");
+                tr.QueueFree();
+                removed++;
+            }
+        return removed;
+    }
+
+    public void ReportTrunksNear(System.Func<Vector2,float> dist, float radius)
+    {
+        foreach (var list in _trees.Values) foreach (var tr in list)
+        {
+            if (tr == null || !GodotObject.IsInstanceValid(tr) || tr.Registry) continue;
+            float d = dist(new Vector2(tr.X, tr.Z));
+            int model = (int)(StructureField.Hash((ulong)(uint)WorldSeedManager.Current, tr.Id, 101) % 12UL);
+            if (d <= radius) GD.Print($"OWSTRUNKREPORT id={tr.Id} model={StructureField.TrailTreeName(model)} d={d:F2} at=({tr.X:F2},{tr.Z:F2})");
+        }
+    }
+
+    public int TrunksNear(System.Func<Vector2,bool> near)
+    {
+        int n = 0;
+        foreach (var list in _trees.Values) foreach (var tr in list)
+            if (tr != null && GodotObject.IsInstanceValid(tr) && !tr.Registry && near(new Vector2(tr.X, tr.Z))) n++;
+        return n;
+    }
+
     public void RegistrySpawns(List<(int id, float wx, float wz)> into)
     {
         into.Clear();
@@ -366,6 +408,8 @@ public partial class FarTerrainStreamer : Node3D
                     Vector2 rp;bool exists=WorldSeedManager.GeneratorVersion>=2?NewWorldTerrain.TreePosition(k.X,k.Y,slot,out rp):ResourcePosition(k.X,k.Y,out rp);
                     if(!exists)continue;
                     int id=WorldSeedManager.GeneratorVersion>=2?NewWorldTerrain.TreeId(k.X,k.Y,slot):ResourceId(k.X,k.Y);
+                    // b118: no new trunk inside the trunk-free band along a village entrance link.
+                    if(!StructureField.TrunkAllowed(rp))continue;
                     var tr=_vegetation.CreateFarTree(id,rp.X,rp.Y);RestoreTree(tr);mi.AddChild(tr);list.Add(tr);
                     // b73: a streamed tree is a real tree. It keeps its trunk collision and joins the
                     // near tree list, so it can be aimed at, chopped, saved and regrown anywhere in the

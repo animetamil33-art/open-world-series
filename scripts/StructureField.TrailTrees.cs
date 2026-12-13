@@ -14,6 +14,7 @@ public partial class StructureField
     static readonly int[] FieldTrees = { 0, 1, 2, 3, 4, 5, 8, 9, 10 };
     static readonly Mesh[] TrailTreeMeshes = new Mesh[12];
     static StandardMaterial3D _trailTreeMat;
+    public static string TrailTreeName(int model) => TrailTreeFiles[model];
     public static Mesh TrailTreeMesh(int model)
     {
         if (TrailTreeMeshes[model] != null) return TrailTreeMeshes[model];

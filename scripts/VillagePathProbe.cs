@@ -30,6 +30,11 @@ public partial class VillagePathProbe:Node
             Check(a.All(t=>StructureField.EntranceClear(centre,t,kind,huts))&&a.Zip(a.Skip(1),(q,r)=>q.DistanceTo(r)).Max()<1.1f,"connector centerline is dry, clear and continuous");
             Check(e.GetChildCount()==1&&e.GetChild(0) is MeshInstance3D,"connector stays one visual mesh with no collider");
         }
+        int inBand=Game.Streamer.TrunksNear(q=>StructureField.NearEntrance(q,StructureField.EntranceTrunkRadius));
+        bool noclear=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsnoclear")>=0;
+        GD.Print($"OWSPATH trunks_cleared={Game.Structs.EntranceTrunksCleared} in_band={inBand} noclear={noclear}");
+        Game.Streamer.ReportTrunksNear(StructureField.DistanceToEntrance,9f);
+        Check(noclear||inBand==0,$"no forest trunk inside the 2 m entrance band (found {inBand})");
         if(all.Length>0&&DisplayServer.GetName()!="headless")
         {
             var e=all.OrderByDescending(t=>t.GetMeta("entrance_connected").AsBool()).First();
@@ -42,12 +47,13 @@ public partial class VillagePathProbe:Node
             for(int k=0;k<260;k++){await Frame();if(k>18&&stream.Settled&&stream.HasCompleteCoverage(new(p.X,p.Z)))break;}
             Check(stream.Settled&&stream.HasCompleteCoverage(new(p.X,p.Z)),"complete terrain at approach");
             bool before=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspathbefore")>=0;
+
             GD.Print($"OWSPATH selected {e.GetParent().Name}/{e.Name} first={pts[0]} last={pts[^1]} count={pts.Length}");
-            foreach(var item in new[]{(Name:"approach",At:near,Target:c+pts[^1]),(Name:"wide",At:far,Target:c),(Name:"join",At:c+pts[pts.Length/3],Target:c+pts[^1])})
+            foreach(var item in new[]{(Name:before?"approach-old":"approach",At:near,Target:c+pts[^1]),(Name:before?"wide-old":"wide",At:far,Target:c),(Name:before?"join-old":"join",At:c+pts[pts.Length/3],Target:c+pts[^1])})
             {
                 p.Cam.GlobalPosition=L(item.At,H(item.At)+1.70f);p.Cam.Fov=Player.BaseFov;p.Cam.LookAt(L(item.Target,H(item.Target)+.70f));
                 for(int k=0;k<6;k++)await Frame();
-                using var im=Game.GetViewport().GetTexture().GetImage();im.SavePng($"/downloads/b117-{item.Name}-{(before?"before":"after")}.png");
+                using var im=Game.GetViewport().GetTexture().GetImage();im.SavePng($"/downloads/b118-{item.Name}-{(noclear?"before":"after")}.png");
             }
         }
         GD.Print($"OWSPATHDONE pass={pass} fail={fail}");GetTree().Quit(fail==0?0:1);

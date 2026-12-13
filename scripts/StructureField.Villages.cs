@@ -472,7 +472,7 @@ void fragment(){
         var drop = new List<Vector2I>();
         foreach (var k in _villages.Keys)
             if (Mathf.Abs(k.X - ci) > span + 1 || Mathf.Abs(k.Y - cj) > span + 1) drop.Add(k);
-        foreach (var k in drop) { _villages[k]?.QueueFree(); _villages.Remove(k); _fords.Remove(k); }
+        foreach (var k in drop) { _villages[k]?.QueueFree(); _villages.Remove(k); _fords.Remove(k); DropEntranceLinks(k); }
     }
 
     /// <summary>Villages move with the floating origin like the ruins do.</summary>

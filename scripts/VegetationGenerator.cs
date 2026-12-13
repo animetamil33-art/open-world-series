@@ -194,7 +194,7 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
         if(WorldSeedManager.GeneratorVersion>=2)
         {
             for(int j=-5;j<5;j++)for(int i=-5;i<5;i++)for(int slot=0;slot<9;slot++)
-                if(NewWorldTerrain.TreePosition(i,j,slot,out var pos))AddChild(CreateFarTree(NewWorldTerrain.TreeId(i,j,slot),pos.X,pos.Y));
+                if(NewWorldTerrain.TreePosition(i,j,slot,out var pos)&&StructureField.TrunkAllowed(pos))AddChild(CreateFarTree(NewWorldTerrain.TreeId(i,j,slot),pos.X,pos.Y));
         }
 
         // --- decorative bushes: clustered wobbled blobs, organic silhouette ---
