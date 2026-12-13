@@ -332,9 +332,9 @@ public partial class StructureField
         var node = new Node3D { Name = $"Village_{i}_{j}", Position = new Vector3(cx - (float)WorldOrigin.X, 0, cz - (float)WorldOrigin.Z) };
         ulong vh = Hash((ulong)(uint)WorldSeedManager.Current ^ 0x5BE0CD19137E2179UL, i, j);
         node.AddChild(Village(cx, cz, relief, huts, kind, vh, $"c{i}:{j}"));
-        var track = VillageTrack(i, j, cx, cz, vh, out var trail);   // b93: out to the neighbouring village
+        var track = VillageTrack(i, j, cx, cz, vh, out var trail, out var orchard);   // b93: out to the neighbouring village
         if (track != null) node.AddChild(track);
-        VillageTrees(node, new Vector2(cx, cz), vh, trail);
+        VillageTrees(node, new Vector2(cx, cz), vh, trail, orchard);
         AddChild(node);
         _villages[new Vector2I(i, j)] = node;
     }

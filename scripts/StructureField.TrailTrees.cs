@@ -1,4 +1,5 @@
 using Godot;
+using System;
 using System.Collections.Generic;
 
 namespace OpenWorldSeries;
@@ -70,7 +71,7 @@ public partial class StructureField
     }
 
     static void TrailTrees(Node3D root, Vector2 origin, List<Vector2> pts,
-        List<(int Start, int End, Ford Span)> fords, ulong key)
+        List<(int Start, int End, Ford Span)> fords, ulong key, Vector2[] orchard)
     {
         var group = new Node3D { Name = "TrailTrees" };
         int placed = 0;
@@ -84,6 +85,7 @@ public partial class StructureField
             for (int flip = 0; flip < 2; flip++)
             {
                 var p = pts[k] + side * (((h & 8UL) == 0) == (flip == 0) ? 1 : -1) * (small ? 5.6f : 10.5f);
+                if (orchard != null && Array.Exists(orchard, v => p.DistanceSquaredTo(v) < 7f*7f)) continue;
                 if (TrackDistance(p, pts) < (small ? 4.7f : 7.8f) || !TreeFooting(origin + p, 1.9f)) continue;
                 PlaceTrailTree(group, origin, origin + p, model, small ? 0.88f : 1.06f, h);
                 placed++; break;
@@ -92,7 +94,7 @@ public partial class StructureField
         if (group.GetChildCount() > 0) root.AddChild(group); else group.Free();
     }
 
-    static void VillageTrees(Node3D root, Vector2 origin, ulong key, List<Vector2> track)
+    static void VillageTrees(Node3D root, Vector2 origin, ulong key, List<Vector2> track, Vector2[] orchard)
     {
         var group = new Node3D { Name = "VillageTrees" };
         var placed = new List<Vector2>();
@@ -104,6 +106,7 @@ public partial class StructureField
             int model = giant ? 7 : small ? (k % 2 == 0 ? 6 : 11) : FieldTrees[(k + (int)(key & 255UL)) % FieldTrees.Length];
             float r = (giant ? 66f : small ? 25f : 39f) + ((h >> 12) & 255UL) / 255f * 13f;
             var p = Vector2.Right.Rotated(k * 2.39996f + (key & 255UL) / 255f * Mathf.Tau) * r;
+            if (orchard != null && Array.Exists(orchard, v => p.DistanceSquaredTo(v) < 8f*8f)) continue;
             if ((track != null && TrackDistance(p, track) < 9f) || placed.Exists(v => p.DistanceSquaredTo(v) < 11f * 11f)
                 || !TreeFooting(origin + p, giant ? 3.8f : 2.0f)) continue;
             if (PlaceTrailTree(group, origin, p + origin, model, giant ? 1.66f : small ? 0.9f : 1.10f, h) != null) placed.Add(p);

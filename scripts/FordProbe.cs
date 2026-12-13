@@ -147,45 +147,58 @@ public partial class FordProbe : Node
         Game.Rebase(4200, 0);
         Check(beforeShift.All(e => e.Key.GlobalPosition.DistanceTo(e.Value - Vector3.Right * 4200f) < 0.002f), "tree placements move with the world origin");
         Game.Rebase(-4200, 0);
-        async Task View(Vector2 stand, Vector2 at, string filename, bool measure)
+        var orchards = Game.Structs.FindChildren("AppleOrchard", "Node3D", true, false).OfType<Node3D>().ToList();
+        Check(orchards.Count > 0, "streamed orchard found");
+        if (orchards.Count == 0) { GetTree().Quit(1); return; }
+        var orchard = orchards.OrderBy(o => o.GlobalPosition.DistanceSquaredTo(p.Position)).First();
+        int[] countByVariant = {0,0,0,0};
+        for (int v=0;v<4;v++)
         {
-            p.Position = Local(stand, G(stand) + 2.60f);
-            await Settle();
-            p.Cam.LookAt(Local(at, G(at) + 2.35f));
-            if (measure)
-            {
-                async Task<string> Sample(bool show)
-                {
-                    foreach (var g in groups) g.Visible = show;
-                    for (int i = 0; i < 8; i++) await Frame();
-                    var draws = new System.Collections.Generic.List<ulong>();
-                    var tris = new System.Collections.Generic.List<ulong>();
-                    for (int i = 0; i < 15; i++)
-                    {
-                        await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-                        draws.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame));
-                        tris.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame));
-                    }
-                    draws.Sort(); tris.Sort();
-                    return $"draws={draws[7]} tris={tris[7]}";
-                }
-                var no = await Sample(false); var yes = await Sample(true);
-                GD.Print($"OWSFORD RENDER same view off {no}; on {yes}");
-            }
-            for (int i = 0; i < 4; i++) await Frame();
-            using var shot = Game.GetViewport().GetTexture().GetImage();
-            shot.SavePng(filename);
+            var mesh=StructureField.OrchardMesh(v);
+            Check(mesh != null && mesh.GetSurfaceCount()==1 && mesh.GetAabb().Size.Y>3.6f && mesh.GetFaces().Length/3<5000,
+                $"orchard model {v} loads upright in one surface; triangles={(mesh?.GetFaces().Length ?? 0)/3}");
         }
-        await View(ford.A - ford.Along * 44f + ford.Across * 5f, ford.A + ford.Along * 21f,
-            "/downloads/b99-in-game-trail.png", true);
-        var grove = groups.First(g => g.Name == "VillageTrees" && g.GetChildCount() >= 3);
-        var centre = new Vector2(grove.GlobalPosition.X + (float)WorldOrigin.X, grove.GlobalPosition.Z + (float)WorldOrigin.Z);
-        var choice = grove.GetChildren().OfType<MeshInstance3D>().FirstOrDefault(g => (int)g.GetMeta("tree_variant") == 7)
-            ?? grove.GetChildren().OfType<MeshInstance3D>().First();
-        var aim = new Vector2(choice.GlobalPosition.X + (float)WorldOrigin.X, choice.GlobalPosition.Z + (float)WorldOrigin.Z);
-        var stem = (aim - centre).Normalized();
-        await View(aim - stem * 21f + new Vector2(-stem.Y, stem.X) * 9f, aim,
-            "/downloads/b99-in-game-field.png", false);
+        var stems = orchard.GetChildren().OfType<MeshInstance3D>().ToList();
+        foreach (var t in stems) countByVariant[(int)t.GetMeta("orchard_variant")]++;
+        GD.Print($"OWSORCHARD groups red={countByVariant[0]} green={countByVariant[1]} golden={countByVariant[2]} young={countByVariant[3]}");
+        Check(countByVariant[0]==1 && countByVariant[1]==1 && countByVariant[2]<=1 && countByVariant[3]>=13 && stems.Count==16
+            && stems.All(t=>!Gen10Terrain.WetD(t.GlobalPosition.X+WorldOrigin.X,t.GlobalPosition.Z+WorldOrigin.Z) && t.GetChildCount()==0),
+            "paired groups, bounded accents, dry ground, and no interaction");
+        Vector2 Logical(Node3D o) => new(o.GlobalPosition.X+(float)WorldOrigin.X,o.GlobalPosition.Z+(float)WorldOrigin.Z);
+        var centre = Logical(orchard) + (Vector2)orchard.GetMeta("orchard_centre");
+        var along = (Vector2)orchard.GetMeta("orchard_along");
+        var side = new Vector2(-along.Y, along.X);
+        Check(stems.Take(8).All(t => (Logical(t)-centre).Dot(side) < -4.5f) && stems.Skip(8).All(t => (Logical(t)-centre).Dot(side) > 4.5f),
+            "red and green groups are on opposite sides off the walking line");
+        var before = Logical(orchard);
+        Game.Rebase(4200,0);
+        Check(Logical(orchard).DistanceTo(before)<0.002f,"orchard stays in place when world origin shifts");
+        Game.Rebase(-4200,0);
+        async Task View(Vector2 stand, Vector2 target, float y, string name, bool measure)
+        {
+            p.Position = Local(stand, G(stand) + 1.95f);
+            if (measure) await Settle();
+            p.Cam.LookAt(Local(target, G(target)+y));
+            async Task<string> Sample(bool show)
+            {
+                foreach (var o in orchards) o.Visible = show;
+                for (int i=0;i<6;i++) await Frame();
+                var draws = new System.Collections.Generic.List<ulong>(); var tris = new System.Collections.Generic.List<ulong>();
+                for (int i=0;i<15;i++)
+                {
+                    await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+                    draws.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame));
+                    tris.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame));
+                }
+                draws.Sort(); tris.Sort(); return $"draws={draws[7]} tris={tris[7]}";
+            }
+            if(measure) { var no=await Sample(false); var yes=await Sample(true); GD.Print($"OWSORCHARD RENDER same view off {no}; on {yes}"); }
+            for(int i=0;i<5;i++) await Frame();
+            using var shot=Game.GetViewport().GetTexture().GetImage(); shot.SavePng(name);
+        }
+        await View(centre-along*17.5f,centre-along*4f,2.5f,"/downloads/b100-orchard-trail.png",true);
+        await View(centre-along*16f - side*1.65f,Logical(stems[0]),2.95f,"/downloads/b100-orchard-red.png",false);
+        await View(centre-along*5f + side*1.65f,Logical(stems[13]),2.95f,"/downloads/b100-orchard-green.png",false);
         GD.Print($"OWSFORDDONE fail={failures}");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }
