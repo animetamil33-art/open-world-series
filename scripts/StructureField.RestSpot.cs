@@ -56,6 +56,16 @@ public partial class StructureField
             if(dx==0&&dz==0)roadDirs.Add((new Vector2(bx,bz)-centre).Normalized());
             else if(b==vi&&d==vj)roadDirs.Add((new Vector2(ax,az)-centre).Normalized());
         }
+        var trunks=new List<Vector2>();
+        var localCentre=centre-new Vector2((float)WorldOrigin.X,(float)WorldOrigin.Z);
+        int ci=Mathf.FloorToInt(localCentre.X/42f),cj=Mathf.FloorToInt(localCentre.Y/42f);
+        var registry=new List<SpawnRegistry.Hit>();
+        for(int j=cj-1;j<=cj+1;j++)for(int i=ci-1;i<=ci+1;i++)
+        {
+            for(int slot=0;slot<9;slot++) if(NewWorldTerrain.TreePosition(i,j,slot,out var p))trunks.Add(p-localCentre);
+            registry.Clear();SpawnRegistry.Fill(i,j,registry);
+            foreach(var h in registry)if(h.Def.Kind==SpawnKind.AppleTree)trunks.Add(new Vector2(h.X,h.Z)-localCentre);
+        }
         var life=village.GetNodeOrNull<Node3D>("Village/VillageLife");
         if(life!=null)foreach(var n in life.GetChildren())
         {
@@ -74,7 +84,7 @@ public partial class StructureField
                 float along=3.2f+m*.9f, offset=3.15f+.55f*n;
                 var q=dir*along+across*(k==0?offset:-offset);
                 if(roadDirs.Exists(d=>d.Dot(q)>TrackEndGap-1.6f && Mathf.Abs(d.Cross(q))<RestRadius+1.38f))continue;
-                if(!RestCandidate(centre,q,kind,huts,walks))continue;
+                if(trunks.Exists(p=>p.DistanceSquaredTo(q)<3.05f*3.05f)||!RestCandidate(centre,q,kind,huts,walks))continue;
                 float score=offset+Mathf.Abs(along-5.9f)*.52f+(float)((key>>20)&15UL)*.006f*k;
                 if(score>=bestScore)continue;
                 bestScore=score;best=q;face=(dir*along-q).Normalized();
