@@ -178,7 +178,7 @@ public partial class FordProbe : Node
         async Task View(Vector2 stand, Vector2 target, float y, string name, bool measure)
         {
             p.Position = Local(stand, G(stand) + 1.95f);
-            if (measure) for (int i=0;i<25;i++) await Frame();
+            if (measure) await Settle();
             p.Cam.LookAt(Local(target, G(target)+y));
             async Task<string> Sample(bool show)
             {
