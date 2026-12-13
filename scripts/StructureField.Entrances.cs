@@ -51,6 +51,10 @@ public partial class StructureField
                 node.SetMeta("entrance_kind", (int)kind);
                 node.SetMeta("entrance_start", startsHere);
                 node.SetMeta("entrance_inward", inward);
+                bool connected=true;
+                for(int n=0;n<last;n++)
+                    if(!dry[n] && !fords.Exists(f=>n>=f.Start && n<f.End)) {connected=false;break;}
+                node.SetMeta("entrance_connected",connected);
                 village.AddChild(node);
             }
     }

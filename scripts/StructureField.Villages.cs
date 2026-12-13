@@ -343,6 +343,7 @@ public partial class StructureField
         AddVillageEntrances(node, i, j, new Vector2(cx, cz), kind, hutSpots);
         VillageTrees(node, new Vector2(cx, cz), vh, trail, orchard);
         AddRestSpot(node, new Vector2(cx, cz), kind, hutSpots, vh);
+        AddVillageWaymarks(node, new Vector2(cx, cz), kind, hutSpots);
         AddChild(node);
         _villages[new Vector2I(i, j)] = node;
     }
