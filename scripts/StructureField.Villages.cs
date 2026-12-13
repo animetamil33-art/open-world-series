@@ -61,7 +61,9 @@ public partial class StructureField
     Node3D Village(float cx, float cz, float relief, int huts, ClusterKind kind, ulong h, string keyBase, out List<Vector2> spots)
     {
         var root = new Node3D { Name = "Village" };
-        bool warmTops=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsroofbefore")<0;
+        var args=OS.GetCmdlineUserArgs();
+        bool warmTops=Array.IndexOf(args,"--owsroofbefore")<0;
+        int thatchTone=Array.IndexOf(args,"--owsthatchbefore")<0?(int)((h>>44)&3UL):-1;
         spots = new List<Vector2>();
         float centreY = Ground(cx, cz);
         var centre = new Node3D { Position = new Vector3(0, centreY - 0.15f, 0) };
@@ -89,7 +91,15 @@ public partial class StructureField
                 Position = new Vector3(hx - cx, lo - Sink, hz - cz),
                 Rotation = new Vector3(0, -ang + Mathf.Pi * 0.5f, 0),   // the open side faces the middle
             };
-            holder.AddChild(Hut(hi - lo, Hash(h ^ 0x8F51D3C7UL, k, 11), $"{keyBase}:{k}", warmTops));
+            ulong hutKey=Hash(h ^ 0x8F51D3C7UL, k, 11);
+            var hut=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops,thatchTone);
+            if(Array.IndexOf(args,"--owsthatch")>=0)
+            {
+                var baseline=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops);
+                hut.SetMeta("roof_baseline",baseline.GetChild<MeshInstance3D>(0).Mesh);
+                baseline.Free();
+            }
+            holder.AddChild(hut);
             var lantern = HutLantern();
             // These ruins can lose any wall section. Anchor every lantern to its own
             // narrow post outside the opening, instead of relying on a surviving wall.

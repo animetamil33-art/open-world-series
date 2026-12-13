@@ -224,7 +224,7 @@ public partial class StructureField : Node3D
 
     /// <summary>A ruined structure. Two simple shapes: a broken stone hut with a doorway, and a corner ruin.
     /// The walls are solid, and one or two crates stand inside. Nothing is written to the save.</summary>
-    internal Node3D Hut(float relief, ulong h, string key, bool warmTops=false)
+    internal Node3D Hut(float relief, ulong h, string key, bool warmTops=false, int thatchTone=-1)
     {
         var boxes = new List<(Vector3 c, Vector3 s)>();
         var st = new SurfaceTool();
@@ -236,6 +236,7 @@ public partial class StructureField : Node3D
         const float w = 5.2f;
         float full = relief + 2.4f;
         int variant = (int)((h >> 58) & 1UL);
+        int roofStyle=0, roofTriangles=0;
         if (variant == 0)
         {
             // a hut: three walls, and the south side broken open around a doorway with a lintel over it
@@ -254,6 +255,7 @@ public partial class StructureField : Node3D
             WallRow(st, boxes, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w * 0.45f, full * 0.30f, stone, stone2, false, upper);
             Beam(st, new Vector3(0.2f, relief * 0.5f + 0.7f, 0.8f), 3.6f, -0.34f, wood);
         }
+        if(variant==0 && thatchTone>=0) AddHutThatch(st,boxes,relief,thatchTone,out roofStyle,out roofTriangles);
         // rubble fallen off the walls, scattered around the footprint
         for (int k = 0; k < 9; k++)
         {
@@ -270,6 +272,7 @@ public partial class StructureField : Node3D
             EmissionEnabled = true, Emission = new Color(0.11f, 0.11f, 0.11f),
         };
         var root = new Node3D();
+        root.SetMeta("roof_style",roofStyle);root.SetMeta("roof_triangles",roofTriangles);root.SetMeta("roof_tone",thatchTone);
         root.AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = _mat });
         // the walls are solid: one static body carrying a box for every stone block
         if (boxes.Count > 0)
