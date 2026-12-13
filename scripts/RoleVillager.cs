@@ -48,6 +48,14 @@ public partial class RoleVillager : Node3D
             float s = targetHeight / box.Size.Y;
             node.Scale = Vector3.One * s;
         }
+        // The GLBs carry vertex colours on an unlit material with no texture; Godot imports them
+        // flat white, so give every part the same vertex-colour unshaded material the trees use.
+        var mat = new StandardMaterial3D {
+            VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Roughness = 1f, MetallicSpecular = 0f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        foreach (var mi in node.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            mi.MaterialOverride = mat;
         var wrapper = new Node3D { Name = $"Role_{role}" };
         wrapper.AddChild(node);
         if (anim != null)
