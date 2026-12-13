@@ -166,12 +166,40 @@ public partial class Player : CharacterBody3D
         return depth > 0.03f;
     }
 
+    float _wadeDistance;
+    bool _wadeActive, _wadeLeft;
+    public int WadeStepCount { get; private set; }
+    public Vector3 LastWadeStep { get; private set; }
+
+    void ResetWade() { _wadeActive = false; _wadeDistance = 0f; }
+    void WadeStep(Vector3 from, Main main)
+    {
+        Vector2 step = new(Position.X-from.X,Position.Z-from.Z);
+        if (WorldSeedManager.GeneratorVersion<10 || !Grounded || _wasSwimming || Speed<0.2f || step.LengthSquared()<0.000001f
+            || !WaterAt(Position.X,Position.Z,Position.Y,out float level,out float depth) || depth<0.10f || depth>1.20f)
+        { ResetWade(); return; }
+        if (!_wadeActive) { _wadeActive = true; _wadeDistance = 0.45f; }
+        _wadeDistance += step.Length();
+        if (_wadeDistance < 0.80f) return;
+        _wadeDistance = Mathf.Min(0.23f,_wadeDistance-0.80f);
+        _wadeLeft = !_wadeLeft;
+        var dir=step.Normalized();
+        var offset=dir*0.13f+new Vector2(-dir.Y,dir.X)*(_wadeLeft?-0.14f:0.14f);
+        var pos=new Vector3(Position.X+offset.X,level,Position.Z+offset.Y);
+        if (!WaterAt(pos.X,pos.Z,Position.Y,out float footLevel,out _)) { pos.X=Position.X; pos.Z=Position.Z; }
+        else pos.Y=footLevel;
+        WadeStepCount++;
+        LastWadeStep=pos;
+        Fx.Ripple(main,pos+Vector3.Up*0.035f,0.52f,0.54f,0.24f);
+        Fx.Burst(main,pos+Vector3.Up*0.04f,new Color("d7f4f9"),7,1.75f,0.043f,0.36f,Vector3.Up,59f,-8f);
+    }
+
     public override void _Process(double delta)
     {
         UpdateAxe((float)delta);
         SolidContact = false;
         if (GetParent() is Main main && (main.WaitingForSpawnTerrain || main.State != GameState.Game || main.Ui.PauseRoot.Visible || main.Ui.SettingsRoot.Visible || main.Ui.GameExitDlg.Visible || main.Ui.BackpackRoot.Visible))
-        { MoveX = MoveY = 0; WantsJump = false; return; }
+        { MoveX = MoveY = 0; WantsJump = false; ResetWade(); return; }
         float dt = (float)delta;
         Body.Animate(dt,Speed,Grounded,true);
         float kx = MoveX, ky = MoveY;
@@ -196,7 +224,7 @@ public partial class Player : CharacterBody3D
         {
             float up=(FlyUp||WantsJump||Input.IsKeyPressed(Key.Space))?1:0;
             float down=(FlyDown||Input.IsKeyPressed(Key.Shift))?1:0;
-            WantsJump=false;VelY=0;Grounded=false;_wasSwimming=false;
+            WantsJump=false;VelY=0;Grounded=false;_wasSwimming=false;ResetWade();
             float y=Mathf.Clamp(Position.Y+(up-down)*WorldSettings.MoveSpeed*dt,TerrainNoise.HeightAtFar(nx,nz)+WorldSettings.EyeHeight,2200);
             var hit=MoveAndCollide(new Vector3(nx,y,nz)-Position);SolidContact=hit!=null;
             Speed=new Vector2(Position.X-p0.X,Position.Z-p0.Z).Length()/Mathf.Max(dt,.0001f);Rotation=new Vector3(0,Yaw,0);AnimateCamera(dt,kx);return;
@@ -287,6 +315,8 @@ public partial class Player : CharacterBody3D
         Rotation = new Vector3(0, Yaw, 0);
 
         Speed = Mathf.Min(new Vector2(Position.X - p0.X, Position.Z - p0.Z).Length() / Mathf.Max(dt, 0.0001f), WorldSettings.MoveSpeed * 1.3f);
+
+        if (GetParent() is Main wadeMain) WadeStep(p0,wadeMain);
 
         if (landedNow)
         {

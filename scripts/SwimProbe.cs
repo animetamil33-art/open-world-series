@@ -41,6 +41,7 @@ public partial class SwimProbe : Node
         Game.CurrentWorld.clockRunning=false; Game.GameMinutes=790;
         var p=Game.PlayerNode;
         bool sea=Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsseaedge")>=0;
+        bool wadePhoto=Array.IndexOf(OS.GetCmdlineUserArgs(),"--owswadephoto")>=0;
         bool before=Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsedgebefore")>=0;
         bool render=DisplayServer.GetName()!="headless";
         var spot=FindBank(sea,out var dry,out var d);
@@ -65,23 +66,62 @@ public partial class SwimProbe : Node
         string label=sea?"sea":"river", phase=before?"before":"after";
         if(render) using(var image=Game.GetViewport().GetTexture().GetImage())image.SavePng($"/downloads/b105-{label}-land-{phase}.png");
         if (Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsedgephoto")>=0){GetTree().Quit(fail==0?0:1);return;}
+        if (wadePhoto && render)
+        {
+            float t=br;
+            while (t < dry.DistanceTo(spot) && WetDepth(dry+d*t,sea)<0.43f)t+=0.12f;
+            Vector2 wade=dry+d*t;
+            var cam=new Camera3D { Near=0.08f, Far=300f, Fov=58f };
+            AddChild(cam);
+            cam.GlobalPosition=Local(view,G(view)+1.47f);
+            cam.LookAt(Local(wade,Level(wade)+0.46f)); cam.MakeCurrent();
+            p.Position=Local(wade,G(wade)+WorldSettings.EyeHeight);
+            p.Yaw=Yaw(d); p.Pitch=0; p.Grounded=true; p.VelY=0; p.SetProcess(true);
+            for(int n=0;n<60;n++) await Frame();
+            int startStep=p.WadeStepCount;
+            for(int n=0;n<45 && p.WadeStepCount==startStep;n++){p.MoveY=-0.28f; await Frame();}
+            p.MoveY=0;
+            for(int n=0;n<8;n++) await Frame();
+            await ToSignal(RenderingServer.Singleton,RenderingServer.SignalName.FramePostDraw);
+            using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b106-wading-step.png");
+            Check(p.WadeStepCount>startStep && WetDepth(Now(),sea)>0.1f,"live player is in shallow water when the land-side photo captures a step");
+            GetTree().Quit(fail==0?0:1);return;
+        }
         p.Position=Local(dry,G(dry)+WorldSettings.EyeHeight);
         p.Yaw=Yaw(d);p.Pitch=-0.10f;p.Grounded=true;p.VelY=0;p.SetProcess(true);
         bool shallowWalk=false,deepSwim=false; float lowest=99f, shallowSpeed=0, drySpeed=0;
+        int waveSteps=0, deepSteps=-1;
+        bool heights=true, stillPaused=false, noDrySpray=true;
         float maxStep=0, last=p.Position.Y; int deepTicks=0;
         for(int k=0;k<950;k++)
         {
             p.MoveY=-0.78f; await Frame();
             var q=Now();float depth=WetDepth(q,sea),eye=p.Cam.GlobalPosition.Y-Level(q);
+            if(p.WadeStepCount!=waveSteps)
+            {
+                var wp=p.LastWadeStep;
+                var w=new Vector2(wp.X+(float)WorldOrigin.X,wp.Z+(float)WorldOrigin.Z);
+                heights &= Mathf.Abs(wp.Y-Level(w))<0.004f && WetDepth(w,sea)>0f;
+                noDrySpray &= depth>0.05f;
+                waveSteps=p.WadeStepCount;
+            }
+            if(!stillPaused && depth>.30f && depth<.68f && p.WadeStepCount>0)
+            {
+                int prev=p.WadeStepCount; p.MoveY=0;
+                for(int i=0;i<20;i++)await Frame();
+                stillPaused=true; Check(p.WadeStepCount==prev,"stopping in shallow water does not emit any new splashes");
+            }
             if(depth<-.03f && p.Grounded) drySpeed=Mathf.Max(drySpeed,p.Speed);
             if(depth>=0.43f && depth<=0.65f && p.Grounded){shallowWalk=true; shallowSpeed=Mathf.Max(shallowSpeed,p.Speed);}
             if(depth>0.10f) lowest=Mathf.Min(lowest,eye);
             maxStep=Mathf.Max(maxStep,Mathf.Abs(p.Position.Y-last)); last=p.Position.Y;
-            if(depth>=1.34f){deepTicks++;deepSwim|=!p.Grounded; if(deepTicks>=9)break;}
+            if(depth>=1.34f){if(deepSteps<0) deepSteps=p.WadeStepCount; deepTicks++;deepSwim|=!p.Grounded; if(deepTicks>=9)break;}
             if((q-dry).Dot(d)>dry.DistanceTo(spot)+2f)break;
         }
         p.MoveY=0;
         for(int k=0;k<38;k++)await Frame();
+        Check(waveSteps>=2 && heights && noDrySpray,"at least two live steps emit at the actual water surface, never on dry ground");
+        Check(deepSteps>=0 && p.WadeStepCount==deepSteps,"deep swimming emits no new shallow steps");
         float eyeHold=p.Cam.GlobalPosition.Y-Level(Now()),depthHold=WetDepth(Now(),sea);
         GD.Print($"OWSEDGE hold={Now()} depth={depthHold:F2} eye={eyeHold:F2} shallowSpeed={shallowSpeed:F2} drySpeed={drySpeed:F2} minEye={lowest:F2} maxStep={maxStep:F2} grounded={p.Grounded}");
         Check(shallowWalk&&shallowSpeed<drySpeed*.98f,"walks on the shallow bed with reduced speed");
@@ -97,6 +137,11 @@ public partial class SwimProbe : Node
         p.MoveY=0;
         GD.Print($"OWSEDGE exit={Now()} metreFromStart={Now().DistanceTo(dry):F2} depth={WetDepth(Now(),sea):F2} eyeGround={p.Position.Y-G(Now()):F2} grounded={p.Grounded}");
         Check(p.Grounded&&WetDepth(Now(),sea)<-.03f&&Mathf.Abs(p.Position.Y-G(Now())-WorldSettings.EyeHeight)<.11f,"walks back up the bank without jumping or teleporting");
+        int dryCount=p.WadeStepCount;
+        for(int n=0;n<16;n++){p.MoveY=-0.78f; await Frame();}
+        p.MoveY=0;
+        Check(stillPaused && p.WadeStepCount==dryCount && WetDepth(Now(),sea)<0,"after walking onto dry land the step splash stops");
+        GD.Print($"OWSWADE count={p.WadeStepCount} deepOnEntry={deepSteps} dryAfterExit={dryCount}");
         GD.Print($"OWSSWIMDONE pass={pass} fail={fail}"); GetTree().Quit(fail==0?0:1);
     }
 }

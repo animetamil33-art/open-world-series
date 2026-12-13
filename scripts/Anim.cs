@@ -84,7 +84,7 @@ public static class Fx
     }
 
     /// <summary>Expanding, fading ring on the water surface.</summary>
-    public static void Ripple(Node parent, Vector3 pos, float radius = 1.2f)
+    public static void Ripple(Node parent, Vector3 pos, float radius = 1.2f, float duration = 0.8f, float thicknessScale = 1f)
     {
         if (parent == null || !parent.IsInsideTree()) return;
         var mat = new StandardMaterial3D
@@ -102,11 +102,11 @@ public static class Fx
         };
         parent.AddChild(m);
         m.GlobalPosition = pos;
-        m.Scale = new Vector3(0.15f, 1f, 0.15f);
+        m.Scale = new Vector3(0.15f, thicknessScale, 0.15f);
         var tw = m.CreateTween();
         tw.SetParallel(true);
-        tw.TweenProperty(m, "scale", new Vector3(radius, 1f, radius), 0.8).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
-        tw.TweenProperty(mat, "albedo_color:a", 0f, 0.8);
+        tw.TweenProperty(m, "scale", new Vector3(radius, thicknessScale, radius), duration).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+        tw.TweenProperty(mat, "albedo_color:a", 0f, duration);
         tw.Chain().TweenCallback(Callable.From(m.QueueFree));
     }
 
