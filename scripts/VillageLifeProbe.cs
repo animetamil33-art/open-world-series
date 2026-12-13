@@ -91,6 +91,18 @@ public partial class VillageLifeProbe : Node
                 GD.Print($"OWSLIFE shot role={v.Role} dist={p.Cam.GlobalPosition.DistanceTo(vp):F1} dy={p.Cam.GlobalPosition.Y-vp.Y:F2}");
                 using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng($"/downloads/b121-v-{v.Role}.png");
             }
+            {
+                var g12=villagers.FirstOrDefault(x=>x.Role=="guard")??villagers[0];
+                var gp=g12.GlobalPosition;
+                var gd=new Vector3(gp.X-cl.X,0,gp.Z-cl.Z);
+                if(gd.LengthSquared()<0.04f)gd=Vector3.Back;
+                gd=gd.Normalized();
+                p.Cam.GlobalPosition=new Vector3(gp.X+gd.X*11f,gp.Y+1.70f,gp.Z+gd.Z*11f);
+                p.Cam.Fov=62;p.Cam.LookAt(new Vector3(gp.X,gp.Y+0.95f,gp.Z));
+                for(int n=0;n<8;n++)await F();
+                GD.Print($"OWSLIFE shot12 role={g12.Role} dist={p.Cam.GlobalPosition.DistanceTo(gp):F1}");
+                using(var image=Game.GetViewport().GetTexture().GetImage()) image.SavePng("/downloads/b121-guard-12m.png");
+            }
             var act=villagers.OrderBy(v=>v.GlobalPosition.DistanceTo(p.Cam.GlobalPosition)).First();
             var near=act.GlobalPosition;
             var look=new Vector3(near.X,near.Y+0.95f,near.Z);
