@@ -43,6 +43,8 @@ public static class WorldSaveManager
         public Dictionary<string, long> choppedAt { get; set; } = new();
         public Dictionary<string, int> hurt { get; set; } = new();
         public Dictionary<string, int> applesPicked { get; set; } // optional (generator 9): apples taken per tree id; older saves omit it
+        [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, int> orchardApplesPicked { get; set; } // optional, keyed per generated orchard tree, no regrowth
         public Dictionary<string, long> appleRegrowAt { get; set; } // optional: when the next fruit returns, UTC ms
         public int? apples { get; set; } // optional: apples carried; older saves omit it
         public List<string> pickedPlants { get; set; } // optional (b75): ids of flowers and mushrooms already collected; older saves omit it

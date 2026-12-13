@@ -559,6 +559,12 @@ public partial class Main : Node3D
         if (State != GameState.Game || WaitingForSpawnTerrain || Ui.PauseRoot.Visible || Ui.SettingsRoot.Visible || Ui.GameExitDlg.Visible || Ui.BackpackRoot.Visible) return;
         double now=Time.GetTicksMsec()/1000.0;
         if (_strikeDue>=0||now<_strikeLock) return;
+        var orchard = Structs?.AimedOrchard(PlayerNode.Cam, StrikeReach);
+        if (orchard != null)
+        {
+            if (Structs.PickOrchardApple(orchard)) ReceiveApple(orchard.GlobalPosition + Vector3.Up * 2f);
+            return;
+        }
         if (AppleSelected) { EatApple(); return; }
         if (StewSelected) { EatStew(); return; }
         var plant = Streamer?.NearestPlant(PlayerNode.Cam, StrikeReach);
@@ -583,11 +589,15 @@ public partial class Main : Node3D
     {
         var stream = World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar");
         if (stream == null || !stream.PickApple(tr)) { Ui.Say("No apples left on this tree."); return; }
+        ReceiveApple(new Vector3(tr.X, TerrainNoise.HeightAtFar(tr.X, tr.Z) + 2.1f, tr.Z));
+    }
+
+    void ReceiveApple(Vector3 p)
+    {
         Apples++;
         bool slotted=false;for(int i=0;i<9;i++)if(HotbarItems[i]=="apple"){slotted=true;break;}
         if(!slotted)for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="apple";break;}
         PlayerNode.Kick(-0.04f, 0f, 0.05f);
-        var p = new Vector3(tr.X, TerrainNoise.HeightAtFar(tr.X, tr.Z) + 2.1f, tr.Z);
         Fx.Burst(this, p, new Color("c8342a"), 6, 1.4f, 0.06f, 0.5f, Vector3.Up * 0.4f, 120f);
         Ui.Say($"Apple picked ({Apples} in bag)");
         Ui.Reticle.Hit();
@@ -1047,6 +1057,7 @@ public partial class Main : Node3D
             if (tr.Hp <= 0) { d.chopped.Add(tr.Id); d.choppedAt[tr.Id.ToString()] = tr.FelledAtMs; }
             else if (tr.Hp < ResourceGenerator.MaxHp) d.hurt[tr.Id.ToString()] = tr.Hp;
         }
+        d.orchardApplesPicked = Structs?.OrchardSave();
         World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar").WriteResourceSave(d);
         return d;
     }
@@ -1152,7 +1163,7 @@ public partial class Main : Node3D
         if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;
-        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Apples=Mathf.Max(0,d.apples??0);Flowers=Mathf.Max(0,d.flowers??0);Mushrooms=Mathf.Max(0,d.mushrooms??0);Stews=Mathf.Max(0,d.stews??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);Build?.Reset(d.structures);Structs?.Reset(d.openedCrates);
+        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Apples=Mathf.Max(0,d.apples??0);Flowers=Mathf.Max(0,d.flowers??0);Mushrooms=Mathf.Max(0,d.mushrooms??0);Stews=Mathf.Max(0,d.stews??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);Build?.Reset(d.structures);Structs?.Reset(d.openedCrates); Structs?.LoadOrchardSave(d.orchardApplesPicked);
         if (StructureField.Enabled && !d.flying && d.y.HasValue && float.IsFinite(d.y.Value))
         {
             // The same optional Y used by creative flight stores a standing ford position.
@@ -1342,8 +1353,10 @@ public partial class Main : Node3D
             var aimedDoor = aimedPick == null ? Build?.AimedDoor(PlayerNode.Cam, 3.0f) : null;
             if (aimedDoor != null) rt.Target = true;
             var aimedTree = PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach);
-            bool aimedFruit = aimedTree != null && aimedTree.Registry && aimedTree.ApplesLeft > 0;
-            Ui.ChopBtn.Text = (AppleSelected || StewSelected) ? "EAT" : (NearCampfire && Mushrooms >= 2) ? "COOK" : (NearCampfire && Flowers >= 3) ? "DYE" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedFruit ? "PICK" : "CHOP";
+            var orchardTarget = Structs?.AimedOrchard(PlayerNode.Cam, StrikeReach);
+            if (orchardTarget?.Left > 0) rt.Target = true;
+            bool aimedFruit = orchardTarget?.Left > 0 || (aimedTree != null && aimedTree.Registry && aimedTree.ApplesLeft > 0);
+            Ui.ChopBtn.Text = orchardTarget != null ? (orchardTarget.Left > 0 ? "PICK" : "EMPTY") : (AppleSelected || StewSelected) ? "EAT" : (NearCampfire && Mushrooms >= 2) ? "COOK" : (NearCampfire && Flowers >= 3) ? "DYE" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedFruit ? "PICK" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);

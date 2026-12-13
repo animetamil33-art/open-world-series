@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace OpenWorldSeries;
@@ -162,8 +163,8 @@ public partial class FordProbe : Node
         foreach (var t in stems) countByVariant[(int)t.GetMeta("orchard_variant")]++;
         GD.Print($"OWSORCHARD groups red={countByVariant[0]} green={countByVariant[1]} golden={countByVariant[2]} young={countByVariant[3]}");
         Check(countByVariant[0]==1 && countByVariant[1]==1 && countByVariant[2]<=1 && countByVariant[3]>=13 && stems.Count==16
-            && stems.All(t=>!Gen10Terrain.WetD(t.GlobalPosition.X+WorldOrigin.X,t.GlobalPosition.Z+WorldOrigin.Z) && t.GetChildCount()==0),
-            "paired groups, bounded accents, dry ground, and no interaction");
+            && stems.All(t=>!Gen10Terrain.WetD(t.GlobalPosition.X+WorldOrigin.X,t.GlobalPosition.Z+WorldOrigin.Z) && t is OrchardTree tree && tree.Left == tree.Total && tree.Total > 0),
+            "paired groups and dry ground, with visible fruit on each trunk");
         Vector2 Logical(Node3D o) => new(o.GlobalPosition.X+(float)WorldOrigin.X,o.GlobalPosition.Z+(float)WorldOrigin.Z);
         var centre = Logical(orchard) + (Vector2)orchard.GetMeta("orchard_centre");
         var along = (Vector2)orchard.GetMeta("orchard_along");
@@ -177,7 +178,7 @@ public partial class FordProbe : Node
         async Task View(Vector2 stand, Vector2 target, float y, string name, bool measure)
         {
             p.Position = Local(stand, G(stand) + 1.95f);
-            if (measure) await Settle();
+            if (measure) for (int i=0;i<25;i++) await Frame();
             p.Cam.LookAt(Local(target, G(target)+y));
             async Task<string> Sample(bool show)
             {
@@ -197,8 +198,49 @@ public partial class FordProbe : Node
             using var shot=Game.GetViewport().GetTexture().GetImage(); shot.SavePng(name);
         }
         await View(centre-along*17.5f,centre-along*4f,2.5f,"/downloads/b100-orchard-trail.png",true);
-        await View(centre-along*16f - side*1.65f,Logical(stems[0]),2.95f,"/downloads/b100-orchard-red.png",false);
-        await View(centre-along*5f + side*1.65f,Logical(stems[13]),2.95f,"/downloads/b100-orchard-green.png",false);
+        var target = (OrchardTree)stems[0];
+        var other = (OrchardTree)stems[1];
+        var targetLogical = Logical(target);
+        var standNear = targetLogical + side*1.83f;
+        // Same camera for both captures. Point at the trunk to use the real gather action.
+        p.Position = Local(standNear,G(standNear)+1.80f);
+        var aim = target.GlobalPosition+Vector3.Up*1.36f;
+        p.Cam.LookAt(aim);
+        for(int n=0;n<6;n++) await Frame();
+        Check(Game.Structs.AimedOrchard(p.Cam,Game.StrikeReach)==target,"gather ray targets the nearby orchard trunk");
+        void ShotNow(string name) { using var image=Game.GetViewport().GetTexture().GetImage(); image.SavePng(name); }
+        // A wider same-pose view for evidence; restore the trunk aim for every pick.
+        async Task FruitShot(string file)
+        {
+            p.Position = Local(targetLogical+side*3.75f-along*0.9f,G(standNear)+1.95f);
+            p.Cam.LookAt(target.GlobalPosition+Vector3.Up*2.10f);
+            for(int n=0;n<5;n++) await Frame();
+            ShotNow(file);
+            p.Position = Local(standNear,G(standNear)+1.80f);
+            p.Cam.LookAt(aim);
+            for(int n=0;n<3;n++) await Frame();
+        }
+        await FruitShot("/downloads/b100-harvest-before.png");
+        Game.SelectedSlot=0;
+        int initial=target.Left, bag=Game.Apples, otherCount=other.Left;
+        Game.Chop();
+        Check(target.Left==initial-1 && Game.Apples==bag+1 && other.Left==otherCount,"one gather hides one fruit on the aimed tree and adds one apple to the bag only");
+        await FruitShot("/downloads/b100-harvest-one-picked.png");
+        const string orchardPath="user://probe_orchard_harvest.json";
+        bool wrote=WorldSaveManager.Save(Game.CollectSave(),orchardPath);
+        var harvestSave=WorldSaveManager.Load(orchardPath); DirAccess.RemoveAbsolute(orchardPath);
+        Check(wrote && harvestSave?.orchardApplesPicked?.GetValueOrDefault(target.Key)==1,"save carries the individual tree's picked count");
+        Game.Structs.LoadOrchardSave(null);
+        Check(target.Left==initial,"an older save leaves the orchard full");
+        if (harvestSave != null) Game.ApplySave(harvestSave,true);
+        Check(target.Left==initial-1 && Game.Apples==bag+1,"loading restores fruit and bag together");
+        p.Position = Local(standNear,G(standNear)+1.80f);
+        p.Cam.LookAt(aim);
+        await Frame();
+        Game.SelectedSlot=0;
+        for(int n=0;n<initial;n++) Game.Chop();
+        Check(target.Left==0 && Game.Apples==bag+initial && other.Left==otherCount,"empty tree gives nothing and does not touch a neighbour");
+        await FruitShot("/downloads/b100-harvest-after.png");
         GD.Print($"OWSFORDDONE fail={failures}");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }
