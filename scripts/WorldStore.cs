@@ -101,6 +101,25 @@ public static class WorldStore
         idx.current = e.id;
         return e;
     }
+    /// <summary>Remove one world: its index entry, its save file and its preview. Never touches other worlds.</summary>
+    public static bool DeleteWorld(Index idx, string id)
+    {
+        int at = idx.worlds.FindIndex(w => w.id == id);
+        if (at < 0) return false;
+        idx.worlds.RemoveAt(at);
+        foreach (var f in new[] { WorldPath(id), WorldPreview.PathFor(id) })
+            if (FileAccess.FileExists(f)) DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(f));
+        if (idx.worlds.Count == 0)
+        {
+            // Never leave the game with no world: make a fresh one the same way first launch does.
+            var fresh = CreateNew(idx, null, "World 1");
+            idx.current = fresh.id;
+        }
+        else if (idx.current == id) idx.current = idx.worlds[0].id;
+        idx.pendingPlay = false;
+        return SaveIndex(idx);
+    }
+
     /// <summary>Copy saved progress byte-for-byte. Never reads or mutates the live session.</summary>
     public static WorldEntry DuplicateSaved(Index idx,WorldEntry source)
     {

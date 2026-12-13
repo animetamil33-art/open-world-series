@@ -3,7 +3,7 @@ namespace OpenWorldSeries;
 /// <summary>Saved-world card, with separate non-destructive edit/details actions.</summary>
 public partial class WorldCard : Button
 {
- public Button EditButton,DetailsButton;
+ public Button EditButton,DetailsButton,DeleteButton;
  public TextureRect PreviewImage;
  public WorldCard() { }
  public WorldCard(WorldStore.WorldEntry world,bool current,Texture2D thumbnail,string saveText)
@@ -26,7 +26,7 @@ public partial class WorldCard : Button
   var title=new Label{Text=world.name+(current?"  (Current)  ✓":""),TextOverrunBehavior=TextServer.OverrunBehavior.TrimEllipsis,SizeFlagsHorizontal=SizeFlags.ExpandFill,MouseFilter=MouseFilterEnum.Ignore};title.AddThemeFontSizeOverride("font_size",25);words.AddChild(title);
   var last=new Label{Text=saveText,MouseFilter=MouseFilterEnum.Ignore};last.AddThemeFontSizeOverride("font_size",16);last.AddThemeColorOverride("font_color",new Color("d5e9ef"));words.AddChild(last);
   var actions=new HBoxContainer{SizeFlagsVertical=SizeFlags.ShrinkCenter};actions.AddThemeConstantOverride("separation",10);row.AddChild(actions);
-  EditButton=IconButton(1,"Edit world settings");DetailsButton=IconButton(2,"World details");actions.AddChild(EditButton);actions.AddChild(DetailsButton);
+  EditButton=IconButton(1,"Edit world settings");DetailsButton=IconButton(2,"World details");DeleteButton=IconButton(6,"Delete this world");actions.AddChild(EditButton);actions.AddChild(DetailsButton);actions.AddChild(DeleteButton);
  }
  private static Button IconButton(int icon,string hint)
  {

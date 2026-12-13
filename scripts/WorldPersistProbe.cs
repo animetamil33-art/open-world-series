@@ -49,6 +49,40 @@ public partial class WorldPersistProbe : Node
             return;
         }
 
+        if(mode=="delete")
+        {
+            var idx0 = WorldStore.LoadIndex();
+            if(idx0.worlds.Count < 3)
+            {
+                var a=WorldStore.CreateNew(idx0,11111,"Keep");WorldStore.SaveIndex(idx0);
+                var b=WorldStore.CreateNew(idx0,22222,"Junk");WorldStore.SaveIndex(idx0);
+                Game.PopulateWorldsForProbe();
+                idx0 = WorldStore.LoadIndex();
+                GD.Print($"OWSPERSIST seeded {a.name}#{a.seed} and {b.name}#{b.seed}");
+            }
+            GD.Print($"OWSPERSIST before worlds={idx0.worlds.Count} names={string.Join(",",idx0.worlds.Select(w=>w.name+"#"+w.seed))}");
+            for(int i=0;i<10;i++)await F();
+            ui.PlayBtn.EmitSignal(BaseButton.SignalName.Pressed);
+            for(int i=0;i<45;i++)await F();
+            using(var img=Game.GetViewport().GetTexture().GetImage()) img.SavePng("/downloads/b126-worlds.png");
+            var cards = ui.WorldsList.GetChildren().OfType<WorldCard>().ToArray();
+            GD.Print($"OWSPERSIST cards={cards.Length}");
+            var junk = cards[cards.Length-1];
+            string junkId = junk.GetMeta("world_id").AsString();
+            GD.Print($"OWSPERSIST tapping delete on id={junkId} cardText={junk.Text}");
+            Game.AskDeleteWorld(junkId);
+            for(int i=0;i<25;i++)await F();
+            using(var img=Game.GetViewport().GetTexture().GetImage()) img.SavePng("/downloads/b126-delete-confirm.png");
+            var dlg = ui.WorldsRoot.GetChildren().OfType<ConfirmationDialog>().FirstOrDefault(d=>d.Title=="Delete world");
+            GD.Print($"OWSPERSIST dialog visible={(dlg!=null && dlg.Visible)} text='{(dlg!=null?dlg.DialogText.Replace("\n"," "):"")}' focusSafe={(dlg!=null && dlg.GetCancelButton().HasFocus())}");
+            if(dlg!=null) GD.Print($"OWSPERSIST dialogOk='{dlg.OkButtonText}' cancel='{dlg.CancelButtonText}'");
+            Game.ConfirmDeleteWorld();
+            for(int i=0;i<30;i++)await F();
+            using(var img=Game.GetViewport().GetTexture().GetImage()) img.SavePng("/downloads/b126-after-delete.png");
+            var idx1 = WorldStore.LoadIndex();
+            GD.Print($"OWSPERSIST after worlds={idx1.worlds.Count} names={string.Join(",",idx1.worlds.Select(w=>w.name+"#"+w.seed))} junkFileGone={!FileAccess.FileExists(WorldStore.WorldPath(junkId))}");
+            GetTree().Quit(0); return;
+        }
         if(mode=="list")
         {
             var idx = WorldStore.LoadIndex();

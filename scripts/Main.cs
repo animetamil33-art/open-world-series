@@ -1094,6 +1094,8 @@ public partial class Main : Node3D
     }
 
     /// <summary>The PLAY button lists the saved worlds plus NEW WORLD. Picking another world reloads the scene with its seed.</summary>
+    public void PopulateWorldsForProbe() => PopulateWorlds();
+
     private void PopulateWorlds()
     {
         foreach (var c in Ui.WorldsList.GetChildren()){Ui.WorldsList.RemoveChild(c);c.QueueFree();}
@@ -1104,6 +1106,7 @@ public partial class Main : Node3D
             string id=w.id;
             card.Pressed+=()=>PlayWorld(id);
             card.EditButton.Pressed+=()=>OpenWorldSetup(w);
+            card.DeleteButton.Pressed+=()=>AskDeleteWorld(id);
             card.DetailsButton.Pressed+=()=>{Ui.WorldDetails.DialogText=$"{w.name}\nSeed: {w.seed}\n{info}\n\nSaved on this device. No data is changed here.";Ui.WorldDetails.PopupCentered(new Vector2I(420,210));};
             Ui.WorldsList.AddChild(card);
             if(!WorldPreview.HasPreview(w)) AddChild(new WorldPreviewRenderer{World=w,Target=card.PreviewImage});
@@ -1115,6 +1118,41 @@ public partial class Main : Node3D
     {
         _editingWorld=world;Ui.WorldSetup.Open(world??new WorldStore.WorldEntry{name="World "+(_worldIdx.worlds.Count+1)},world==null);
     }
+    private ConfirmationDialog _deleteDlg;
+    private string _deleteId;
+
+    /// <summary>Two steps: the card button asks, and the safe answer has the focus.</summary>
+    public void AskDeleteWorld(string id)
+    {
+        var w = _worldIdx.worlds.Find(x => x.id == id);
+        if (w == null) return;
+        _deleteId = id;
+        if (_deleteDlg == null)
+        {
+            _deleteDlg = new ConfirmationDialog { Title = "Delete world", OkButtonText = "DELETE", CancelButtonText = "KEEP", DialogAutowrap = true };
+            Ui.WorldsRoot.AddChild(_deleteDlg);
+            _deleteDlg.Confirmed += ConfirmDeleteWorld;
+        }
+        _deleteDlg.DialogText = $"Delete \"{w.name}\" (seed {w.seed})?\n\nIts saved progress is erased and this cannot be undone. Your other worlds are not touched.";
+        _deleteDlg.PopupCentered(new Vector2I(560, 250));
+        _deleteDlg.GetCancelButton().CallDeferred(Control.MethodName.GrabFocus);
+    }
+
+    public void ConfirmDeleteWorld()
+    {
+        string id = _deleteId; _deleteId = null;
+        if (string.IsNullOrEmpty(id)) return;
+        bool wasCurrent = id == _world.id;
+        if (!WorldStore.DeleteWorld(_worldIdx, id)) { Ui.Say("Could not delete that world."); return; }
+        if (wasCurrent)
+        {
+            _worldIdx.pendingPlay = true; WorldStore.SaveIndex(_worldIdx);
+            GetTree().ReloadCurrentScene(); return;
+        }
+        PopulateWorlds();
+        Ui.Say("World deleted.");
+    }
+
     public void DuplicateWorld()
     {
         if(_editingWorld==null)return;
