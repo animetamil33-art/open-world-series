@@ -44,7 +44,23 @@ public partial class VillagePathProbe:Node
             foreach(var t in Game.Streamer.TrunkList())
             {
                 float d=StructureField.DistanceToPoly(t.at,poly0);
-                if(d<25f) GD.Print($"OWSBANDTRUNK {e0.Name} id={t.id} model={t.model} d={d:F2} at=({t.at.X:F1},{t.at.Y:F1})");
+                if(d<25f) GD.Print($"OWSBANDTRUNK {e0.Name} id={t.id} model={t.model} d={d:F2} in_corridor={StructureField.InAnyCorridor(t.at)} at=({t.at.X:F1},{t.at.Y:F1})");
+            }
+        }
+        foreach(var e0 in Game.Structs.FindChildren("Entrance_*","Node3D",true,false).OfType<Node3D>())
+        {
+            if(!e0.HasMeta("entrance_points"))continue;
+            var a0=e0.GetMeta("entrance_points").AsVector2Array();var v0=e0.GetParent<Node3D>().GlobalPosition;
+            var c0=new Vector2(v0.X+(float)WorldOrigin.X,v0.Z+(float)WorldOrigin.Z);
+            var A=c0+a0[0];var B=c0+a0[^1];var axis=(B-A);
+            float len=axis.Length();axis/=len;
+            var side=new Vector2(-axis.Y,axis.X);
+            GD.Print($"OWSAXIS {e0.Name} A=({A.X:F1},{A.Y:F1}) B=({B.X:F1},{B.Y:F1}) axis=({axis.X:F3},{axis.Y:F3}) len={len:F2}");
+            foreach(var t in Game.Streamer.TrunkList())
+            {
+                var rel=t.at-A;float along=rel.Dot(axis);float lat=rel.Dot(side);
+                if(Mathf.Abs(along)<40f&&Mathf.Abs(lat)<25f)
+                    GD.Print($"OWSAXIS {e0.Name} id={t.id} model={t.model} along={along:F2} lat={lat:F2} at=({t.at.X:F1},{t.at.Y:F1})");
             }
         }
         var all=Game.Structs.FindChildren("Entrance_*","Node3D",true,false).OfType<Node3D>().Where(e=>e.HasMeta("entrance_points")).ToArray();
@@ -57,8 +73,8 @@ public partial class VillagePathProbe:Node
             Check(a.All(t=>StructureField.EntranceClear(centre,t,kind,huts))&&a.Zip(a.Skip(1),(q,r)=>q.DistanceTo(r)).Max()<1.1f,"connector centerline is dry, clear and continuous");
             Check(e.GetChildCount()==1&&e.GetChild(0) is MeshInstance3D,"connector stays one visual mesh with no collider");
             var poly=new Vector2[a.Length];for(int n=0;n<a.Length;n++)poly[n]=centre+a[n];
-            int inBand=Game.Streamer.TrunksNear(q=>StructureField.DistanceToPoly(q,poly)<StructureField.EntranceTrunkRadius);
-            Check(inBand==0,$"no forest trunk inside the 6 m band at {e.Name} (found {inBand})");
+            int inBand=Game.Streamer.TrunksNear(StructureField.InAnyCorridor);
+            Check(inBand==0,$"no forest trunk inside the sightline corridor at {e.Name} (found {inBand})");
         }
 
         if(all.Length==0||DisplayServer.GetName()=="headless"){GD.Print($"OWSPATHDONE pass={pass} fail={fail}");GetTree().Quit(fail==0?0:1);return;}
