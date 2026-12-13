@@ -245,7 +245,9 @@ void fragment(){
         root.AddChild(PathNode(st));
         ulong q = Hash(h ^ 0x3C6EF372FE94F82BUL, 1, 41);
         bool goat = ((q >> 5) & 1UL) == 0;
-        var body = goat ? GoatBody() : ChickenBody();
+        var species = goat ? "Goat" : "Hen";
+        var model = RoleAnimal.Build(species, out var anim2);
+        var body = model ?? (goat ? GoatBody() : ChickenBody());
         var a = new VillageAnimal
         {
             Name = goat ? "Goat" : "Chicken",
@@ -254,6 +256,7 @@ void fragment(){
             Radius = 1.9f,          // it stays in front of the door, never through a wall
             BaseY = baseY,
         };
+        a.Anim=anim2;a.Species=species;a.ActionName=RoleAnimal.ActionsFor(species)[0];
         a.AddChild(body);
         a.Init(body, new Vector2(cx, cz), (int)(q & 0x7fffffff));
         root.AddChild(a);

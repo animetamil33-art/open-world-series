@@ -125,7 +125,9 @@ public partial class StructureField
             var home = PointAt(t);
             if (!DryGround(cx + home.X, cz + home.Y)) continue;
             bool goat = ((qq >> 3) & 1UL) == 0;
-            var body = goat ? GoatBody() : ChickenBody();
+            var species = goat ? "Goat" : "Hen";
+            var model = RoleAnimal.Build(species, out var anim2);
+            var body = model ?? (goat ? GoatBody() : ChickenBody());
             var an = new VillageAnimal
             {
                 Name = goat ? "Goat" : "Chicken",
@@ -134,7 +136,9 @@ public partial class StructureField
                 Radius = 2.6f,        // it grazes along the track, never off it into a wall
                 BaseY = 0f,           // the village root sits at ground level, so the real ground is its Y
             };
-            an.AddChild(body);
+            an.Anim=anim2;an.Species=species;an.ActionName=RoleAnimal.ActionsFor(species)[0];
+            an.Anim=anim2;an.Species=species;an.ActionName=RoleAnimal.ActionsFor(species)[0];
+        an.AddChild(body);
             an.Init(body, new Vector2(cx, cz), (int)(qq & 0x7fffffff));
             root.AddChild(an);
         }
