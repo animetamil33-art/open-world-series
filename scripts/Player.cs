@@ -26,6 +26,8 @@ public partial class Player : CharacterBody3D
     // generator 10 water: the eye floats this far above the surface while swimming, rises at SwimRise m/s,
     // and the player moves at SwimSpeed of the land speed
     public const float SwimEye = 0.42f, SwimRise = 3.4f, SwimSpeed = 0.6f;
+    const float WadeOnset = 0.12f, SwimEnter = 1.30f, SwimExit = 1.12f;
+    bool _wasSwimming;
     public const float JumpSpeed = 8.2f;
     public const float BaseFov = 68f;
     public bool Flying,FlyDown,FlyUp;
@@ -151,6 +153,19 @@ public partial class Player : CharacterBody3D
 
     public void AddTrauma(float t) => _trauma = Mathf.Min(1f, _trauma + t);
 
+    // Inland water uses the same shoreline test as its mesh; the sea is a separate plane.
+    public bool WaterAt(float x, float z, float eye, out float level, out float depth)
+    {
+        level = WorldSettings.WaterY;
+        depth = 0f;
+        if (WorldSeedManager.GeneratorVersion < 10) return false;
+        if (Gen10Terrain.Wet(x, z, out double river, out _) && river > level) level = (float)river;
+        if ((GetParent() as Main)?.Structs?.FordSurface(x,z,out float deck) == true && eye >= deck + 0.2f)
+            return false;
+        depth = level - GroundHeight(x,z);
+        return depth > 0.03f;
+    }
+
     public override void _Process(double delta)
     {
         UpdateAxe((float)delta);
@@ -181,14 +196,22 @@ public partial class Player : CharacterBody3D
         {
             float up=(FlyUp||WantsJump||Input.IsKeyPressed(Key.Space))?1:0;
             float down=(FlyDown||Input.IsKeyPressed(Key.Shift))?1:0;
-            WantsJump=false;VelY=0;Grounded=false;
+            WantsJump=false;VelY=0;Grounded=false;_wasSwimming=false;
             float y=Mathf.Clamp(Position.Y+(up-down)*WorldSettings.MoveSpeed*dt,TerrainNoise.HeightAtFar(nx,nz)+WorldSettings.EyeHeight,2200);
             var hit=MoveAndCollide(new Vector3(nx,y,nz)-Position);SolidContact=hit!=null;
             Speed=new Vector2(Position.X-p0.X,Position.Z-p0.Z).Length()/Mathf.Max(dt,.0001f);Rotation=new Vector3(0,Yaw,0);AnimateCamera(dt,kx);return;
         }
         var limited=TerrainWalk.Limit(new Vector2(Position.X,Position.Z),new Vector2(nx,nz),GroundHeight);
         nx=limited.X;nz=limited.Y;
-        // ---- vertical motion: terrain-following while grounded, gravity while airborne ----
+        bool wet = WaterAt(nx,nz,Position.Y,out float level,out float depth);
+        if (wet && depth > WadeOnset && Position.Y-WorldSettings.EyeHeight < level+0.12f)
+        {
+            float t = Mathf.Clamp((depth-WadeOnset)/(SwimEnter-WadeOnset),0,1);
+            float pace = Mathf.Lerp(1f,SwimSpeed,t*t*(3f-2f*t));
+            nx = Mathf.Lerp(Position.X,nx,pace);
+            nz = Mathf.Lerp(Position.Z,nz,pace);
+            wet = WaterAt(nx,nz,Position.Y,out level,out depth);
+        }
         float gyNew = GroundHeight(nx, nz) + WorldSettings.EyeHeight;
         bool jump = WantsJump || Input.IsKeyPressed(Key.Space);
         WantsJump = false;
@@ -196,30 +219,26 @@ public partial class Player : CharacterBody3D
         {
             VelY = JumpSpeed;
             Grounded = false;
-            _landDip += 0.07f;               // anticipation crouch before the launch
+            _landDip += 0.07f;
         }
-        if (Grounded && Position.Y - gyNew > 0.9f) { Grounded = false; VelY = 0f; } // stepped off a ledge
+        if (Grounded && Position.Y - gyNew > 0.9f) { Grounded = false; VelY = 0f; }
 
         float ny;
         bool landedNow = false;
         float impact = 0f;
-        // ---- water: swim at the surface instead of walking on the bed ----
-        bool swimming = false;
-        double wlv = 0.0;
-        if (WorldSeedManager.GeneratorVersion >= 10
-            && Gen10Terrain.Wet(nx, nz, out wlv, out _)
-            && Position.Y - WorldSettings.EyeHeight < (float)wlv - 0.10f
-            && (!((GetParent() as Main)?.Structs?.FordSurface(nx, nz, out float deck) ?? false) || Position.Y < deck + 0.2f))
-        {
-            swimming = true;
-            nx = Position.X + (nx - Position.X) * SwimSpeed;
-            nz = Position.Z + (nz - Position.Z) * SwimSpeed;
-        }
+        // Use actual water depth, not the last frame's foot position, with hysteresis at the edge.
+        // The bed-following floor prevents sinking beneath the shallow part while exiting a swim.
+        bool swimming = wet && depth >= (_wasSwimming ? SwimExit : SwimEnter)
+            && (_wasSwimming || Position.Y - WorldSettings.EyeHeight < level - 0.10f);
+        bool fromSwim = _wasSwimming;
+        _wasSwimming = swimming;
         if (swimming)
         {
             VelY = 0f;
             Grounded = false;
-            ny = Mathf.MoveToward(Position.Y, (float)wlv + SwimEye, SwimRise * dt);
+            ny = Mathf.Max(gyNew, Mathf.MoveToward(Position.Y, level + SwimEye, SwimRise * dt));
+            // A spawn/reload already below the surface catches up without momentarily using the bed as a floor.
+            if (Position.Y < level + 0.1f) ny = Mathf.Max(ny, level + 0.1f);
         }
         else if (Grounded)
         {
@@ -236,7 +255,7 @@ public partial class Player : CharacterBody3D
                 ny = gyNew;
                 Grounded = true;
                 VelY = 0f;
-                landedNow = impact > 0.5f;
+                landedNow = !fromSwim && impact > 0.5f;
             }
         }
 

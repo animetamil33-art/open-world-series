@@ -1362,10 +1362,14 @@ public partial class Main : Node3D
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);
             // splash when the player wades into the sea
-            bool wet = TerrainNoise.HeightAtFar(PlayerNode.X, PlayerNode.Z) < WorldSettings.WaterY;
+            float splashLevel = WorldSettings.WaterY;
+            bool wet = WorldSeedManager.GeneratorVersion >= 10
+                ? !PlayerNode.Flying && PlayerNode.WaterAt(PlayerNode.X,PlayerNode.Z,PlayerNode.Position.Y,out splashLevel,out _)
+                    && PlayerNode.Position.Y-WorldSettings.EyeHeight < splashLevel-0.08f
+                : TerrainNoise.HeightAtFar(PlayerNode.X, PlayerNode.Z) < WorldSettings.WaterY;
             if (wet && !_wasInWater)
             {
-                var sp = new Vector3(PlayerNode.X, WorldSettings.WaterY, PlayerNode.Z);
+                var sp = new Vector3(PlayerNode.X, splashLevel, PlayerNode.Z);
                 Fx.Burst(this, sp, new Color("cfe8f5"), 16, 3.5f, 0.08f, 0.7f, Vector3.Up, 60f);
                 Fx.Ripple(this, sp, 1.6f);
             }

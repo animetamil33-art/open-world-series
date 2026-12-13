@@ -1,103 +1,102 @@
 using Godot;
-using System.Linq;
+using System;
+using System.Threading.Tasks;
 
 namespace OpenWorldSeries;
 
-/// <summary>b82 evidence: in a generator-10 river the player swims at the surface instead of walking on the
-/// riverbed or on the old ground height above the water. Checks that he floats with his eye just above the
-/// surface, that he does not sink over time, that he can leave the water onto the bank, and that walking on
-/// dry land is unchanged.</summary>
+// Drive the normal player movement across actual river and ocean edges, with no motion teleports.
 public partial class SwimProbe : Node
 {
     public Main Game;
     int pass, fail;
-    void Check(bool ok, string what) { if (ok) pass++; else fail++; GD.Print($"OWSSWIM {(ok ? "PASS" : "FAIL")} {what}"); }
-
-    async System.Threading.Tasks.Task Frames(int n)
+    void Check(bool ok,string what) { if(ok)pass++;else fail++;GD.Print($"OWSSWIM {(ok?"PASS":"FAIL")} {what}"); }
+    async Task Frame() => await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame);
+    async Task Settle()
     {
-        for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        var s=GetTree().Root.FindChild("TerrainFar",true,false) as FarTerrainStreamer;
+        for(int n=0;n<440;n++)
+        { await Frame(); if(n>=12 && s.Settled && s.HasCompleteCoverage(new(Game.PlayerNode.X,Game.PlayerNode.Z))) return; }
+        Check(false,"terrain coverage settled");
     }
-
-    async System.Threading.Tasks.Task Settle()
+    static float G(Vector2 v)=>Gen10Terrain.HeightD(v.X,v.Y);
+    static float WetDepth(Vector2 v,bool sea)
+        => sea ? WorldSettings.WaterY-G(v) : Gen10Terrain.WetD(v.X,v.Y) ? (float)(Gen10Terrain.Level(v.X,v.Y)-Gen10Terrain.DryBelow-Gen10Terrain.BankDrop)-G(v) : -1f;
+    static Vector2 FindBank(bool sea,out Vector2 inland,out Vector2 direction)
     {
-        var stream = GetTree().Root.FindChild("TerrainFar", true, false) as FarTerrainStreamer;
-        for (int i = 0; i < 120; i++)
+        if (!sea)
         {
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-            if (stream == null) continue;
-            if (stream.Settled && stream.HasCompleteCoverage(new Vector2(Game.PlayerNode.X, Game.PlayerNode.Z))) break;
+            inland=new Vector2(-3010.222f,787.2218f); direction=new Vector2(-0.70710677f,0.70710677f);
+            return new Vector2(-3018f,795f);
         }
-        await Frames(6);
+        // Verified seed-7 coast: use the same radial profile measured by CoastProbe.
+        var shore=new Vector2(-994f,-3709f);
+        direction=shore.Normalized();
+        inland=shore-direction*22f;
+        return shore+direction*28f;
     }
-
     public override async void _Ready()
     {
-        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-        Game.SetState(GameState.Game);
-        Game.DropSpawnCover();
-        var p = Game.PlayerNode;
-        await Settle();
-
-        // nearest water with some depth to the sampled point
-        float wx = 0, wz = 0; bool got = false; double best = 0;
-        for (float dz = -300; dz <= 300; dz += 6)
-            for (float dx = -300; dx <= 300; dx += 6)
-            {
-                float x = -1480f + dx, z = 240f + dz;
-                if (Gen10Terrain.Wet(x, z, out _, out double d) && d > best) { best = d; wx = x; wz = z; got = true; }
-            }
-        if (!got) { GD.Print("OWSSWIM FAIL no water found"); GD.Print("OWSSWIMDONE pass=0 fail=1"); GetTree().Quit(1); return; }
-
-        float wl = Gen10Terrain.WaterLevel(wx, wz);
-        float bed = Gen10Terrain.Height(wx, wz);
-        GD.Print($"OWSSWIM water=({wx:F0},{wz:F0}) level={wl:F2} bed={bed:F2} depth={wl - bed:F2} eyeHeight={WorldSettings.EyeHeight}");
-        Check(wl - bed > 1.2f, "the test spot has water deeper than 1.2 m, so swimming is not just standing");
-
-        // walk into the river: feet below the surface, so he should swim up to it and stay there
-        p.Position = new Vector3(wx - (float)WorldOrigin.X, bed + WorldSettings.EyeHeight, wz - (float)WorldOrigin.Z);
-        p.SetProcess(true);
-        await Frames(50);
-        using (var im = Game.GetViewport().GetTexture().GetImage()) im.SavePng("/downloads/b82-swim.png");
-        float eye = p.Position.Y;
-        GD.Print($"OWSSWIM swim eye={eye:F2} level={wl:F2} above={eye - wl:F2} bedEye={bed + WorldSettings.EyeHeight:F2} grounded={p.Grounded}");
-        Check(eye > wl + 0.05f, "he floats above the water surface, not on the bed");
-        Check(eye < wl + 1.2f, "he floats at the surface rather than being lifted out of the water");
-        Check(!p.Grounded, "he is swimming, not grounded");
-
-        await Frames(70);
-        float eye2 = p.Position.Y;
-        GD.Print($"OWSSWIM hold eye={eye2:F2} drift={eye2 - eye:F2}");
-        Check(Mathf.Abs(eye2 - (wl + Player.SwimEye)) < 0.25f, "he holds the surface instead of sinking or climbing out");
-
-        // get out: step him to the shore over a few frames, the way walking out does
-        float shoreX = wx, shoreZ = wz;
-        for (float r = 1; r < 80; r += 1f)
+        await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);
+        Game.SetState(GameState.Game); Game.DropSpawnCover();
+        Game.CurrentWorld.clockRunning=false; Game.GameMinutes=790;
+        var p=Game.PlayerNode;
+        bool sea=Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsseaedge")>=0;
+        bool before=Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsedgebefore")>=0;
+        bool render=DisplayServer.GetName()!="headless";
+        var spot=FindBank(sea,out var dry,out var d);
+        GD.Print($"OWSEDGE terrain={(sea?"sea":"river")} start={dry} deep={spot} dir={d} depth={WetDepth(spot,sea):F2}");
+        if(d==Vector2.Zero || WetDepth(spot,sea)<1.34f || WetDepth(dry,sea)>0f){ Check(false,"a dry-to-deep line was found"); GetTree().Quit(1);return; }
+        Vector3 Local(Vector2 v,float y)=>new(v.X-(float)WorldOrigin.X,y,v.Y-(float)WorldOrigin.Z);
+        Vector2 Now()=>new(p.X+(float)WorldOrigin.X,p.Z+(float)WorldOrigin.Z);
+        float Level(Vector2 v)=>sea?WorldSettings.WaterY:(float)(Gen10Terrain.Level(v.X,v.Y)-Gen10Terrain.DryBelow-Gen10Terrain.BankDrop);
+        float Yaw(Vector2 v)=>Mathf.Atan2(-v.X,-v.Y);
+        p.SetProcess(false);
+        float br=0;
+        while(br<dry.DistanceTo(spot) && WetDepth(dry+d*br,sea)<=0.02f)br+=0.25f;
+        var side=new Vector2(-d.Y,d.X);
+        var view=dry+d*(br-5.5f)-side*2.6f;
+        if(WetDepth(view,sea)>0) view=dry;
+        p.Position=Local(view,G(view)+2.5f);
+        if(render) await Settle();
+        GD.Print($"OWSEDGE cameraAt={view} signedWaterDepth={WetDepth(view,sea):F2}");
+        var aim=dry+d*(br+4.2f)+side*5.2f;
+        p.Cam.LookAt(Local(aim,Level(aim)+0.26f));
+        for(int n=0;n<6;n++)await Frame();
+        string label=sea?"sea":"river", phase=before?"before":"after";
+        if(render) using(var image=Game.GetViewport().GetTexture().GetImage())image.SavePng($"/downloads/b105-{label}-land-{phase}.png");
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsedgephoto")>=0){GetTree().Quit(fail==0?0:1);return;}
+        p.Position=Local(dry,G(dry)+WorldSettings.EyeHeight);
+        p.Yaw=Yaw(d);p.Pitch=-0.10f;p.Grounded=true;p.VelY=0;p.SetProcess(true);
+        bool shallowWalk=false,deepSwim=false; float lowest=99f, shallowSpeed=0, drySpeed=0;
+        float maxStep=0, last=p.Position.Y; int deepTicks=0;
+        for(int k=0;k<950;k++)
         {
-            float x = wx + r, z = wz;
-            if (!Gen10Terrain.Wet(x, z, out _, out _) && Gen10Terrain.Height(x, z) > wl) { shoreX = x; shoreZ = z; break; }
+            p.MoveY=-0.78f; await Frame();
+            var q=Now();float depth=WetDepth(q,sea),eye=p.Cam.GlobalPosition.Y-Level(q);
+            if(depth<-.03f && p.Grounded) drySpeed=Mathf.Max(drySpeed,p.Speed);
+            if(depth>=0.43f && depth<=0.65f && p.Grounded){shallowWalk=true; shallowSpeed=Mathf.Max(shallowSpeed,p.Speed);}
+            if(depth>0.10f) lowest=Mathf.Min(lowest,eye);
+            maxStep=Mathf.Max(maxStep,Mathf.Abs(p.Position.Y-last)); last=p.Position.Y;
+            if(depth>=1.34f){deepTicks++;deepSwim|=!p.Grounded; if(deepTicks>=9)break;}
+            if((q-dry).Dot(d)>dry.DistanceTo(spot)+2f)break;
         }
-        for (float t = 0; t <= 1.25f; t += 0.1f)
+        p.MoveY=0;
+        for(int k=0;k<38;k++)await Frame();
+        float eyeHold=p.Cam.GlobalPosition.Y-Level(Now()),depthHold=WetDepth(Now(),sea);
+        GD.Print($"OWSEDGE hold={Now()} depth={depthHold:F2} eye={eyeHold:F2} shallowSpeed={shallowSpeed:F2} drySpeed={drySpeed:F2} minEye={lowest:F2} maxStep={maxStep:F2} grounded={p.Grounded}");
+        Check(shallowWalk&&shallowSpeed<drySpeed*.98f,"walks on the shallow bed with reduced speed");
+        Check(deepSwim&&!p.Grounded&&depthHold>=1.28f&&Mathf.Abs(eyeHold-Player.SwimEye)<.23f,"floats at the deep surface instead of walking underwater");
+        Check(lowest>=.08f && maxStep<.50f,"water entry stays above the surface without a large height snap");
+        if(render) using(var image=Game.GetViewport().GetTexture().GetImage())image.SavePng($"/downloads/b105-{label}-in-water-{phase}.png");
+        p.Yaw=Yaw(-d);
+        for(int k=0;k<1050;k++)
         {
-            float x = Mathf.Lerp(wx, shoreX, t);
-            p.Position = new Vector3(x - (float)WorldOrigin.X, p.Position.Y, wz - (float)WorldOrigin.Z);
-            await Frames(2);
+            p.MoveY=-0.78f;await Frame();
+            if((Now()-dry).Dot(d)<1.1f && WetDepth(Now(),sea)<-.03f && p.Grounded)break;
         }
-        await Frames(30);
-        // he ends a little past the shore, so the expected height is the ground under HIM, in world coordinates
-        float hisX = p.Position.X + (float)WorldOrigin.X, hisZ = p.Position.Z + (float)WorldOrigin.Z;
-        float shoreGround = Gen10Terrain.HeightD(hisX, hisZ);
-        GD.Print($"OWSSWIM out at=({hisX:F0},{hisZ:F0}) eye={p.Position.Y:F2} ground+eye={shoreGround + WorldSettings.EyeHeight:F2} grounded={p.Grounded}");
-        Check(p.Grounded && Mathf.Abs(p.Position.Y - (shoreGround + WorldSettings.EyeHeight)) < 0.45f, "he gets out onto the bank and stands on it");
-
-        // dry land far from the river is unchanged
-        float dx2 = shoreX + 60f;
-        float g2 = Gen10Terrain.Height(dx2, shoreZ);
-        p.Position = new Vector3(dx2 - (float)WorldOrigin.X, g2 + WorldSettings.EyeHeight + 0.4f, shoreZ - (float)WorldOrigin.Z);
-        await Frames(45);
-        GD.Print($"OWSSWIM land at=({dx2:F0},{shoreZ:F0}) eye={p.Position.Y:F2} expected={g2 + WorldSettings.EyeHeight:F2} grounded={p.Grounded}");
-        Check(Mathf.Abs(p.Position.Y - (g2 + WorldSettings.EyeHeight)) < 0.35f, "walking on dry land is unchanged");
-
-        GD.Print($"OWSSWIMDONE pass={pass} fail={fail}");
-        GetTree().Quit(fail == 0 ? 0 : 1);
+        p.MoveY=0;
+        GD.Print($"OWSEDGE exit={Now()} metreFromStart={Now().DistanceTo(dry):F2} depth={WetDepth(Now(),sea):F2} eyeGround={p.Position.Y-G(Now()):F2} grounded={p.Grounded}");
+        Check(p.Grounded&&WetDepth(Now(),sea)<-.03f&&Mathf.Abs(p.Position.Y-G(Now())-WorldSettings.EyeHeight)<.11f,"walks back up the bank without jumping or teleporting");
+        GD.Print($"OWSSWIMDONE pass={pass} fail={fail}"); GetTree().Quit(fail==0?0:1);
     }
 }
