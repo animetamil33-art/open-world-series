@@ -93,9 +93,10 @@ public partial class StructureField
             };
             ulong hutKey=Hash(h ^ 0x8F51D3C7UL, k, 11);
             var hut=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops,thatchTone);
-            if(Array.IndexOf(args,"--owsthatch")>=0)
+            bool materialProbe=Array.IndexOf(args,"--owsstraw")>=0;
+            if(materialProbe||Array.IndexOf(args,"--owsthatch")>=0)
             {
-                var baseline=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops);
+                var baseline=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops,materialProbe?thatchTone:-1,false);
                 hut.SetMeta("roof_baseline",baseline.GetChild<MeshInstance3D>(0).Mesh);
                 baseline.Free();
             }

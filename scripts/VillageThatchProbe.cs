@@ -14,6 +14,7 @@ public partial class VillageThatchProbe:Node
     public override async void _Ready()
     {
         await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);
+        bool straw=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstraw")>=0;
         int baked=0,shortened=0,skipped=0;
         for(ulong h=1;h<100;h++)
         {
@@ -24,6 +25,13 @@ public partial class VillageThatchProbe:Node
             var ma=a.GetChild<MeshInstance3D>(0).Mesh;var mb=b.GetChild<MeshInstance3D>(0).Mesh;
             int shape=(int)b.GetMeta("roof_style"),extra=Tris(mb)-Tris(ma);
             if(shape==0)skipped++;else if(shape==1)baked++;else shortened++;
+            if(straw&&shape>0)
+            {
+                var legacy=Game.Structs.Hut(relief,key,"thatch-probe",true,(int)h%4,false);
+                var lm=legacy.GetChild<MeshInstance3D>(0).Mesh;
+                if((int)legacy.GetMeta("roof_style")!=shape||Tris(lm)>=Tris(mb)||lm.GetSurfaceCount()!=mb.GetSurfaceCount())Check(false,$"straw variant {h} changed the roof decision or surfaces");
+                legacy.Free();
+            }
             var aa=a.GetNode<StaticBody3D>("RuinBody").GetChildren().OfType<CollisionShape3D>();
             var bb=b.GetNode<StaticBody3D>("RuinBody").GetChildren().OfType<CollisionShape3D>();
             bool collision=aa.Select(c=>(c.Position,((BoxShape3D)c.Shape).Size)).SequenceEqual(bb.Select(c=>(c.Position,((BoxShape3D)c.Shape).Size)));
@@ -81,19 +89,26 @@ public partial class VillageThatchProbe:Node
                     tris.Add(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame));
                 }
                 GD.Print($"OWSTHATCH RENDER {label} draws={draws.OrderBy(i=>i).ElementAt(2)} primitives={tris.OrderBy(i=>i).ElementAt(2)} drawRange={draws.Min()}..{draws.Max()} primitiveRange={tris.Min()}..{tris.Max()}");
-                if(save){using var im=Game.GetViewport().GetTexture().GetImage();im.SavePng($"/downloads/b113-{label}.png");}
+                if(save){using var im=Game.GetViewport().GetTexture().GetImage();im.SavePng($"/downloads/{(straw?"b115":"b113")}-{label}.png");}
             }
             var camera=Local(terrainView,G(terrainView)+1.72f);
             var target=Local(c,G(c)+1.6f);
             for(int i=0;i<scenes.Length;i++)scenes[i].inst.Mesh=scenes[i].before;
-            await Shot("wide-before",camera,target,false);
+            await Shot("wide-before",camera,target,straw);
             for(int i=0;i<scenes.Length;i++)scenes[i].inst.Mesh=meshes[i];
             await Shot("wide",camera,target,true);
             await Shot("wide-alt",Local(c-dir.Rotated(.48f)*32f,G(c)+2.75f),target,true);
             var at=hutAt.GlobalPosition;
             var front=hutAt.GlobalBasis.Z;var side=hutAt.GlobalBasis.X;
             await Shot("damaged",at+front*7.1f+side*5.8f+Vector3.Up*2.5f,at+Vector3.Up*2.3f,true);
-            await Shot("damaged-alt",at+front*4.4f-side*7.8f+Vector3.Up*2.9f,at+Vector3.Up*2.6f,true);
+            var close=at+front*4.4f-side*7.8f+Vector3.Up*2.9f;var closeTarget=at+Vector3.Up*2.6f;
+            await Shot("damaged-alt",close,closeTarget,true);
+            if(straw)
+            {
+                for(int i=0;i<scenes.Length;i++)scenes[i].inst.Mesh=scenes[i].before;
+                await Shot("damaged-before",close,closeTarget,true);
+                for(int i=0;i<scenes.Length;i++)scenes[i].inst.Mesh=meshes[i];
+            }
         }
         GD.Print($"OWSTHATCHDONE pass={pass} fail={fail}");GetTree().Quit(fail==0?0:1);
     }

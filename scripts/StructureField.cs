@@ -224,7 +224,7 @@ public partial class StructureField : Node3D
 
     /// <summary>A ruined structure. Two simple shapes: a broken stone hut with a doorway, and a corner ruin.
     /// The walls are solid, and one or two crates stand inside. Nothing is written to the save.</summary>
-    internal Node3D Hut(float relief, ulong h, string key, bool warmTops=false, int thatchTone=-1)
+    internal Node3D Hut(float relief, ulong h, string key, bool warmTops=false, int thatchTone=-1, bool layeredThatch=true)
     {
         var boxes = new List<(Vector3 c, Vector3 s)>();
         var st = new SurfaceTool();
@@ -255,7 +255,7 @@ public partial class StructureField : Node3D
             WallRow(st, boxes, h, 2, new Vector3(w * 0.5f, 0, -w * 0.5f), false, w * 0.45f, full * 0.30f, stone, stone2, false, upper);
             Beam(st, new Vector3(0.2f, relief * 0.5f + 0.7f, 0.8f), 3.6f, -0.34f, wood);
         }
-        if(variant==0 && thatchTone>=0) AddHutThatch(st,boxes,relief,thatchTone,out roofStyle,out roofTriangles);
+        if(variant==0 && thatchTone>=0) AddHutThatch(st,boxes,relief,thatchTone,layeredThatch,out roofStyle,out roofTriangles);
         // rubble fallen off the walls, scattered around the footprint
         for (int k = 0; k < 9; k++)
         {
