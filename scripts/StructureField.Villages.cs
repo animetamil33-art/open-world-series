@@ -89,21 +89,12 @@ public partial class StructureField
                 Rotation = new Vector3(0, -ang + Mathf.Pi * 0.5f, 0),   // the open side faces the middle
             };
             holder.AddChild(Hut(hi - lo, Hash(h ^ 0x8F51D3C7UL, k, 11), $"{keyBase}:{k}"));
-            var hutSeed=Hash(h ^ 0x8F51D3C7UL, k, 11);
             var lantern = HutLantern();
-            // Local +Z faces the village; keep the lamp to one side of the entrance.
-            if ((hutSeed >> 58 & 1UL) == 0)
-                lantern.Position=new Vector3(1.38f,1.96f+(hi-lo)*0.53f,2.96f);
-            else
-            {
-                // The open ruin has no front wall: a short post mounts its lamp instead.
-                lantern.Position=new Vector3(1.65f,0,3.05f);
-                var at=new Vector2(hx,hz)+new Vector2(lantern.Position.X,lantern.Position.Z).Rotated(-holder.Rotation.Y);
-                lantern.Position=new Vector3(lantern.Position.X,Ground(at.X,at.Y)-holder.Position.Y+1.62f,lantern.Position.Z);
-                var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
-                Box(st,new Vector3(0,-.67f,-.18f),new Vector3(.115f,1.91f,.115f),new Color("684a30"));
-                lantern.AddChild(new MeshInstance3D{Mesh=st.Commit(),MaterialOverride=_mat});
-            }
+            // These ruins can lose any wall section. Anchor every lantern to its own
+            // narrow post outside the opening, instead of relying on a surviving wall.
+            lantern.Position=new Vector3(1.65f,0,3.12f);
+            var baseOffset=new Vector2(lantern.Position.X,lantern.Position.Z-.18f).Rotated(-holder.Rotation.Y);
+            lantern.Position=new Vector3(lantern.Position.X,Ground(hx+baseOffset.X,hz+baseOffset.Y)-holder.Position.Y+1.55f,lantern.Position.Z);
             holder.AddChild(lantern);
             root.AddChild(holder);
             spots.Add(new Vector2(hx - cx, hz - cz));
@@ -126,6 +117,7 @@ public partial class StructureField
             foreach(float x in new[]{-.145f,.145f})foreach(float z in new[]{-.145f,.145f})
                 Box(st,new Vector3(x,.16f,z),new Vector3(.038f,.33f,.038f),iron);
             Box(st,new Vector3(0,.42f,-.15f),new Vector3(.05f,.05f,.41f),iron);
+            Box(st,new Vector3(0,-.64f,-.18f),new Vector3(.12f,2.21f,.12f),new Color("684a30"));
             _lanternFrame=st.Commit();
         }
         var root=new VillageLantern {Name="DoorLantern"};
