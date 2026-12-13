@@ -123,6 +123,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsreload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9s",name="probe",seed=7,generator=9,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen6walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen6",name="probe",seed=7,generator=6,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0){_world=new WorldStore.WorldEntry{id="probe-gen7",name="probe",seed=7,generator=7,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspath")>=0){_world=new WorldStore.WorldEntry{id="probe-path7",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owswaymark")>=0){_world=new WorldStore.WorldEntry{id="probe-waymark",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscenter")>=0){_world=new WorldStore.WorldEntry{id="probe-center41",name="probe",seed=41,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if((System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsthatch")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstraw")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmasonry")>=0)){_world=new WorldStore.WorldEntry{id="probe-thatch41",name="probe",seed=41,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
@@ -173,6 +174,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owschunkpersist")>=0)AddChild(new ChunkPersistProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsswim")>=0)AddChild(new SwimProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspath")>=0)AddChild(new VillagePathProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owswaymark")>=0)AddChild(new VillageWaymarkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscenter")>=0)AddChild(new VillageCenterProbe{Game=this});
         if((System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsthatch")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstraw")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmasonry")>=0))AddChild(new VillageThatchProbe{Game=this});

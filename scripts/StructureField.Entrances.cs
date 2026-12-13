@@ -41,10 +41,11 @@ public partial class StructureField
                 }
                 var connector = FindEntrance(centre, start, inward, kind, huts);
                 if (connector == null) { GD.Print($"OWSENTRANCE skip clearance {i},{j} {kind} road={a},{b} start={start} huts={string.Join(";",huts)}"); continue; }
+                bool worn=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspathbefore")<0;
                 var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
-                TrailRibbon(st, centre.X, centre.Y, connector, 0, connector.Count - 1, key, inward, d, true);
+                TrailRibbon(st, centre.X, centre.Y, connector, 0, connector.Count - 1, key, inward, d, true, worn);
                 st.Index();
-                var node = PathNode(st);
+                var node = PathNode(st,worn);
                 node.Name = $"Entrance_{a}_{b}";
                 node.SetMeta("entrance_points", connector.ToArray());
                 node.SetMeta("entrance_huts", huts.ToArray());

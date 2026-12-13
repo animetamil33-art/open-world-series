@@ -139,6 +139,24 @@ public partial class StructureField
     }
 
     static StandardMaterial3D _pathMat;
+    static ShaderMaterial _wornPathMat;
+    static ShaderMaterial WornPathMat()=>_wornPathMat??=new ShaderMaterial {Shader=new Shader {Code=@"
+shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+varying vec2 patch;
+void vertex(){patch=(MODEL_MATRIX*vec4(VERTEX,1.0)).xz;}
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise2(vec2 p){vec2 j=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(j),h(j+vec2(1.,0.)),f.x),mix(h(j+vec2(0.,1.)),h(j+vec2(1.,1.)),f.x),f.y);}
+void fragment(){
+ float patchiness=noise2(patch*2.1);
+ float shoulder=clamp(COLOR.a+(patchiness-.55)*.62,0.,1.);
+ if(COLOR.a<.995 && shoulder<.30)discard;
+ float grit=noise2(patch*15.0);
+ ALBEDO=COLOR.rgb*(.77+.39*patchiness+.095*grit);
+ EMISSION=vec3(.11);
+ ROUGHNESS=1.;
+}
+"}};
 
     static void Tri(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Color col)
     {
@@ -185,7 +203,7 @@ public partial class StructureField
         return new Vector3(p.X, g + 0.16f + yShift, p.Y);
     }
 
-    Node3D PathNode(SurfaceTool st)
+    Node3D PathNode(SurfaceTool st,bool worn=false)
     {
         _pathMat ??= new StandardMaterial3D
         {
@@ -195,7 +213,7 @@ public partial class StructureField
         var node = new Node3D { Name = "Path" };
         node.AddChild(new MeshInstance3D
         {
-            Mesh = st.Commit(), MaterialOverride = _mat,
+            Mesh = st.Commit(), MaterialOverride = worn ? (Material)WornPathMat() : _mat,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
         return node;
@@ -206,8 +224,13 @@ public partial class StructureField
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        foreach (var s in spots) Strip(st, cx, cz, Vector2.Zero, s, h);
-        return PathNode(st);
+        bool worn=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspathbefore")<0;
+        foreach(var s in spots)
+        {
+            if(worn)TrailRibbon(st,cx,cz,new(){Vector2.Zero,s},0,1,h,worn:true);
+            else Strip(st,cx,cz,Vector2.Zero,s,h);
+        }
+        return PathNode(st,worn);
     }
 
     /// <summary>b92: a lone ruin gets the same treatment - a worn track leading in from the front, and one

@@ -82,6 +82,7 @@ public partial class StructureField
 
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
+        bool worn=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspathbefore")<0;
         int segs = 0;
         int run = -1;
         for (int k = 0; k < pts.Count; k++)
@@ -89,14 +90,14 @@ public partial class StructureField
             // Use the same dry segment and ford exclusions as before. A break ends the ribbon.
             bool draw = TrailSegmentDrawn(cx, cz, pts, fords, k);
             if (draw) { if (run < 0) run = k; segs++; }
-            else if (run >= 0) { TrailRibbon(st, cx, cz, pts, run, k, q); run = -1; }
+            else if (run >= 0) { TrailRibbon(st,cx,cz,pts,run,k,q,worn:worn,roadApproach:true); run = -1; }
         }
         if (segs < 4) { GD.Print($"OWSTRACK {i},{j}->{pi},{pj} len={len:F0} wet, only {segs} of {pts.Count - 1} segments dry"); return null; }
         GD.Print($"OWSTRACK {i},{j}->{pi},{pj} len={len:F0} segs={segs}/{pts.Count - 1}");
 
         st.Index();
         var root = new Node3D { Name = "Track" };
-        root.AddChild(PathNode(st));
+        root.AddChild(PathNode(st,worn));
         if (fords.Count > 0)
         {
             _fords[new Vector2I(i, j)] = fords.ConvertAll(f => f.Span);
@@ -152,12 +153,15 @@ public partial class StructureField
 
     // Tessellate each dry run as one ribbon. Each cross-section is shared by the two
     // neighbouring rows; it is not independently widened or turned by each short strip.
-    void TrailRibbon(SurfaceTool st, float cx, float cz, List<Vector2> points, int first, int last, ulong key, Vector2? entryTangent = null, float entryDistance = 0f, bool connector = false)
+    void TrailRibbon(SurfaceTool st, float cx, float cz, List<Vector2> points, int first, int last, ulong key, Vector2? entryTangent = null, float entryDistance = 0f, bool connector = false, bool worn = false, bool roadApproach = false)
     {
         float phase = TrailPhase(key);
         float distance = entryDistance;
-        Vector3[] previous = new Vector3[3], current = new Vector3[3];
-        Color[] oldColor = new Color[3], newColor = new Color[3];
+        float runLength=0f;
+        if(worn&&roadApproach)for(int n=first;n<last;n++)runLength+=points[n].DistanceTo(points[n+1]);
+        int cols=worn?7:3;
+        Vector3[] previous = new Vector3[cols], current = new Vector3[cols];
+        Color[] oldColor = new Color[cols], newColor = new Color[cols];
         bool haveRow = false;
         void Vertex(Vector3 p, Color color)
         { st.SetNormal(Vector3.Up); st.SetColor(color); st.AddVertex(p); }
@@ -180,15 +184,40 @@ public partial class StructureField
                 var across = new Vector2(-tangent.Y, tangent.X);
                 float width = TrailWidth(d, phase);
                 float tone = TrailTone(d, phase);
-                for (int j = 0; j < 3; j++)
+                float blend=1f;
+                if(roadApproach)
+                {
+                    float from=first==0?d:9999f;
+                    float to=last==points.Count-1?runLength-d:9999f;
+                    blend=1f-Mathf.SmoothStep(10f,37f,Mathf.Min(from,to));
+                }
+                for (int j = 0; j < cols; j++)
                 {
                     // As it merges into an existing hut path, lift by at most 2 cm to avoid z-fighting.
                     float lift = connector ? 0.02f * Mathf.Clamp((d - entryDistance) * 0.3f, 0, 1) : 0f;
-                    current[j] = At(cx, cz, p + across * (width * (j - 1)), lift);
-                    newColor[j] = Dirt2.Lerp(Dirt, tone + (j == 1 ? 0.11f : -0.09f));
+                    float u=worn?(j-3)/3f:j-1;
+                    float rim=worn?Mathf.Lerp(width,1.04f,blend):width;
+                    if(worn)rim-=blend*(.035f+.04f*Mathf.Sin(d*2.7f+phase+Mathf.Sign(u)));
+                    var sample=p+across*(rim*u);
+                    if(worn && !DryGround(cx+sample.X,cz+sample.Y))sample=p+across*(width*u);
+                    current[j] = At(cx,cz,sample,lift);
+                    if(worn)
+                    {
+                        float gy=Ground(cx+sample.X,cz+sample.Y);
+                        float edge=Mathf.Clamp((Mathf.Abs(u)-.39f)/.61f,0f,1f);
+                        float flatten=Mathf.Lerp(.55f,.94f,edge)*blend;
+                        current[j].Y=Mathf.Lerp(current[j].Y,gy+.035f+lift,flatten);
+                    }
+                    var col=Dirt2.Lerp(Dirt,tone+(1f-Mathf.Abs(u))*.20f-.09f);
+                    if(worn)
+                    {
+                        col=col.Lerp(new Color("a08a60").Darkened(.15f*Mathf.Abs(u)),blend*.66f);
+                        col.A=Mathf.Lerp(1f,Mathf.Abs(u)<.8f?1f:0f,blend);
+                    }
+                    newColor[j]=col;
                 }
                 if (haveRow)
-                    for (int j = 0; j < 2; j++)
+                    for (int j = 0; j < cols-1; j++)
                     {
                         // The Godot front winding for a top-facing strip.
                         Vertex(previous[j], oldColor[j]); Vertex(current[j + 1], newColor[j + 1]); Vertex(previous[j + 1], oldColor[j + 1]);
