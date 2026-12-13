@@ -216,7 +216,7 @@ public partial class FarTerrainStreamer : Node3D
             tr.SolidTrunk.CollisionLayer = (tr.GetParent() as Node3D)?.Visible == false ? 0u : 1u;
             return;
         }
-        tr.Hp = s.hp; tr.FelledAtMs = s.felled; tr.Visible = s.hp > 0;
+        tr.Hp = s.hp; tr.FelledAtMs = s.felled; tr.Visible = tr.ImportedVisual || s.hp > 0;
         tr.SolidTrunk.CollisionLayer = s.hp > 0 && (tr.GetParent() as Node3D)?.Visible != false ? 1u : 0u;
     }
     private readonly HashSet<Vector2I> _needed = new();
@@ -256,7 +256,13 @@ public partial class FarTerrainStreamer : Node3D
     {
         foreach (var kv in _live) if (GodotObject.IsInstanceValid(kv.Value)) kv.Value.QueueFree();
         _live.Clear();
-        foreach (var list in _trees.Values) foreach (var tr in list) { _vegetation?.Trees.Remove(tr); if (GodotObject.IsInstanceValid(tr)) tr.QueueFree(); }
+        foreach (var list in _trees.Values) foreach (var tr in list)
+        {
+            // Save live gen-10 resource changes before discarding the old local scene.
+            if (tr.ImportedVisual && GodotObject.IsInstanceValid(tr)) RememberTree(tr);
+            _vegetation?.Trees.Remove(tr);
+            if (GodotObject.IsInstanceValid(tr)) tr.QueueFree();
+        }
         _trees.Clear();
         _pending.Clear(); _needed.Clear(); _drop.Clear();
         _transaction = false; _hasCoverage = false;
@@ -364,7 +370,7 @@ public partial class FarTerrainStreamer : Node3D
                     // b73: a streamed tree is a real tree. It keeps its trunk collision and joins the
                     // near tree list, so it can be aimed at, chopped, saved and regrown anywhere in the
                     // streamed world - the same treatment apple trees got in b71.
-                    tr.SolidTrunk.CollisionLayer=1;if(!_vegetation.Trees.Contains(tr))_vegetation.Trees.Add(tr);
+                    tr.SolidTrunk.CollisionLayer=tr.ImportedVisual ? (tr.Hp>0 && mi.Visible ? 1u : 0u) : 1u;if(!_vegetation.Trees.Contains(tr))_vegetation.Trees.Add(tr);
                 }
                 if(WorldSeedManager.GeneratorVersion>=9)
                 {
@@ -389,7 +395,7 @@ public partial class FarTerrainStreamer : Node3D
                         RestoreTree(tr);mi.AddChild(tr);list.Add(tr);
                         // Registry assets stay interactive: they keep their collision and stay in the
                         // near tree list, so they can be aimed at and harvested far from the origin.
-                        tr.SolidTrunk.CollisionLayer=1;if(!_vegetation.Trees.Contains(tr))_vegetation.Trees.Add(tr);
+                        tr.SolidTrunk.CollisionLayer=tr.ImportedVisual ? (tr.Hp>0 && mi.Visible ? 1u : 0u) : 1u;if(!_vegetation.Trees.Contains(tr))_vegetation.Trees.Add(tr);
                     }
                     _spawnHits.Clear();
                 }

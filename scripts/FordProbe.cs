@@ -22,12 +22,123 @@ public partial class FordProbe : Node
         }
         Check(false, "terrain settled");
     }
+    async Task TestStump(Player p)
+    {
+        Vector3 Local(Vector2 pt, float y) => new(pt.X - (float)WorldOrigin.X, y, pt.Y - (float)WorldOrigin.Z);
+        Vector2 Logical(Node3D o) => new(o.GlobalPosition.X+(float)WorldOrigin.X,o.GlobalPosition.Z+(float)WorldOrigin.Z);
+        float G(Vector2 pt) => Gen10Terrain.HeightD(pt.X, pt.Y);
+        // Exercise the normal equipped-axe action on an ordinary imported resource tree.
+        Game.HasAxe = true; Game.SelectedSlot = 0; Game.HotbarItems[0] = "axe";
+        Game.RefreshHud();
+        var axeTrees = Game.World.Vegetation.Trees.Where(t => GodotObject.IsInstanceValid(t) && t.ImportedVisual
+            && !t.Registry && t.Hp>0 && t.IsVisibleInTree() && t.SolidTrunk.CollisionLayer==1)
+            .OrderBy(t => t.GlobalPosition.DistanceSquaredTo(p.Position)).Take(20).ToList();
+        ResourceGenerator axeTree = null;
+        Vector2 axeStand = default;
+        foreach (var candidate in axeTrees)
+        {
+            foreach (var dir in new[] {Vector2.Right,Vector2.Left,Vector2.Up,Vector2.Down})
+            {
+                var stand = Logical(candidate)+dir*2.3f;
+                if (Gen10Terrain.WetD(stand.X,stand.Y)) continue;
+                p.Position = Local(stand,G(stand)+WorldSettings.EyeHeight);
+                p.Cam.LookAt(candidate.GlobalPosition+Vector3.Up*1.35f);
+                await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);
+                if (p.NearestTreeInView(Game.World.Vegetation.Trees,Game.StrikeReach)!=candidate) continue;
+                if (Game.Structs.AimedOrchard(p.Cam,Game.StrikeReach)!=null) continue;
+                axeTree=candidate; axeStand=stand; break;
+            }
+            if (axeTree!=null) break;
+        }
+        Check(Game.AxeEquipped && axeTree!=null,"equipped axe targets an ordinary supplied tree trunk");
+        if (axeTree!=null)
+        {
+            var spot=Logical(axeTree);
+            var toward=(spot-axeStand).Normalized();
+            var view=axeStand-toward*0.65f+new Vector2(-toward.Y,toward.X)*0.45f;
+            async Task Shot(string name)
+            {
+                p.Position=Local(view,G(view)+1.64f);
+                p.Cam.LookAt(axeTree.GlobalPosition+Vector3.Up*0.55f);
+                for(int n=0;n<4;n++) await Frame();
+                using var image=Game.GetViewport().GetTexture().GetImage(); image.SavePng(name);
+                p.Position=Local(axeStand,G(axeStand)+WorldSettings.EyeHeight);
+                p.Cam.LookAt(axeTree.GlobalPosition+Vector3.Up*1.35f);
+                await Frame();
+            }
+            await Shot("/downloads/b104-stump-before.png");
+            int wood0=Game.Wood, hits=0, expected=WorldRules.ChopDamage(Game.CurrentWorld)+WorldRules.AxeBonus;
+            bool realAxe=true;
+            while (axeTree.Hp>0 && hits<8)
+            {
+                p.Cam.LookAt(axeTree.GlobalPosition+Vector3.Up*1.35f);
+                int hp=axeTree.Hp, wood=Game.Wood;
+                Game.Chop();
+                realAxe &= hp-axeTree.Hp==expected && Game.Wood-wood>=6 && Game.Wood-wood<=9;
+                hits++;
+                await Frame();
+            }
+            var standingMesh=axeTree.Visual.GetChild<MeshInstance3D>(0);
+            bool Felled() => axeTree.Hp<=0 && !standingMesh.IsVisibleInTree() && axeTree.SolidTrunk.CollisionLayer==0;
+            GD.Print($"OWSAXE hits={hits} wood={Game.Wood-wood0} hp={axeTree.Hp} standing={standingMesh.IsVisibleInTree()} collision={axeTree.SolidTrunk.CollisionLayer}");
+            Check(realAxe && hits>0 && Felled(),"equipped swings grant wood and remove the tree and its collider");
+            var stump=axeTree.Stump;
+            bool HasStump() => stump!=null && stump.IsVisibleInTree() && stump.GetChildCount()==0 && stump.Position==Vector3.Zero
+                && stump.GetAabb().End.Y <= 0.43f && stump.Mesh.GetFaces().Length/3 == 130;
+            Check(HasStump(),"felled tree leaves a low 130-triangle decorative mesh with no physics body");
+            int afterWood=Game.Wood;
+            const string axePath="user://probe_b104_axe.json";
+            bool savedAxe=WorldSaveManager.Save(Game.CollectSave(),axePath);
+            var disk=WorldSaveManager.Load(axePath); DirAccess.RemoveAbsolute(axePath);
+            axeTree.Hp=ResourceGenerator.MaxHp; axeTree.Visible=true; Game.Wood=0;
+            if (disk!=null) Game.ApplySave(disk,true);
+            Check(savedAxe && disk?.chopped?.Contains(axeTree.Id)==true && Felled() && Game.Wood==afterWood,
+                "disk reload restores felled resource ID, hidden mesh, disabled collision and wood");
+            Check(HasStump() && axeTree.GetChildren().Count(n=>n.Name=="Stump")==1,"existing felled save restores exactly one stump on the old resource spot");
+            await Shot("/downloads/b104-stump-after-reload.png");
+            p.Position=Local(axeStand,G(axeStand)+WorldSettings.EyeHeight);
+            p.Cam.LookAt(axeTree.GlobalPosition+Vector3.Up*1.35f);
+            await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);
+            Check(p.NearestTreeInView(Game.World.Vegetation.Trees,Game.StrikeReach)!=axeTree,"reloaded tree cannot be targeted again");
+            var stumpFrom=axeTree.GlobalPosition+Vector3.Up*0.26f-Vector3.Right;
+            var stumpTo=stumpFrom+Vector3.Right*2.0f;
+            var ray=PhysicsRayQueryParameters3D.Create(stumpFrom,stumpTo,1u|2u);
+            var hit=p.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+            Check(hit.Count==0,"horizontal physics ray crosses the felled resource spot at stump height");
+            int treeId=axeTree.Id;
+            Game.Rebase(-4200,0);
+            await Settle();
+            var rebased=Game.World.Vegetation.Trees.FirstOrDefault(t=>GodotObject.IsInstanceValid(t) && t.Id==treeId);
+            bool restored=rebased!=null && rebased.Hp<=0 && rebased.Stump!=null && rebased.Stump.IsVisibleInTree()
+                && Logical(rebased).DistanceTo(spot)<0.002f && rebased.Stump.GlobalPosition.DistanceTo(rebased.GlobalPosition)<0.001f;
+            Check(restored,"floating origin rebuilds the saved stump at the same logical resource spot");
+            if (rebased!=null)
+            {
+                // Age the existing timestamp to exercise the normal timer without a wall-clock wait.
+                rebased.FelledAtMs=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-Main.RegrowMs-1000;
+                var away=spot-toward*4.5f;
+                p.Position=Local(away,G(away)+WorldSettings.EyeHeight);
+                for(int i=0;i<160 && rebased.Hp<=0;i++) await Frame();
+                Check(rebased.Hp==ResourceGenerator.MaxHp && rebased.Visual.IsVisibleInTree() && rebased.Stump!=null
+                    && !rebased.Stump.Visible && rebased.SolidTrunk.CollisionLayer==1,
+                    "the ordinary regrowth timer replaces the stump with the standing tree and its collider");
+            }
+        }
+    }
     public override async void _Ready()
     {
         await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         Game.SetState(GameState.Game); Game.DropSpawnCover();
         var p = Game.PlayerNode; p.SetProcess(false);
         Game.CurrentWorld.clockRunning = false; Game.GameMinutes = 640;
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsstumpcheck")>=0)
+        {
+            p.Position=LocalForStump(new Vector2(-3298f,574f));
+            await Settle();
+            await TestStump(p);
+            GD.Print($"OWSSTUMPDONE fail={failures}"); GetTree().Quit(failures==0 ? 0 : 1); return;
+        }
+        Vector3 LocalForStump(Vector2 v) => new(v.X-(float)WorldOrigin.X,Gen10Terrain.HeightD(v.X,v.Y)+WorldSettings.EyeHeight,v.Y-(float)WorldOrigin.Z);
         float best = float.MaxValue; StructureField.Ford chosen = default;
         int pairs = 0, count = 0, marked = 0;
         StructureField.FordMarkerSite sa = default, sb = default;
@@ -243,7 +354,7 @@ public partial class FordProbe : Node
             && t.GetChildCount() == 0), "decoration remains on dry land and adds no collision or harvest logic");
         var resources = Game.World.Vegetation.Trees.Where(t=>GodotObject.IsInstanceValid(t)).ToList();
         Check(resources.Count>0 && resources.All(t=>t.ImportedVisual && t.Visual.GetChild(0) is MeshInstance3D m && m.Name=="BilalTree"), "all live resource trees use supplied meshes");
-        Check(resources.All(t=>t.Hp>0 || (!t.Visible && t.SolidTrunk.CollisionLayer==0)), "chopped records do not leave a floating mesh or solid stump");
+        Check(resources.All(t=>t.Hp>0 || (!t.Visual.Visible && t.SolidTrunk.CollisionLayer==0)), "chopped records do not leave a floating mesh or solid stump");
         Check(trees.All(t=>Mathf.Abs(t.Scale.Y*t.GetAabb().End.Y-StructureField.ImportedTreeHeight)<0.02f)
             && resources.All(t=>t.Visual.GetChild(0) is MeshInstance3D m && Mathf.Abs(m.Scale.Y*m.GetAabb().End.Y-StructureField.ImportedTreeHeight)<0.02f), "trail, village and resource trees share the old reference height");
         var beforeShift = trees.ToDictionary(t => t, t => t.GlobalPosition);
@@ -344,59 +455,7 @@ public partial class FordProbe : Node
         for(int n=0;n<initial;n++) Game.Chop();
         Check(target.Left==0 && Game.Apples==bag+initial && other.Left==otherCount,"empty tree gives nothing and does not touch a neighbour");
         await FruitShot("/downloads/b103-harvest-after.png");
-        // Exercise the normal equipped-axe action on an ordinary imported resource tree.
-        Game.HasAxe = true; Game.SelectedSlot = 0; Game.HotbarItems[0] = "axe";
-        var axeTrees = Game.World.Vegetation.Trees.Where(t => GodotObject.IsInstanceValid(t) && t.ImportedVisual
-            && !t.Registry && t.Hp>0 && t.IsVisibleInTree() && t.SolidTrunk.CollisionLayer==1)
-            .OrderBy(t => t.GlobalPosition.DistanceSquaredTo(p.Position)).Take(20).ToList();
-        ResourceGenerator axeTree = null;
-        Vector2 axeStand = default;
-        foreach (var candidate in axeTrees)
-        {
-            foreach (var dir in new[] {Vector2.Right,Vector2.Left,Vector2.Up,Vector2.Down})
-            {
-                var stand = Logical(candidate)+dir*2.3f;
-                if (Gen10Terrain.WetD(stand.X,stand.Y)) continue;
-                p.Position = Local(stand,G(stand)+WorldSettings.EyeHeight);
-                p.Cam.LookAt(candidate.GlobalPosition+Vector3.Up*1.35f);
-                await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);
-                if (p.NearestTreeInView(Game.World.Vegetation.Trees,Game.StrikeReach)!=candidate) continue;
-                if (Game.Structs.AimedOrchard(p.Cam,Game.StrikeReach)!=null) continue;
-                axeTree=candidate; axeStand=stand; break;
-            }
-            if (axeTree!=null) break;
-        }
-        Check(Game.AxeEquipped && axeTree!=null,"equipped axe targets an ordinary supplied tree trunk");
-        if (axeTree!=null)
-        {
-            int wood0=Game.Wood, hits=0, expected=WorldRules.ChopDamage(Game.CurrentWorld)+WorldRules.AxeBonus;
-            bool realAxe=true;
-            while (axeTree.Hp>0 && hits<8)
-            {
-                p.Cam.LookAt(axeTree.GlobalPosition+Vector3.Up*1.35f);
-                int hp=axeTree.Hp, wood=Game.Wood;
-                Game.Chop();
-                realAxe &= hp-axeTree.Hp==expected && Game.Wood-wood>=6 && Game.Wood-wood<=9;
-                hits++;
-                await Frame();
-            }
-            var standingMesh=axeTree.Visual.GetChild<MeshInstance3D>(0);
-            bool Felled() => axeTree.Hp<=0 && !standingMesh.IsVisibleInTree() && axeTree.SolidTrunk.CollisionLayer==0;
-            GD.Print($"OWSAXE hits={hits} wood={Game.Wood-wood0} hp={axeTree.Hp} standing={standingMesh.IsVisibleInTree()} collision={axeTree.SolidTrunk.CollisionLayer}");
-            Check(realAxe && hits>0 && Felled(),"equipped swings grant wood and remove the tree and its collider");
-            int afterWood=Game.Wood;
-            const string axePath="user://probe_b102_axe.json";
-            bool savedAxe=WorldSaveManager.Save(Game.CollectSave(),axePath);
-            var disk=WorldSaveManager.Load(axePath); DirAccess.RemoveAbsolute(axePath);
-            axeTree.Hp=ResourceGenerator.MaxHp; axeTree.Visible=true; Game.Wood=0;
-            if (disk!=null) Game.ApplySave(disk,true);
-            Check(savedAxe && disk?.chopped?.Contains(axeTree.Id)==true && Felled() && Game.Wood==afterWood,
-                "disk reload restores felled resource ID, hidden mesh, disabled collision and wood");
-            p.Position=Local(axeStand,G(axeStand)+WorldSettings.EyeHeight);
-            p.Cam.LookAt(axeTree.GlobalPosition+Vector3.Up*1.35f);
-            await ToSignal(GetTree(),SceneTree.SignalName.PhysicsFrame);
-            Check(p.NearestTreeInView(Game.World.Vegetation.Trees,Game.StrikeReach)!=axeTree,"reloaded tree cannot be targeted again");
-        }
+        await TestStump(p);
         GD.Print($"OWSFORDDONE fail={failures}");
         GetTree().Quit(failures == 0 ? 0 : 1);
     }

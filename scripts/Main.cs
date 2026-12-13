@@ -733,7 +733,8 @@ public partial class Main : Node3D
 
         if (tr.Hp <= 0)
         {
-            tr.Visible = false;
+            if (!tr.ImportedVisual) tr.Visible = false;
+            else { _shaking.RemoveAll(s => s.tree == tr); tr.Basis = Basis.Identity; }
             FellTree(tr);
             Ui.Say($"+{gained} wood. Tree down");
         }
@@ -1152,7 +1153,7 @@ public partial class Main : Node3D
         {
             if (d.chopped.Contains(tr.Id))
             {
-                tr.Hp = 0; tr.Visible = false;
+                tr.Hp = 0; if (!tr.ImportedVisual) tr.Visible = false;
                 // legacy saves have no felling time: the regrow timer starts at load
                 tr.FelledAtMs = d.choppedAt.TryGetValue(tr.Id.ToString(), out long fa) && fa > 0
                     ? fa : System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
