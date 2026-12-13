@@ -55,6 +55,18 @@ public partial class VillageLifeProbe : Node
             for(int j=0;j<v.Route.Length;j++)for(int k=0;k<=60;k++)
                 routes &= StructureField.LifeClear(centre,v.Route[j].Lerp(v.Route[(j+1)%v.Route.Length],k/60f),kind,huts,.45f);
         Check(routes,"whole villager loops stay dry and clear of huts, well and fences at 60 samples per segment");
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsperf")>=0)
+        {
+            async Task<double> Span(int frames){var t0=Godot.Time.GetTicksUsec();for(int i=0;i<frames;i++)await F();return (Godot.Time.GetTicksUsec()-t0)/1000.0/frames;}
+            for(int i=0;i<30;i++)await F();
+            double withAnimals=await Span(600);
+            var live=animals.Where(a=>GodotObject.IsInstanceValid(a)).ToArray();
+            foreach(var a in live)a.ProcessMode=ProcessModeEnum.Disabled;
+            for(int i=0;i<10;i++)await F();
+            double withoutAnimals=await Span(600);
+            GD.Print($"OWSPERF animals={live.Length} ms_per_frame_with={withAnimals:F3} without={withoutAnimals:F3} delta={(withAnimals-withoutAnimals):F3} ms (headless CPU only)");
+            GetTree().Quit(0);return;
+        }
         bool graphical=DisplayServer.GetName()!="headless";
         if(!graphical)
         {
