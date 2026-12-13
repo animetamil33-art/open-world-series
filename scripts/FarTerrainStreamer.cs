@@ -76,6 +76,18 @@ public partial class FarTerrainStreamer : Node3D
         return removed;
     }
 
+    public List<(int id, string model, Vector2 at)> TrunkList()
+    {
+        var list = new List<(int, string, Vector2)>();
+        foreach (var l in _trees.Values) foreach (var tr in l)
+        {
+            if (tr == null || !GodotObject.IsInstanceValid(tr) || tr.Registry) continue;
+            int m = (int)(StructureField.Hash((ulong)(uint)WorldSeedManager.Current, tr.Id, 101) % 12UL);
+            list.Add((tr.Id, StructureField.TrailTreeName(m), new Vector2(tr.X, tr.Z)));
+        }
+        return list;
+    }
+
     public void ReportTrunksNear(System.Func<Vector2,float> dist, float radius)
     {
         foreach (var list in _trees.Values) foreach (var tr in list)

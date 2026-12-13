@@ -7,7 +7,8 @@ public partial class StructureField
 {
     // b118: the trunk-free band along each entrance link, in world coordinates, per cluster.
     static readonly Dictionary<Vector2I, List<Vector2[]>> _entranceLinks = new();
-    public const float EntranceTrunkRadius = 2.0f;
+    public const float EntranceTrunkRadius = 6.0f;
+    public static readonly Dictionary<string, int> EntranceCleared = new();
     public int EntranceTrunksCleared { get; private set; }
 
     public static bool EntranceClearance =>
@@ -26,17 +27,23 @@ public partial class StructureField
     public static void DropEntranceLinks(Vector2I key) => _entranceLinks.Remove(key);
     public static void ResetEntranceLinks() => _entranceLinks.Clear();
 
+    public static float DistanceToPoly(Vector2 worldPoint, Vector2[] poly)
+    {
+        float best = float.PositiveInfinity;
+        for (int n = 0; n < poly.Length - 1; n++)
+        {
+            Vector2 a = poly[n], d = poly[n + 1] - a;
+            float t = Mathf.Clamp(d.Dot(worldPoint - a) / Mathf.Max(1e-6f, d.LengthSquared()), 0f, 1f);
+            best = Mathf.Min(best, worldPoint.DistanceTo(a + d * t));
+        }
+        return best;
+    }
+
     public static float DistanceToEntrance(Vector2 worldPoint)
     {
         float best = float.PositiveInfinity;
         foreach (var list in _entranceLinks.Values)
-            foreach (var poly in list)
-                for (int n = 0; n < poly.Length - 1; n++)
-                {
-                    Vector2 a = poly[n], d = poly[n + 1] - a;
-                    float t = Mathf.Clamp(d.Dot(worldPoint - a) / Mathf.Max(1e-6f, d.LengthSquared()), 0f, 1f);
-                    best = Mathf.Min(best, worldPoint.DistanceTo(a + d * t));
-                }
+            foreach (var poly in list) best = Mathf.Min(best, DistanceToPoly(worldPoint, poly));
         return best;
     }
 
@@ -44,11 +51,14 @@ public partial class StructureField
 
     // Trunks standing in the band go once the village that owns the link is built. Only plain
     // forest trunks are removed: apple trees, rocks, grass, signs, loot and huts are untouched.
-    void SweepEntranceTrunks(int i, int j)
+    void SweepEntranceBand(string name, Vector2[] poly)
     {
         var stream = Game?.Streamer;
         if (stream == null) return;
-        EntranceTrunksCleared += stream.ClearTrunksNearEntrances(p => NearEntrance(p, EntranceTrunkRadius));
+        int n = stream.ClearTrunksNearEntrances(p => DistanceToPoly(p, poly) < EntranceTrunkRadius);
+        EntranceTrunksCleared += n;
+        EntranceCleared[name] = n;
+        GD.Print($"OWSENTRANCEBAND {name} cleared={n}");
     }
 
     // Build on the village's own root so its approach is independent of which village streams first.
@@ -108,9 +118,9 @@ public partial class StructureField
                     var poly = new Vector2[connector.Count];
                     for (int n = 0; n < connector.Count; n++) poly[n] = centre + connector[n];
                     RegisterEntrance(i, j, poly);
+                    SweepEntranceBand($"Entrance_{a}_{b}", poly);
                 }
             }
-        SweepEntranceTrunks(i, j);
     }
 
     internal static bool EntranceClear(Vector2 centre, Vector2 p, ClusterKind kind, List<Vector2> huts)
