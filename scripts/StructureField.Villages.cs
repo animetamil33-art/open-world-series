@@ -278,7 +278,7 @@ public partial class StructureField
     }
 
     // ---- the well: a stone rim with a dark water surface, two posts and a crossbar ----
-    static Node3D Well(ulong h)
+    internal static Node3D Well(ulong h,bool detail=true)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
@@ -298,6 +298,44 @@ public partial class StructureField
         Box(st, new Vector3(-r + 0.2f, 1.55f, 0), new Vector3(0.26f, 1.3f, 0.26f), wood);
         Box(st, new Vector3(r - 0.2f, 1.55f, 0), new Vector3(0.26f, 1.3f, 0.26f), wood);
         Box(st, new Vector3(0, 2.16f, 0), new Vector3(2.9f, 0.22f, 0.24f), wood);
+        if(detail)
+        {
+            // Masonry courses keep the original square collision rim and water level.
+            var mortar=new Color("716957");
+            st.Clear();st.Begin(Mesh.PrimitiveType.Triangles);
+            foreach(var b in boxes)Box(st,b.c,b.s*.995f,mortar);
+            for(int side=0;side<4;side++)
+            {
+                bool alongX=side<2;float sign=(side&1)==0?-1f:1f;
+                float run=alongX?2.90f:2.26f;
+                for(int row=0;row<3;row++)
+                {
+                    float u=-run*.5f;
+                    for(int k=0;u<run*.5f-.01f;k++)
+                    {
+                        float width=Mathf.Min(k==0&&row%2==1?.30f:.60f,run*.5f-u);float mid=u+width*.5f;
+                        ulong q=Hash(h,side*13+row,k);Color col=new Color("ada48c").Darkened((q&15UL)/100f);
+                        Vector3 size=alongX?new(width-.032f,.265f,.44f):new(.44f,.265f,width-.032f);
+                        if(width>.064f)Box(st,alongX?new(mid,.153f+row*.283f,sign*r):new(sign*r,.153f+row*.283f,mid),size,col);
+                        u+=width;
+                    }
+                }
+                Vector3 cap=alongX?new Vector3(3.04f,.115f,.51f):new Vector3(.51f,.115f,2.25f);
+                Box(st,alongX?new(0,.895f,sign*r):new(sign*r,.895f,0),cap,new Color("b9ad92"));
+            }
+            Box(st,new(0,.42f,0),new(2.24f,.12f,2.24f),new Color("386a67"));
+            for(int side=-1;side<=1;side+=2)
+            {
+                Box(st,new(1.15f*side,1.56f,0),new(.25f,1.34f,.25f),new Color("805936"));
+                Box(st,new(1.15f*side,1.94f,0),new(.285f,.075f,.28f),new Color("5b4933"));
+            }
+            Box(st,new(0,2.18f,0),new(2.90f,.22f,.25f),new Color("89613e"));
+            Box(st,new(0,1.68f,0),new(.048f,.82f,.048f),new Color("c3aa77"));
+            Box(st,new(0,1.24f,0),new(.36f,.24f,.36f),new Color("866543"));
+            Box(st,new(0,1.30f,0),new(.39f,.046f,.39f),new Color("504637"));
+            Box(st,new(0,1.37f,0),new(.39f,.035f,.39f),new Color("694d37"));
+            Box(st,new(0,1.392f,0),new(.30f,.012f,.30f),new Color("433326"));
+        }
         var root = new Node3D { Name = "Well" };
         root.AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = _mat });
         var body = new StaticBody3D { Name = "Solid", CollisionLayer = 1, CollisionMask = 0 };
@@ -307,7 +345,7 @@ public partial class StructureField
     }
 
     // ---- the yard: a post-and-rail fence round a square plot, with a gap to walk in ----
-    static Node3D Yard(ulong h)
+    internal static Node3D Yard(ulong h,bool detail=true)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
@@ -336,6 +374,32 @@ public partial class StructureField
         Rail(s, -s, s, s);
         Rail(-s, s, -2.1f, s);        // south side, gap in the middle
         Rail(2.1f, s, s, s);
+        if(detail)
+        {
+            // Mark the opening without filling its span or adding collision.
+            foreach(int sign in new[]{-1,1})
+            {
+                float x=sign*3f;
+                Box(st,new(x,.61f,s),new(.29f,1.22f,.29f),new Color("916a45"));
+                Box(st,new(x,1.245f,s),new(.34f,.12f,.34f),new Color("b08b59"));
+                Box(st,new(x,.88f,s),new(.31f,.095f,.315f),new Color("5a452f"));
+                Box(st,new(x,.76f,s+.154f),new(.09f,.38f,.027f),new Color("a38158"));
+            }
+            // A light rail face and wooden pegs make its grain and joints legible on foot.
+            void CapRail(Vector2 a,Vector2 b)
+            {
+                var p=(a+b)*.5f;float len=a.DistanceTo(b);
+                Box(st,new(p.X,.857f,p.Y),a.Y==b.Y?new(len,.034f,.105f):new(.105f,.034f,len),new Color("96704a"));
+            }
+            CapRail(new(-s,-s),new(s,-s));CapRail(new(-s,-s),new(-s,s));CapRail(new(s,-s),new(s,s));
+            CapRail(new(-s,s),new(-2.1f,s));CapRail(new(2.1f,s),new(s,s));
+            foreach(var p in posts)
+            {
+                Box(st,new(p.X,1.048f,p.Y),new(.236f,.070f,.236f),new Color("9e7852"));
+                if(p.Y==-s||p.Y==s&&Mathf.Abs(p.X)>2.1f)
+                    Box(st,new(p.X,.83f,p.Y+Mathf.Sign(p.Y)*.105f),new(.055f,.060f,.025f),new Color("64462e"));
+            }
+        }
         var root = new Node3D { Name = "Yard" };
         root.AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = _mat });
         var body = new StaticBody3D { Name = "Solid", CollisionLayer = 1, CollisionMask = 0 };
