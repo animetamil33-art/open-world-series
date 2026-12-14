@@ -99,7 +99,22 @@ public partial class StructureField
                 if (connector == null) { GD.Print($"OWSENTRANCE skip clearance {i},{j} {kind} road={a},{b} start={start} huts={string.Join(";",huts)}"); continue; }
                 bool worn=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspathbefore")<0;
                 var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
-                TrailRibbon(st, centre.X, centre.Y, connector, 0, connector.Count - 1, key, inward, d, true, worn);
+                Vector3[] rowPos = null; Color[] rowCol = null;
+                if (_roadRows.TryGetValue(new Vector2I(a, b), out var rr))
+                {
+                    var src = startsHere ? rr.firstPos : rr.lastPos;
+                    var srcCol = startsHere ? rr.firstCol : rr.lastCol;
+                    if (src != null && srcCol != null)
+                    {
+                        // the captured row was built in the road's own frame, so move it into this one
+                        rowPos = new Vector3[src.Length];
+                        for (int r = 0; r < src.Length; r++)
+                            rowPos[r] = src[r] + new Vector3(routeOrigin.X - centre.X, 0f, routeOrigin.Y - centre.Y);
+                        rowCol = srcCol;
+                    }
+                }
+                GD.Print($"OWSROADROW {i},{j} road={a},{b} startsHere={startsHere} captured={(rowPos != null ? rowPos.Length : 0)}");
+                TrailRibbon(st, centre.X, centre.Y, connector, 0, connector.Count - 1, key, inward, d, true, worn, false, rowPos, rowCol);
                 st.Index();
                 var node = PathNode(st,worn);
                 node.Name = $"Entrance_{a}_{b}";

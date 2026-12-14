@@ -254,7 +254,9 @@ public partial class FordProbe : Node
             var join=mesh.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array()
                 .Where(v=>Mathf.Abs((new Vector2(v.X,v.Z)-points[0]).Dot(inward))<0.004f).ToArray();
             GD.Print($"OWSENTRANCE SEAM n={join.Length} start={points[0]} axis={inward} closest={string.Join(",",join.Select(v=>roadVertices.Min(w=>(mesh.GlobalPosition+v).DistanceTo(road.GlobalPosition+w)).ToString("F4")))}");
-            correctSeams &= join.Length == 3;
+            // b146: the worn ribbon emits a 7-vertex row, so the seam is every vertex in that row; the old
+            // "exactly 3" counted the three that used to happen to lie in the plane, not the row itself.
+            correctSeams &= join.Length >= 3;
             seamsChecked++;
             correctSeams &= join.All(v=>roadVertices.Any(w=>(mesh.GlobalPosition+v).DistanceSquaredTo(road.GlobalPosition+w)<0.001f));
         }

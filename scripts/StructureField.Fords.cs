@@ -26,6 +26,11 @@ public partial class StructureField
 
     readonly Dictionary<Vector2I, List<Ford>> _fords = new();
 
+    // b146: the rows each road ribbon emitted at its two ends, so the village entrance can start from the
+    // road's own end row and the two surfaces meet at the same vertices instead of near-copies.
+    readonly System.Collections.Generic.Dictionary<Vector2I, (Vector3[] firstPos, Color[] firstCol, Vector3[] lastPos, Color[] lastCol)> _roadRows = new();
+    Vector3[] _ribFirstPos, _ribLastPos; Color[] _ribFirstCol, _ribLastCol;
+
     public bool FordSurface(float x, float z, out float y)
     {
         y = float.NegativeInfinity;

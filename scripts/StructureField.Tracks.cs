@@ -85,17 +85,25 @@ public partial class StructureField
         bool worn=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspathbefore")<0;
         int segs = 0;
         int run = -1;
+        int firstRunStart = -1, lastRunEnd = -1;
         for (int k = 0; k < pts.Count; k++)
         {
             // Use the same dry segment and ford exclusions as before. A break ends the ribbon.
             bool draw = TrailSegmentDrawn(cx, cz, pts, fords, k);
-            if (draw) { if (run < 0) run = k; segs++; }
-            else if (run >= 0) { TrailRibbon(st,cx,cz,pts,run,k,q,worn:worn,roadApproach:true); run = -1; }
+            if (draw) { if (run < 0) { run = k; if (firstRunStart < 0) firstRunStart = k; } segs++; }
+            else if (run >= 0) { TrailRibbon(st,cx,cz,pts,run,k,q,worn:worn,roadApproach:true); lastRunEnd = k; run = -1; }
         }
+        if (run >= 0) { TrailRibbon(st,cx,cz,pts,run,pts.Count-1,q,worn:worn,roadApproach:true); lastRunEnd = pts.Count-1; }
         if (segs < 4) { GD.Print($"OWSTRACK {i},{j}->{pi},{pj} len={len:F0} wet, only {segs} of {pts.Count - 1} segments dry"); return null; }
         GD.Print($"OWSTRACK {i},{j}->{pi},{pj} len={len:F0} segs={segs}/{pts.Count - 1}");
 
         st.Index();
+        // only a row that actually sits on the track's own endpoint may be handed to an entrance
+        _roadRows[new Vector2I(i, j)] = (firstRunStart == 0 ? _ribFirstPos : null,
+                                        firstRunStart == 0 ? _ribFirstCol : null,
+                                        lastRunEnd == pts.Count - 1 ? _ribLastPos : null,
+                                        lastRunEnd == pts.Count - 1 ? _ribLastCol : null);
+        GD.Print($"OWSROADROW {i},{j} firstRunStart={firstRunStart} lastRunEnd={lastRunEnd} pts={pts.Count}");
         var root = new Node3D { Name = "Track" };
         root.AddChild(PathNode(st,worn));
         if (fords.Count > 0)
@@ -157,7 +165,7 @@ public partial class StructureField
 
     // Tessellate each dry run as one ribbon. Each cross-section is shared by the two
     // neighbouring rows; it is not independently widened or turned by each short strip.
-    void TrailRibbon(SurfaceTool st, float cx, float cz, List<Vector2> points, int first, int last, ulong key, Vector2? entryTangent = null, float entryDistance = 0f, bool connector = false, bool worn = false, bool roadApproach = false)
+    void TrailRibbon(SurfaceTool st, float cx, float cz, List<Vector2> points, int first, int last, ulong key, Vector2? entryTangent = null, float entryDistance = 0f, bool connector = false, bool worn = false, bool roadApproach = false, Vector3[] firstRowPos = null, Color[] firstRowCol = null)
     {
         float phase = TrailPhase(key);
         float distance = entryDistance;
@@ -167,6 +175,9 @@ public partial class StructureField
         Vector3[] previous = new Vector3[cols], current = new Vector3[cols];
         Color[] oldColor = new Color[cols], newColor = new Color[cols];
         bool haveRow = false;
+        // b146: the first and last row this ribbon actually emits, so a connector can start from the
+        // road's own end row instead of recomputing a near-copy of it.
+        _ribFirstPos = null; _ribFirstCol = null; _ribLastPos = null; _ribLastCol = null;
         void Vertex(Vector3 p, Color color)
         { st.SetNormal(Vector3.Up); st.SetColor(color); st.AddVertex(p); }
         Vector2 Tangent(int n)
@@ -220,6 +231,10 @@ public partial class StructureField
                     }
                     newColor[j]=col;
                 }
+                if (!haveRow && firstRowPos != null && firstRowCol != null && firstRowPos.Length == cols)
+                {
+                    for (int j = 0; j < cols; j++) { current[j] = firstRowPos[j]; newColor[j] = firstRowCol[j]; }
+                }
                 if (haveRow)
                     for (int j = 0; j < cols-1; j++)
                     {
@@ -227,11 +242,21 @@ public partial class StructureField
                         Vertex(previous[j], oldColor[j]); Vertex(current[j + 1], newColor[j + 1]); Vertex(previous[j + 1], oldColor[j + 1]);
                         Vertex(previous[j], oldColor[j]); Vertex(current[j], newColor[j]); Vertex(current[j + 1], newColor[j + 1]);
                     }
+                if (!haveRow)
+                {
+                    _ribFirstPos = (Vector3[])current.Clone();
+                    _ribFirstCol = (Color[])newColor.Clone();
+                }
                 (previous, current) = (current, previous);
                 (oldColor, newColor) = (newColor, oldColor);
                 haveRow = true;
             }
             distance += length;
+        }
+        if (haveRow)
+        {
+            _ribLastPos = (Vector3[])previous.Clone();
+            _ribLastCol = (Color[])oldColor.Clone();
         }
     }
 
