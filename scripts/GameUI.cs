@@ -23,7 +23,9 @@ public partial class GameUI : CanvasLayer
     private readonly System.Collections.Generic.List<Label> _woodCounts = new();
     public Crosshair Reticle;
     public HealthBar Health;
+    public HungerBar Hunger;
     public void SetHealth(float fraction,bool show){if(Health==null)return;Health.Fraction=fraction;Health.Visible=show&&Reticle!=null&&Reticle.Visible;}
+    public void SetHunger(float fraction,bool show){if(Hunger==null)return;Hunger.Fraction=fraction;Hunger.Visible=show&&Reticle!=null&&Reticle.Visible;}
     public void HurtFlash()=>Health?.Flash();
     // menu
     public Control MenuRoot, WorldsRoot;
@@ -202,7 +204,9 @@ public partial class GameUI : CanvasLayer
         Reticle = new Crosshair { Name = "Reticle" };
         _hud.AddChild(Reticle);
         Health = new HealthBar { Name = "HealthBar", Visible = false };
+        Hunger = new HungerBar { Name = "HungerBar", Visible = false };
         _hud.AddChild(Health);
+        _hud.AddChild(Hunger);
 
         MsgLabel = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         MsgLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);

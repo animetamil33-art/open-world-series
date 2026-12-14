@@ -22,6 +22,14 @@ public partial class Main : Node3D
     public const float StickZoneRight = 0.33f, StickZoneTop = 0.51f;   // fractions of the viewport (from the user's marked screenshot)
     public int Wood,Stone,Stick,Apples,Flowers,Mushrooms,Stews,FireDye;
     public float Health=WorldRules.MaxHealth;
+    // b134: hunger. Full is 100. Rates are per second; the probe reports what these come to in real play.
+    public float Hunger = MaxHunger;
+    public const float MaxHunger = 100f;
+    public const float HungerIdle = 0.006f, HungerWalk = 0.05f, HungerChop = 0.20f, HungerHunt = 0.40f;
+    public const float StarveHealthPerSec = 0.25f;
+    public const float AppleFood = 15f, MeatFood = 30f, StewFood = 55f;
+    public bool HasHunger => !Creative;
+    double _actionUntil, _huntUntil;   // a chop or a hit keeps the fast drain going for a moment
     public bool Hurting;
     public System.Random Rng=new();
     public PickupField Pickups;public BuildSystem Build;public StructureField Structs;
@@ -139,6 +147,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage12")>=0){_world=new WorldStore.WorldEntry{id="probe-village12",name="probe",seed=7,generator=12,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage13")>=0){_world=new WorldStore.WorldEntry{id="probe-village13",name="probe",seed=7,generator=13,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunt")>=0){_world=new WorldStore.WorldEntry{id="probe-hunt",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunger")>=0){_world=new WorldStore.WorldEntry{id="probe-hunger",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0){_world=new WorldStore.WorldEntry{id="probe-ford",name="probe",seed=7,generator=10,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         WorldRules.TreeDensityFactor = WorldRules.TreeFactorFor(_world);
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -195,6 +204,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage12")>=0)AddChild(new VillageLifeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage13")>=0)AddChild(new VillageLifeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunt")>=0)AddChild(new HuntProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunger")>=0)AddChild(new HungerProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0)AddChild(new FordProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscoast")>=0)AddChild(new CoastProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuildground")>=0)AddChild(new BuildGroundProbe{Game=this});
@@ -634,7 +644,8 @@ public partial class Main : Node3D
         PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
         if (AxeEquipped || PickaxeEquipped) PlayerNode.SwingAxe();
         if (StrikeDelay <= 0f) { Strike(); return; }
-        _strikeDue = now + StrikeDelay; _strikeLock = now + 0.42;   // damage lands when the swing reaches its target, not on the button press
+        _strikeDue = now + StrikeDelay; _strikeLock = now + 0.42;
+        _actionUntil = now + 1.2;   // damage lands when the swing reaches its target, not on the button press
     }
 
     /// <summary>Generator 9: take one apple from a tree. The fruit is a fixed list per tree, so the
@@ -723,6 +734,7 @@ public partial class Main : Node3D
         if (!HasHealth) { Ui.Say("Health is off in creative."); return; }
         if (Health >= WorldRules.MaxHealth - 0.01f) { Ui.Say("Already at full health."); return; }
         Stews--;
+        FeedHunger(StewFood);
         float before = Health;
         Health = Mathf.Min(WorldRules.MaxHealth, Health + StewHeal);
         PlayerNode.Kick(-0.03f, 0f, 0.04f);
@@ -741,6 +753,7 @@ public partial class Main : Node3D
         if (!HasHealth) { Ui.Say("Health is off in creative."); return; }
         if (Health >= WorldRules.MaxHealth - 0.01f) { Ui.Say("Already at full health."); return; }
         Meats--;
+        FeedHunger(MeatFood);
         float before = Health;
         Health = Mathf.Min(WorldRules.MaxHealth, Health + MeatHeal);
         PlayerNode.Kick(-0.03f, 0f, 0.04f);
@@ -756,6 +769,7 @@ public partial class Main : Node3D
         if (!HasHealth) { Ui.Say("Health is off in creative."); return; }
         if (Health >= WorldRules.MaxHealth - 0.01f) { Ui.Say("Already at full health."); return; }
         Apples--;
+        FeedHunger(AppleFood);
         float before = Health;
         Health = Mathf.Min(WorldRules.MaxHealth, Health + AppleHeal);
         PlayerNode.Kick(-0.03f, 0f, 0.04f);
@@ -796,6 +810,7 @@ public partial class Main : Node3D
         var p = a.GlobalPosition + Vector3.Up * 0.6f;
         var away = a.GlobalPosition - PlayerNode.Position; away.Y = 0;
         away = away.LengthSquared() < 0.001f ? Vector3.Back : away.Normalized();
+        _huntUntil = Time.GetTicksMsec() / 1000.0 + 1.2;
         bool killed = a.Hurt(dmg, PlayerNode.Position);
         PlayerNode.Kick(-0.04f, 0f, 0.08f);
         if (axeHit) PlayerNode.SwingAxe();
@@ -1106,6 +1121,29 @@ public partial class Main : Node3D
         }
         for(int i=0;i<9;i++)if(HotbarItems[i]!=""&&!IsItemId(HotbarItems[i]))HotbarItems[i]="";
     }
+    /// <summary>b134: one step of hunger. The probe drives this directly so the numbers it reports come
+    /// from the same code the game runs.</summary>
+    public void TickHunger(float dt, bool moving, float actionRate = 0f)
+    {
+        if (!HasHunger) { Hunger = MaxHunger; return; }
+        float rate = actionRate > 0f ? actionRate : moving ? HungerWalk : HungerIdle;
+        Hunger = Mathf.Max(0f, Hunger - rate * dt);
+        if (Hunger <= 0f)
+        {
+            Health = Mathf.Max(WorldRules.HurtFloor, Health - StarveHealthPerSec * dt);
+            Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
+            if (Ui.Hunger != null) Ui.Hunger.Flash();
+        }
+    }
+
+    void FeedHunger(float amount)
+    {
+        if (!HasHunger) return;
+        Hunger = Mathf.Min(MaxHunger, Hunger + amount);
+        Ui.SetHunger(Hunger / MaxHunger, HasHunger);
+        if (Ui.Hunger != null) Ui.Hunger.Flash();
+    }
+
     public void RefreshHud()
     {
         NormalizeItems();
@@ -1168,7 +1206,7 @@ public partial class Main : Node3D
             x = PlayerNode.X, z = PlayerNode.Z,
             originX = WorldOrigin.Active ? (double?)WorldOrigin.X : null, originZ = WorldOrigin.Active ? (double?)WorldOrigin.Z : null,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
-            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,apples=Apples>0?Apples:null,fireDye=FireDye>0?FireDye:null,stews=Stews>0?Stews:null,flowers=Flowers>0?Flowers:null,mushrooms=Mushrooms>0?Mushrooms:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,openedCrates=Structs!=null&&Structs.OpenedCount>0?Structs.OpenedList():null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=(Creative&&PlayerNode.Flying)||IsStandingOnFord()?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,apples=Apples>0?Apples:null,fireDye=FireDye>0?FireDye:null,stews=Stews>0?Stews:null,flowers=Flowers>0?Flowers:null,mushrooms=Mushrooms>0?Mushrooms:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,hunger=HasHunger&&Hunger<MaxHunger-0.01f?Hunger:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,openedCrates=Structs!=null&&Structs.OpenedCount>0?Structs.OpenedList():null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=(Creative&&PlayerNode.Flying)||IsStandingOnFord()?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
         if (Campfire != null)
             d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
@@ -1323,7 +1361,7 @@ public partial class Main : Node3D
         if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;
-        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Apples=Mathf.Max(0,d.apples??0);Flowers=Mathf.Max(0,d.flowers??0);Mushrooms=Mathf.Max(0,d.mushrooms??0);Stews=Mathf.Max(0,d.stews??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Pickups?.Reset(d.picked);Build?.Reset(d.structures);Structs?.Reset(d.openedCrates); Structs?.LoadOrchardSave(d.orchardApplesPicked);
+        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Apples=Mathf.Max(0,d.apples??0);Flowers=Mathf.Max(0,d.flowers??0);Mushrooms=Mathf.Max(0,d.mushrooms??0);Stews=Mathf.Max(0,d.stews??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Hunger=d.hunger.HasValue?Mathf.Clamp(d.hunger.Value,0f,MaxHunger):MaxHunger;Pickups?.Reset(d.picked);Build?.Reset(d.structures);Structs?.Reset(d.openedCrates); Structs?.LoadOrchardSave(d.orchardApplesPicked);
         if (StructureField.Enabled && !d.flying && d.y.HasValue && float.IsFinite(d.y.Value))
         {
             // The same optional Y used by creative flight stores a standing ford position.
@@ -1519,7 +1557,11 @@ public partial class Main : Node3D
             if (orchardTarget?.Left > 0) rt.Target = true;
             bool aimedFruit = orchardTarget?.Left > 0 || (aimedTree != null && aimedTree.Registry && aimedTree.ApplesLeft > 0);
             Ui.ChopBtn.Text = orchardTarget != null ? (orchardTarget.Left > 0 ? "PICK" : "EMPTY") : (AppleSelected || StewSelected || MeatSelected) ? "EAT" : (NearCampfire && Mushrooms >= 2) ? "COOK" : (NearCampfire && Flowers >= 3) ? "DYE" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedAnimal != null ? "HIT" : aimedFruit ? "PICK" : "CHOP";
-            if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
+            if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible && Hunger > 0f) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
+            double nowS = Time.GetTicksMsec() / 1000.0;
+            float actRate = nowS < _huntUntil ? HungerHunt : nowS < _actionUntil ? HungerChop : 0f;
+            TickHunger((float)delta, PlayerNode.Speed > 0.4f, actRate);
+            Ui.SetHunger(Hunger / MaxHunger, HasHunger && State == GameState.Game);
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);
             // splash when the player wades into the sea
