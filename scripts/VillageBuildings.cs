@@ -613,6 +613,22 @@ public partial class HouseInterior : Node3D
         if (_fill == null) return;
         double minutes = _game?.GameMinutes ?? 720d;
         float m = (float)(minutes % 1440d);
-        _fill.Visible = m >= 390f && m <= 1080f;      // daylight only
+        bool day = m >= 390f && m <= 1080f;
+        // b143: he asked for a dim warm light after dark, a touch of darkness rather than a lit room.
+        // The same light stays on all night at low energy, warm, with a shorter reach so it reads as
+        // a lamp inside the room and never spills out of the windows.
+        _fill.Visible = true;
+        if (day)
+        {
+            _fill.LightEnergy = 0.85f;
+            _fill.LightColor = new Color("ffe9cf");
+            _fill.OmniRange = Mathf.Max(W, D) * 1.35f;
+        }
+        else
+        {
+            _fill.LightEnergy = 0.34f;
+            _fill.LightColor = new Color("ffbb7d");
+            _fill.OmniRange = Mathf.Max(W, D) * 0.85f;
+        }
     }
 }

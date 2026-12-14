@@ -387,6 +387,9 @@ public partial class Main : Node3D
         _clouds?.SetSkyTint(Lerp(_skyCloud));
         float night = 1f - Mathf.Clamp((LerpF(_skyAmb) - 0.28f) / (0.5f - 0.28f), 0f, 1f);
         _stars?.SetNight(night);
+        // b143: his models carry unlit vertex-colour materials, so the sun never dims them. Scale them with
+        // the same sun energy the lit world uses, so night reads as night instead of a daytime village.
+        HeroModels.SetNightDim(Mathf.Lerp(0.52f, 1f, Mathf.Clamp(LerpF(_skySunE) / 1.15f, 0f, 1f)), out _);
     }
 
     // ---------------- settings ----------------

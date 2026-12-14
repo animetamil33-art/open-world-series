@@ -29,9 +29,32 @@ public static class HeroModels
             (Ok ? "" : $" reason={Reason}");
     }
 
+    // b143: his vertex colours are authoritative. The curve only lifts what the unlit
+    // renderer crushed: a gentle black-point lift and a little saturation, no repaint.
     const string FlatCode = @"shader_type spatial;
 render_mode unshaded, specular_disabled;
-void fragment(){ ALBEDO = COLOR.rgb; }
+uniform float lift = 0.10;      // black point raised so nothing reads as pure black
+uniform float gamma_up = 0.85;  // mild midtone lift
+uniform float sat = 1.15;       // a touch more colour, anime rather than washed
+uniform float night_dim = 1.0;  // b143: his models are unlit, so they ignore the sun; this dims them after dark
+void fragment(){
+  vec3 c = COLOR.rgb;
+  c = pow(clamp(c, 0.0, 1.0), vec3(gamma_up));
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, sat);
+  c = mix(c, c + (1.0 - c) * lift, 1.0);
+  c *= night_dim;
+  ALBEDO = clamp(c, 0.0, 1.0);
+}
+";
+
+    // b143: the near-black second primitive inside every one of his models is a toon outline
+    // hull, a low-poly duplicate sitting about 2 cm outside the coloured mesh. Drawn with both
+    // faces it hides his model; drawn back-faces only it is the silhouette line he wanted.
+    const string OutlineCode = @"shader_type spatial;
+render_mode unshaded, specular_disabled, cull_front;
+uniform vec3 ink = vec3(0.0);
+void fragment(){ ALBEDO = mix(COLOR.rgb, ink, 0.35); }
 ";
 
     // Flames and sparks are the only emissive surfaces, and they take the dye tint so the DYE action still works.
@@ -53,7 +76,89 @@ render_mode unshaded, specular_disabled, depth_test_disabled;
 void fragment(){ ALBEDO = COLOR.rgb; }
 ";
 
-    public static ShaderMaterial Flat() => new ShaderMaterial { Shader = new Shader { Code = FlatCode } };
+    static readonly System.Collections.Generic.List<ShaderMaterial> _flats = new();
+
+    public static ShaderMaterial Flat()
+    {
+        var m = new ShaderMaterial { Shader = new Shader { Code = FlatCode } };
+        _flats.Add(m);
+        return m;
+    }
+
+    /// <summary>b143: 1.0 in daylight, lower after dark, so his unlit models stop glowing at night.</summary>
+    public static void SetNightDim(float v, out int touched)
+    {
+        touched = 0;
+        foreach (var m in _flats)
+        {
+            if (m == null) continue;
+            m.SetShaderParameter("night_dim", v);
+            touched++;
+        }
+    }
+
+    /// <summary>b143: set the palette curve on every painted material at once, for an honest A/B.</summary>
+    public static void SetPalette(float lift, float gammaUp, float sat, out int touched)
+    {
+        touched = 0;
+        foreach (var m in _flats)
+        {
+            if (m == null) continue;
+            m.SetShaderParameter("lift", lift);
+            m.SetShaderParameter("gamma_up", gammaUp);
+            m.SetShaderParameter("sat", sat);
+            touched++;
+        }
+    }
+    public static ShaderMaterial Outline() => new ShaderMaterial { Shader = new Shader { Code = OutlineCode } };
+
+    // one outline material for the whole run, and one print per model file, so the log stays readable
+    static ShaderMaterial _outline;
+    static readonly System.Collections.Generic.HashSet<string> _printed = new();
+    static ShaderMaterial OutlineShared() => _outline ??= Outline();
+
+    /// <summary>b143: a surface whose vertex colours are all near-black is his outline hull, not paint.</summary>
+    static bool IsOutlineSurface(Mesh mesh, int surface)
+    {
+        var arr = mesh.SurfaceGetArrays(surface);
+        var cols = arr[(int)Mesh.ArrayType.Color].As<Color[]>();
+        if (cols == null || cols.Length == 0) return false;
+        float maxLum = 0f;
+        int step = Mathf.Max(1, cols.Length / 64);
+        for (int i = 0; i < cols.Length; i += step)
+        {
+            var c = cols[i];
+            maxLum = Mathf.Max(maxLum, 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B);
+        }
+        return maxLum < 0.03f;
+    }
+
+    /// <summary>b143: give each surface its own material so the outline hull can cull front.
+    /// Returns how many outline surfaces were found. The mesh is shared, so the fix is applied once.</summary>
+    static int ApplySurfaces(MeshInstance3D mi, ShaderMaterial flat, string file, bool print)
+    {
+        var mesh = mi.Mesh;
+        int n = mesh.GetSurfaceCount();
+        int outlines = 0;
+        for (int s = 0; s < n; s++)
+        {
+            bool dark = IsOutlineSurface(mesh, s);
+            if (dark) outlines++;
+            var want = dark ? (Material)OutlineShared() : flat;
+            var have = mesh.SurfaceGetMaterial(s);
+            if (!ReferenceEquals(have, want)) mesh.SurfaceSetMaterial(s, want);
+            if (print)
+            {
+                var arr = mesh.SurfaceGetArrays(s);
+                var cols = arr[(int)Mesh.ArrayType.Color].As<Color[]>();
+                float maxLum = 0f;
+                if (cols != null) foreach (var c in cols) maxLum = Mathf.Max(maxLum, 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B);
+                GD.Print($"OWSOUTLINE {file} mesh={mi.Name} surface={s}/{n} verts={(cols?.Length ?? 0)} maxLum={maxLum:F4} " +
+                         $"-> {(dark ? "outline(cull_front)" : "paint(flat)")} cull={(want == OutlineShared() ? "front" : "back")}");
+            }
+        }
+        return outlines;
+    }
     public static ShaderMaterial Overlay() => new ShaderMaterial { Shader = new Shader { Code = OverlayCode }, RenderPriority = 10 };
     public static ShaderMaterial Glow() => new ShaderMaterial { Shader = new Shader { Code = GlowCode } };
 
@@ -84,7 +189,19 @@ void fragment(){ ALBEDO = COLOR.rgb; }
             var a = BoxInRoot(node, mi);
             box = any ? box.Merge(a) : a; any = true;
             bool lit = glow != null && glowPrefixes.Any(p => mi.Name.ToString().StartsWith(p));
-            mi.MaterialOverride = lit ? glow : flat;
+            bool firstOfFile = _printed.Add(file);
+            if (!lit && mi.Mesh.GetSurfaceCount() > 1)
+            {
+                // b143: per-surface materials, so his outline hull draws back-faces only
+                int outlines = ApplySurfaces(mi, flat, file, firstOfFile);
+                mi.MaterialOverride = null;
+                if (firstOfFile) GD.Print($"OWSOUTLINE {file} mesh={mi.Name} surfaces={mi.Mesh.GetSurfaceCount()} outlineSurfaces={outlines}");
+            }
+            else
+            {
+                mi.MaterialOverride = lit ? glow : flat;
+                if (firstOfFile) GD.Print($"OWSOUTLINE {file} mesh={mi.Name} surfaces={mi.Mesh.GetSurfaceCount()} single-material={(lit ? "glow" : "flat")}");
+            }
             mi.CastShadow = lit ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
         }
         if (!any) { node.QueueFree(); return Fail(parent, info, "every mesh in the model was empty"); }

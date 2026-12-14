@@ -77,6 +77,8 @@ public partial class VillageLifeProbe : Node
             }
             var merch = villagers.FirstOrDefault(v => v.Role == "merchant");
             if (merch != null && merch.Anim != null) targets.Add((merch, merch.Anim, "Merchant", "Idle"));
+            WorldEnvironment we = null;
+            foreach (var n in Game.GetTree().Root.FindChildren("*", "WorldEnvironment", true, false).OfType<WorldEnvironment>()) { we = n; break; }
             foreach (var t in targets)
             {
                 if (!t.anim.HasAnimation(t.clip)) continue;
@@ -91,9 +93,66 @@ public partial class VillageLifeProbe : Node
                 t.anim.Seek(0.55, true);
                 for (int i2 = 0; i2 < 2; i2++) await F();
                 var img = GetViewport().GetTexture().GetImage();
-                var path = $"/downloads/b142-{t.name.ToLower()}-walk.png";
+                var path = $"/downloads/b143-{t.name.ToLower()}-close.png";
                 img.SavePng(path);
                 GD.Print($"OWSANIMFRAME {t.name} clip={t.clip} saved={path}");
+                if (t.name == "Hen")
+                {
+                    var houses = Game.GetTree().Root.FindChildren("Building", "MeshInstance3D", true, false).OfType<MeshInstance3D>().ToList();
+                    var pc = p.Cam.GlobalPosition;
+                    MeshInstance3D house = null; float bestD = 1e9f;
+                    foreach (var h in houses)
+                    {
+                        var pn = h.GetParent()?.Name.ToString() ?? "";
+                        if (!(pn.Contains("cottage") || pn.Contains("family_house") || pn.Contains("inn") || pn.Contains("bakery"))) continue;
+                        float d = h.GlobalPosition.DistanceTo(pc);
+                        if (d < bestD) { bestD = d; house = h; }
+                    }
+                    GD.Print($"OWSHOUSE count={houses.Count} chosen={(house == null ? "none" : house.GetParent()?.Name.ToString())} dist={bestD:F1}");
+                    if (house != null)
+                    {
+                        var hb = house.GlobalTransform * house.GetAabb();
+                        var hc = hb.GetCenter();
+                        var dir2 = new Vector3(0.8f, 0f, 0.6f).Normalized();
+                        p.Cam.GlobalPosition = hc + dir2 * 9f + Vector3.Up * 2.4f;
+                        p.Cam.LookAt(hc);
+                        for (int i7 = 0; i7 < 8; i7++) await F();
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-house-day.png");
+                        GD.Print($"OWSFRAME house-day cam=({p.Cam.GlobalPosition.X:F1},{p.Cam.GlobalPosition.Y:F1},{p.Cam.GlobalPosition.Z:F1}) centre=({hc.X:F1},{hc.Y:F1},{hc.Z:F1}) size=({hb.Size.X:F1},{hb.Size.Y:F1},{hb.Size.Z:F1})");
+                        HeroModels.SetPalette(0f, 1f, 1f, out int touched);
+                        for (int i7 = 0; i7 < 4; i7++) await F();
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-house-day-nolift.png");
+                        GD.Print($"OWSFRAME house-day-nolift materials={touched}");
+                        HeroModels.SetPalette(0.10f, 0.85f, 1.15f, out int touched2);
+                        for (int i7 = 0; i7 < 3; i7++) await F();
+                        GD.Print($"OWSFRAME palette restored materials={touched2}");
+                        p.Cam.GlobalPosition = hc + dir2 * 34f + Vector3.Up * 6f;
+                        p.Cam.LookAt(hc);
+                        for (int i7 = 0; i7 < 8; i7++) await F();
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-house-far.png");
+                        GD.Print("OWSFRAME house-far saved");
+                        var doorNode = house.GetParent()?.FindChild("Door", true, false) as Node3D;
+                        var inside = new Vector3(hc.X, hb.Position.Y + 1.45f, hc.Z);
+                        var look = doorNode != null ? doorNode.GlobalPosition + Vector3.Up * 1.0f : hc;
+                        Game.GameMinutes = 700;
+                        p.Cam.GlobalPosition = inside;
+                        p.Cam.LookAt(look);
+                        for (int i7 = 0; i7 < 10; i7++) await F();
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-room-1140.png");
+                        GD.Print($"OWSFRAME room-1140 cam=({inside.X:F1},{inside.Y:F1},{inside.Z:F1}) look=({look.X:F1},{look.Y:F1},{look.Z:F1}) door={(doorNode == null ? "none" : "yes")}");
+                        Game.GameMinutes = 1260;
+                        for (int i7 = 0; i7 < 10; i7++) await F();
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-room-2100.png");
+                        GD.Print("OWSFRAME room-2100 saved");
+                        p.Cam.GlobalPosition = hc + dir2 * 9f + Vector3.Up * 2.4f;
+                        p.Cam.LookAt(hc);
+                        for (int i7 = 0; i7 < 10; i7++) await F();
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-house-night.png");
+                        GD.Print("OWSFRAME house-night saved");
+                        Game.GameMinutes = 700;
+                        for (int i7 = 0; i7 < 4; i7++) await F();
+                    }
+                }
                 t.node.SetProcess(true);
                 p.SetProcess(true);
             }
@@ -129,6 +188,41 @@ public partial class VillageLifeProbe : Node
                 if (Mathf.Abs(gp.X - c.X) > 7f || Mathf.Abs(gp.Z - c.Z) > 7f) continue;
                 propsHere++;
                 if (gp.Y < Gen10Terrain.WaterLevel(gp.X, gp.Z)) propsBelowLevel++;
+            }
+            // is the terrain drawn under this spot at all? the pale patch reads as sky, so check the tile
+            {
+                int kx = Mathf.FloorToInt(c.X / 42f), kz = Mathf.FloorToInt(c.Z / 42f);
+                var terr = Game.GetTree().Root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>()
+                    .Where(n => n.Name.ToString().StartsWith("Far_") || n.Name.ToString().StartsWith("Terrain")).Take(400).ToList();
+                int covering = 0, visibleOfThose = 0;
+                foreach (var mi in terr)
+                {
+                    if (mi.Mesh == null) continue;
+                    var a = mi.GlobalTransform * mi.GetAabb();
+                    if (!(c.X >= a.Position.X && c.X <= a.End.X && c.Z >= a.Position.Z && c.Z <= a.End.Z)) continue;
+                    covering++; if (mi.Visible) visibleOfThose++;
+                    GD.Print($"OWSTERRAIN covers name={mi.Name} visible={mi.Visible} layers={mi.Layers} aabbY=[{a.Position.Y:F1},{a.End.Y:F1}]");
+                }
+                GD.Print($"OWSTERRAIN spot=({c.X:F1},{c.Z:F1}) chunk={kx},{kz} scanned={terr.Count} covering={covering} visibleOfThose={visibleOfThose}");
+            }
+            // everything drawn within 12 m of the hen, named, so whatever covers the ground is identified
+            foreach (var mi in Game.GetTree().Root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            {
+                var a = mi.GlobalTransform * mi.GetAabb();
+                var mid = a.GetCenter();
+                if (new Vector2(mid.X - c.X, mid.Z - c.Z).Length() > 12f) continue;
+                if (a.Size.Y > 40f || a.Size.X > 200f) continue;
+                GD.Print($"OWSNEAR name={mi.Name} parent={mi.GetParent()?.Name} vis={mi.Visible} y=[{a.Position.Y:F2},{a.End.Y:F2}] size=({a.Size.X:F1},{a.Size.Y:F1},{a.Size.Z:F1})");
+            }
+            // walk the ground the hen frame actually shows: biome and ground colour every 6 m out to 60 m
+            for (int step = 0; step <= 10; step++)
+            {
+                float d = step * 6f;
+                float bx = c.X - 0.75f * d, bz = c.Z - 0.66f * d;
+                float bh = (float)Gen10Terrain.Height(bx, bz);
+                var bb = BiomeGenerator.BiomeAt(bx, bz, bh, 0.2f);
+                var bc = BiomeGenerator.GroundColorAt(bx, bz, bh, 0.2f);
+                GD.Print($"OWSBIOME d={d:F0} at=({bx:F0},{bz:F0}) h={bh:F2} biome={bb} colour={bc.ToHtml()}");
             }
             var biomeHere = BiomeGenerator.BiomeAt(c.X, c.Z, c.Y, 0.2f);
             var groundCol = BiomeGenerator.GroundColorAt(c.X, c.Z, c.Y, 0.2f);
