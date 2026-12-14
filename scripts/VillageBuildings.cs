@@ -16,6 +16,9 @@ public static class VillageBuildings
     public static readonly string[] Homes = { "cottage", "family_house" };
     public static readonly string[] Specials = { "inn", "bakery", "blacksmith" };
 
+    /// <summary>b139: the light wood face that goes on the inside of his door leaf only.</summary>
+    public static readonly StandardMaterial3D LeafFaceMat = new() { AlbedoColor = new Color("a9855f"), Roughness = 0.9f };
+
     public const float DoorReach = 3.6f;      // he is at the door
     public const float DoorSeconds = 0.9f;    // and it takes this long to swing
     public const float DoorWidth = 1.30f;     // the gap in the wall, wider than the 1.10 m leaf
@@ -147,6 +150,43 @@ public partial class VillageDoor : Node3D
     float _t;
     Player _player;
 
+    public override void _Ready() => CallDeferred(nameof(AttachLeafFace));
+
+    /// <summary>b139: his door leaf is near-black on both faces. This adds a light wood panel on the INSIDE face
+    /// only, parented to the leaf node his own OpenDoor animation rotates, so it swings with the door and his
+    /// exterior face is untouched.</summary>
+    void AttachLeafFace()
+    {
+        var model = GetParent() as Node3D;
+        var leaf = model?.FindChild("Door", true, false) as Node3D;
+        if (leaf == null) { GD.Print("OWSLEAF no leaf node found"); return; }
+        var box = new Aabb(); bool any = false;
+        if (leaf is MeshInstance3D self && self.Mesh != null) { box = self.GetAabb(); any = true; }
+        foreach (var mi in leaf.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+        { if (mi.Mesh == null) continue; var a = mi.Transform * mi.GetAabb(); box = any ? box.Merge(a) : a; any = true; }
+        if (!any) { GD.Print($"OWSLEAF {leaf.Name} is a {leaf.GetType().Name} with no mesh anywhere"); return; }
+        var c = box.GetCenter(); var sz = box.Size;
+        int axis = (sz.X <= sz.Y && sz.X <= sz.Z) ? 0 : (sz.Y <= sz.Z ? 1 : 2);   // the leaf's thin axis
+        var origin = leaf.ToLocal(model.GlobalPosition);                          // which way is into the house
+        float dir = axis == 0 ? origin.X - c.X : axis == 1 ? origin.Y - c.Y : origin.Z - c.Z;
+        dir = dir < 0 ? -1f : 1f;
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsleafflip") >= 0) dir = -dir;
+        float half = (axis == 0 ? sz.X : axis == 1 ? sz.Y : sz.Z) * 0.5f;
+        var size = sz * 0.94f;
+        var pos = c;
+        if (axis == 0) { size.X = 0.02f; pos.X = c.X + dir * (half + 0.012f); }
+        else if (axis == 1) { size.Y = 0.02f; pos.Y = c.Y + dir * (half + 0.012f); }
+        else { size.Z = 0.02f; pos.Z = c.Z + dir * (half + 0.012f); }
+        leaf.AddChild(new MeshInstance3D
+        {
+            Name = "LeafFace",
+            Mesh = new BoxMesh { Size = size, Material = VillageBuildings.LeafFaceMat },
+            Position = pos,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        });
+        GD.Print($"OWSLEAF {model.Name} axis={axis} size=({size.X:F2},{size.Y:F2},{size.Z:F2}) off={dir * (half + 0.012f):F3}");
+    }
+
     public override void _Process(double delta)
     {
         _player ??= GetTree()?.Root?.FindChild("Player", true, false) as Player;
@@ -180,7 +220,9 @@ public partial class HouseInterior : Node3D
     const float Inset = 0.26f;      // inside his wall panels, so none of his dark panels poke through the lining
     const float Thick = 0.06f;      // panel thickness
     const float Head = 2.05f;       // doorway head height
-    const float DoorW = VillageBuildings.DoorWidth;
+    // the lining opening is his own leaf width plus a hair, not the wider collision gap, so a shut door
+    // covers the opening and no sky shows down either side of it
+    const float DoorW = VillageBuildings.DoorWidth * 0.83f;
 
     // CullMode Front: only the inward face of each panel is drawn, so nothing of the lining can ever be
     // seen from outside the house, however his own panels sit.

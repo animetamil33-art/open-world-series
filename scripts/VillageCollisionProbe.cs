@@ -351,6 +351,33 @@ public partial class VillageCollisionProbe : Node
             for (int i = 0; i < 8; i++) await F();
             await Shot("interior-base");
 
+            // b139 doorstep proof: him standing in the doorway seen from outside, then the uphill wall base
+            // from inside at ankle height, where ground would show if the floor sat below the ground
+            var doorG = house.ToGlobal(new Vector3(0, 0, hd - 0.6f));
+            p.Position = new Vector3(doorG.X, TerrainNoise.HeightAtFar(doorG.X, doorG.Z) + WorldSettings.EyeHeight, doorG.Z);
+            p.SetProcess(true);
+            for (int i = 0; i < 25; i++) await F();
+            p.SetProcess(false);
+            p.Body.Visible = true;
+            p.Cam.GlobalPosition = house.ToGlobal(new Vector3(0.5f, 1.7f, hd + 6.0f));
+            p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.2f, hd)));
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("step-outside");
+            p.Cam.GlobalPosition = house.ToGlobal(new Vector3(0.4f, 1.6f, hd + 2.2f));
+            p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.15f, hd - 0.5f)));
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("step-doorway");
+            p.Body.Visible = false;
+            var walls = new (Vector3 local, Vector3 dir)[] { (new Vector3(0, 0, -hd), bz), (new Vector3(hw, 0, 0), bx), (new Vector3(0, 0, hd), -bz), (new Vector3(-hw, 0, 0), -bx) };
+            var uphill = walls[0].local; float bestG = float.MinValue;
+            foreach (var w in walls) { var wp = house.ToGlobal(w.local); float g = TerrainNoise.HeightAtFar(wp.X, wp.Z); if (g > bestG) { bestG = g; uphill = w.local; } }
+            var upEye = house.ToGlobal(new Vector3(0, floorTopLocal + 0.32f, 0));
+            p.Cam.GlobalPosition = upEye;
+            p.Cam.LookAt(house.ToGlobal(new Vector3(uphill.X * 0.90f, floorTopLocal + 0.08f, uphill.Z * 0.90f)));
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("step-uphill");
+            p.Body.Visible = true;
+
             // the same house from outside, so the lining can be checked for leaks through his walls
             var outEye = house.ToGlobal(new Vector3(-hw - 2.6f, 1.9f, hd * 0.5f + 6.2f));
             p.Position = new Vector3(outEye.X, TerrainNoise.HeightAtFar(outEye.X, outEye.Z) + WorldSettings.EyeHeight, outEye.Z);
@@ -359,6 +386,24 @@ public partial class VillageCollisionProbe : Node
             p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.5f, 0)));
             for (int i = 0; i < 8; i++) await F();
             await Shot("house-outside");
+
+            // b139 night: the interior fill only burns in daylight, so at 21:00 his house from outside must look
+            // exactly as it did before the lining existed, and the room must be dark unless he brings a light
+            if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnight") >= 0)
+            {
+                if (GetTree()?.Root?.FindChild("Main", true, false) is Main gm) gm.GameMinutes = 21 * 60;
+                for (int i = 0; i < 20; i++) await F();
+                p.Cam.GlobalPosition = outEye;
+                p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.5f, 0)));
+                for (int i = 0; i < 10; i++) await F();
+                await Shot("house-outside-night");
+                p.Body.Visible = false;
+                p.Cam.GlobalPosition = inEye;
+                p.Cam.LookAt(inEye + bz * 3f + Vector3.Up * 0.1f);
+                for (int i = 0; i < 10; i++) await F();
+                await Shot("interior-night");
+                p.Body.Visible = true;
+            }
 
             // pressed against a wall, looking along it so the wall reads as a wall
             p.Position = wallSpot;
