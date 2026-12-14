@@ -292,6 +292,25 @@ public partial class WaterProbe : Node
             await Settle();
             p.Cam.LookAt(Local(lx, lvl, lz));
             await Frames(45);
+            // b147: no frame is evidence unless the harness proves the world is there and the camera is where
+            // it was meant to be. Both checks print on every shot and a failure skips the file.
+            var aim = Local(lx, lvl, lz);
+            float camDist = p.Position.DistanceTo(aim);
+            bool aimOk = camDist < dist * 2f + 8f;
+            float camWx = p.Position.X + (float)WorldOrigin.X, camWz = p.Position.Z + (float)WorldOrigin.Z;
+            float groundHere = Gen10Terrain.Height(camWx, camWz);
+            float levelHere = Gen10Terrain.WaterLevel(camWx, camWz);
+            var from = p.Position + new Vector3(0f, 60f, 0f);
+            var q = PhysicsRayQueryParameters3D.Create(from, p.Position - new Vector3(0f, 400f, 0f));
+            var hit = p.GetWorld3D().DirectSpaceState.IntersectRay(q);
+            float hitY = hit.Count > 0 ? ((Vector3)hit["position"]).Y : float.NaN;
+            bool groundOk = hit.Count > 0 && Mathf.Abs(hitY - groundHere) < 2.5f;
+            GD.Print($"OWSSHOT {name} cam=({p.Position.X:F1},{p.Position.Y:F2},{p.Position.Z:F1}) world=({camWx:F1},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} rayY={(float.IsNaN(hitY) ? -999f : hitY):F2} groundOk={groundOk}");
+            if (!aimOk || !groundOk)
+            {
+                GD.Print($"OWSSHOT FAIL {name} aimOk={aimOk} groundOk={groundOk} file=notwritten");
+                return;
+            }
             using var im = Game.GetViewport().GetTexture().GetImage();
             im.SavePng("/downloads/b147-" + name + ".png");
             GD.Print($"OWSWATER2 {name} cam=({p.Position.X:F1},{p.Position.Y:F1},{p.Position.Z:F1}) target=({lx:F0},{lvl:F2},{lz:F0})");
