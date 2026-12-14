@@ -85,12 +85,12 @@ public partial class StructureField
         bool worn=System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspathbefore")<0;
         int segs = 0;
         int run = -1;
-        int firstRunStart = -1, lastRunEnd = -1;
+        int firstRunStart = -1, lastRunEnd = -1, lastRunStart = -1;
         for (int k = 0; k < pts.Count; k++)
         {
             // Use the same dry segment and ford exclusions as before. A break ends the ribbon.
             bool draw = TrailSegmentDrawn(cx, cz, pts, fords, k);
-            if (draw) { if (run < 0) { run = k; if (firstRunStart < 0) firstRunStart = k; } segs++; }
+            if (draw) { if (run < 0) { run = k; if (firstRunStart < 0) firstRunStart = k; lastRunStart = k; } segs++; }
             else if (run >= 0) { TrailRibbon(st,cx,cz,pts,run,k,q,worn:worn,roadApproach:true); lastRunEnd = k; run = -1; }
         }
         if (run >= 0) { TrailRibbon(st,cx,cz,pts,run,pts.Count-1,q,worn:worn,roadApproach:true); lastRunEnd = pts.Count-1; }
@@ -103,7 +103,12 @@ public partial class StructureField
                                         firstRunStart == 0 ? _ribFirstCol : null,
                                         lastRunEnd == pts.Count - 1 ? _ribLastPos : null,
                                         lastRunEnd == pts.Count - 1 ? _ribLastCol : null);
-        GD.Print($"OWSROADROW {i},{j} firstRunStart={firstRunStart} lastRunEnd={lastRunEnd} pts={pts.Count}");
+        {
+            float missed = 0f;
+            if (lastRunStart >= 0 && lastRunEnd == pts.Count - 1)
+                for (int m = lastRunStart; m < pts.Count - 1; m++) missed += pts[m].DistanceTo(pts[m + 1]);
+            GD.Print($"OWSROADROW {i},{j} pts={pts.Count} firstRunStart={firstRunStart} lastRunStart={lastRunStart} lastRunEnd={lastRunEnd} finalRunMetres={missed:F1}");
+        }
         var root = new Node3D { Name = "Track" };
         root.AddChild(PathNode(st,worn));
         if (fords.Count > 0)
