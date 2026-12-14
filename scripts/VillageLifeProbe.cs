@@ -117,7 +117,7 @@ public partial class VillageLifeProbe : Node
                         p.Cam.GlobalPosition = hc + dir2 * 9f + Vector3.Up * 2.4f;
                         p.Cam.LookAt(hc);
                         for (int i7 = 0; i7 < 8; i7++) await F();
-                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-house-day.png");
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b145-house-day.png");
                         GD.Print($"OWSFRAME house-day cam=({p.Cam.GlobalPosition.X:F1},{p.Cam.GlobalPosition.Y:F1},{p.Cam.GlobalPosition.Z:F1}) centre=({hc.X:F1},{hc.Y:F1},{hc.Z:F1}) size=({hb.Size.X:F1},{hb.Size.Y:F1},{hb.Size.Z:F1})");
                         HeroModels.SetPalette(0f, 1f, 1f, out int touched);
                         for (int i7 = 0; i7 < 4; i7++) await F();
@@ -138,16 +138,16 @@ public partial class VillageLifeProbe : Node
                         p.Cam.GlobalPosition = inside;
                         p.Cam.LookAt(look);
                         for (int i7 = 0; i7 < 10; i7++) await F();
-                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-room-1140.png");
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b145-room-1140.png");
                         GD.Print($"OWSFRAME room-1140 cam=({inside.X:F1},{inside.Y:F1},{inside.Z:F1}) look=({look.X:F1},{look.Y:F1},{look.Z:F1}) door={(doorNode == null ? "none" : "yes")}");
                         Game.GameMinutes = 1260;
                         for (int i7 = 0; i7 < 10; i7++) await F();
-                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-room-2100.png");
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b145-room-2100.png");
                         GD.Print("OWSFRAME room-2100 saved");
                         p.Cam.GlobalPosition = hc + dir2 * 9f + Vector3.Up * 2.4f;
                         p.Cam.LookAt(hc);
                         for (int i7 = 0; i7 < 10; i7++) await F();
-                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b143-house-night.png");
+                        GetViewport().GetTexture().GetImage().SavePng("/downloads/b145-house-night.png");
                         GD.Print("OWSFRAME house-night saved");
                         Game.GameMinutes = 700;
                         for (int i7 = 0; i7 < 4; i7++) await F();
