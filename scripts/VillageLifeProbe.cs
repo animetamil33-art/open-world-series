@@ -98,6 +98,42 @@ public partial class VillageLifeProbe : Node
                 p.SetProcess(true);
             }
         }
+        // the pale-blue patch: at this village spot, the water numbers around the hen, and whether props standing
+        // there are above or below the surface level
+        {
+            var hen = animals.FirstOrDefault(x => x.Name.ToString().StartsWith("Hen")) ?? animals.FirstOrDefault();
+            var c = hen != null ? hen.GlobalPosition : p.GlobalPosition;
+            int wetCells = 0, wetAboveTerrain = 0, dry = 0;
+            float minGap = 999f, maxGap = -999f;
+            for (int dz = -4; dz <= 4; dz++)
+                for (int dx = -4; dx <= 4; dx++)
+                {
+                    float wx = c.X + dx * 1.5f, wz = c.Z + dz * 1.5f;
+                    double lvl = Gen10Terrain.WaterLevel(wx, wz);
+                    double h = Gen10Terrain.Height(wx, wz);
+                    double mask = Gen10Terrain.Mask(wx, wz);
+                    double sd = Gen10Terrain.SignedD(wx, wz);
+                    float gap = (float)(lvl - h);
+                    if (sd > 0.03) { wetCells++; if (gap < 0f) wetAboveTerrain++; minGap = Mathf.Min(minGap, gap); maxGap = Mathf.Max(maxGap, gap); }
+                    else dry++;
+                    if (dx == 0 && dz == 0)
+                        GD.Print($"OWSWETSPOT centre=({wx:F1},{wz:F1}) level={lvl:F3} height={h:F3} mask={mask:F3} signed={sd:F3} gap={gap:F3}");
+                }
+            GD.Print($"OWSWETSPOT cells=81 wet={wetCells} dry={dry} wetWithGroundAboveLevel={wetAboveTerrain} gapMin={(minGap > 900 ? -999 : minGap):F3} gapMax={(maxGap < -900 ? -999 : maxGap):F3}");
+            int propsHere = 0, propsBelowLevel = 0;
+            foreach (var mi in Game.GetTree().Root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            {
+                var nm = mi.Name.ToString().ToLower();
+                if (!(nm.Contains("grass") || nm.Contains("rock") || nm.Contains("stone") || nm.Contains("bush"))) continue;
+                var gp = mi.GlobalPosition;
+                if (Mathf.Abs(gp.X - c.X) > 7f || Mathf.Abs(gp.Z - c.Z) > 7f) continue;
+                propsHere++;
+                if (gp.Y < Gen10Terrain.WaterLevel(gp.X, gp.Z)) propsBelowLevel++;
+            }
+            var biomeHere = BiomeGenerator.BiomeAt(c.X, c.Z, c.Y, 0.2f);
+            var groundCol = BiomeGenerator.GroundColorAt(c.X, c.Z, c.Y, 0.2f);
+            GD.Print($"OWSWETSPOT propsNear={propsHere} propsBelowSurfaceLevel={propsBelowLevel} henY={(hen != null ? hen.GlobalPosition.Y : 0f):F2} biome={biomeHere} groundColour={groundCol.ToHtml()}");
+        }
         var kind=(StructureField.ClusterKind)(int)root.GetMeta("life_kind");
         var huts=root.GetMeta("life_huts").AsVector2Array().ToList();
         GD.Print($"OWSLIFE site={centre} kind={kind} villagers={villagers.Length} animals={string.Join(',',animals.Select(a=>a.Name.ToString()))}");
