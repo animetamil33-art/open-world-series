@@ -21,6 +21,55 @@ public partial class StructureField
     readonly Dictionary<Vector2I, Node3D> _villages = new();
     int _pendingV, _lastCiV = int.MinValue, _lastCjV = int.MinValue;
 
+    public const float PlotStepLimit = 0.15f;   // b139: the doorstep he is willing to step up
+
+    /// <summary>The step at one house door for a village at this centre. Same arithmetic the placement uses.</summary>
+    static float PlotStep(float cx, float cz, float ang, float rad)
+    {
+        float bs = VillageBuildings.BuildScale;
+        float hx = cx + Mathf.Cos(ang) * rad, hz = cz + Mathf.Sin(ang) * rad;
+        float doorG = Ground(hx - Mathf.Cos(ang) * 2.7f * bs, hz - Mathf.Sin(ang) * 2.7f * bs);
+        float hi = doorG;
+        for (int c = 0; c < 4; c++)
+        {
+            float sx = hx + (c == 0 ? 2.7f : c == 1 ? -2.7f : 0f) * bs;
+            float sz = hz + (c == 2 ? 2.7f : c == 3 ? -2.7f : 0f) * bs;
+            hi = Mathf.Max(hi, Ground(sx, sz));
+        }
+        return hi - doorG;
+    }
+
+    /// <summary>The worst door step over the plots this village would get at this centre.</summary>
+    static float WorstPlotStep(float cx, float cz, ulong h, int huts)
+    {
+        float worst = 0f;
+        for (int k = 0; k < huts; k++)
+        {
+            ulong q = Hash(h ^ 0x94D049BB133111EBUL, k, 5);
+            float ang = (k / (float)huts) * Mathf.Tau + ((q & 255UL) / 255f) * 0.55f;
+            float rad = 9.5f + ((q >> 8) & 63UL) / 63f * 3.0f;
+            worst = Mathf.Max(worst, PlotStep(cx, cz, ang, rad));
+        }
+        return worst;
+    }
+
+    /// <summary>The existing site constraints: dry all over the yard, above the water line, and level enough.</summary>
+    static bool SpotOk(float x, float z, out float relief)
+    {
+        float lo = 1e9f, hi = -1e9f;
+        for (int a = -1; a <= 1; a++)
+            for (int b = -1; b <= 1; b++)
+            {
+                float sx = x + a * YardSpread, sz = z + b * YardSpread;
+                if (Gen10Terrain.WetD(sx, sz)) { relief = 0f; return false; }
+                float g = Ground(sx, sz);
+                if (g < lo) lo = g;
+                if (g > hi) hi = g;
+            }
+        relief = hi - lo;
+        return lo >= WorldSettings.WaterY + 0.6f && relief <= YardMaxRelief;
+    }
+
     /// <summary>Where the village in this square stands. Pure: same seed and square, same answer.</summary>
     public static bool ClusterSpot(int i, int j, out float cx, out float cz, out float relief, out int huts,
         out ClusterKind kind, out SpotWhy why)
@@ -48,8 +97,37 @@ public partial class StructureField
             if (wet) { why = SpotWhy.Wet; continue; }
             if (lo < WorldSettings.WaterY + 0.6f) { why = SpotWhy.BelowWater; continue; }
             if (hi - lo > YardMaxRelief) { why = SpotWhy.TooSteep; continue; }
+            // b139: the village stays where it was unless the ground there cannot give every house a small
+            // doorstep. If it cannot, take the CLOSEST centre that can, not the flattest one anywhere, so
+            // his existing world changes as little as possible. Same seed, same square, same answer.
+            int hutsN = 2 + (int)((h >> 12) & 1UL);
+            if (WorstPlotStep(x, z, h, hutsN) > PlotStepLimit)
+            {
+                float bx = x, bz = z, bestD = float.MaxValue;
+                for (float r = 6f; r <= 30f; r += 6f)
+                {
+                    for (int a = 0; a < 16; a++)
+                    {
+                        float ang2 = a / 16f * Mathf.Tau;
+                        float nx = x + Mathf.Cos(ang2) * r, nz = z + Mathf.Sin(ang2) * r;
+                        float lx = (nx / ClusterTile - i), lz = (nz / ClusterTile - j);
+                        if (lx < 0.2f || lx > 0.8f || lz < 0.2f || lz > 0.8f) continue;   // stays inside its own square
+                        if (!SpotOk(nx, nz, out float _)) continue;
+                        if (WorstPlotStep(nx, nz, h, hutsN) > PlotStepLimit) continue;
+                        float d = (nx - x) * (nx - x) + (nz - z) * (nz - z);
+                        if (d < bestD) { bestD = d; bx = nx; bz = nz; }
+                    }
+                    if (bestD < float.MaxValue) break;    // nearest ring that works wins; do not search further out
+                }
+                if (bestD < float.MaxValue)
+                {
+                    GD.Print($"OWSSITE moved {i}:{j} by {Mathf.Sqrt(bestD):F1} m to keep the doorsteps small");
+                    x = bx; z = bz;
+                }
+                else GD.Print($"OWSSITE kept {i}:{j}, no flat centre in the square, plots will be skipped");
+            }
             cx = x; cz = z; relief = hi - lo;
-            huts = 2 + (int)((h >> 12) & 1UL);
+            huts = hutsN;
             kind = ((h >> 20) & 1UL) == 0 ? ClusterKind.Well : ClusterKind.Yard;
             return true;
         }
