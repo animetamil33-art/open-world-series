@@ -285,42 +285,43 @@ public partial class WaterProbe : Node
         {
             float lvl = Gen10Terrain.WaterLevel(lx, lz);
             var dir = new Vector2(0.8f, 0.6f).Normalized();
-            // b147: a teleport lands before the ground mesh exists, so the sea plane shows through the hole.
-            // Wait for real coverage, then place again: a floating-origin rebase during the wait moves the
-            // local frame under a fixed local position, which is how a coast shot ended up 4.4 km away.
+            var want = Local(lx + dir.X * dist, lvl + height, lz + dir.Y * dist);
+            var aim = Local(lx, lvl, lz);
             // b147: a teleport into an unloaded area drops the player through the missing ground, and the
-            // game's fall recovery lands it 4 km away. Hover for the shot, then hand control back.
+            // spawn logic then moves it elsewhere, so hold the spot every frame and wait until the ground
+            // actually exists here before aiming. The shot is refused if either check fails.
             bool wasFlying = p.Flying;
             p.Flying = true;
-            p.VelY = 0f;
-            for (int attempt = 0; attempt < 3; attempt++)
+            bool ready = false;
+            for (int attempt = 0; attempt < 3 && !ready; attempt++)
             {
-                p.Position = Local(lx + dir.X * dist, lvl + height, lz + dir.Y * dist);
-                p.VelY = 0f;
+                p.Position = want; p.VelY = 0f;
                 Game.DropSpawnCover();
                 await Settle();
-                p.Position = Local(lx + dir.X * dist, lvl + height, lz + dir.Y * dist);
-                await Frames(3);
-                float wx0 = p.Position.X + (float)WorldOrigin.X, wz0 = p.Position.Z + (float)WorldOrigin.Z;
-                if (Mathf.Abs(wx0 - (lx + dir.X * dist)) < 25f && Mathf.Abs(wz0 - (lz + dir.Y * dist)) < 25f) break;
-                GD.Print($"OWSSHOT replace {name} attempt={attempt} off=({wx0 - (lx + dir.X * dist):F0},{wz0 - (lz + dir.Y * dist):F0})m");
+                for (int i = 0; i < 400; i++)
+                {
+                    p.Position = want; p.VelY = 0f;
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    p.Position = want; p.VelY = 0f;
+                    float gx = want.X + (float)WorldOrigin.X, gz = want.Z + (float)WorldOrigin.Z;
+                    var qq = PhysicsRayQueryParameters3D.Create(want + new Vector3(0f, 60f, 0f), want - new Vector3(0f, 400f, 0f));
+                    var hh = p.GetWorld3D().DirectSpaceState.IntersectRay(qq);
+                    if (hh.Count > 0 && Mathf.Abs(((Vector3)hh["position"]).Y - Gen10Terrain.Height(gx, gz)) < 2.5f) { ready = true; break; }
+                }
             }
-            p.Cam.LookAt(Local(lx, lvl, lz));
+            p.Cam.LookAt(aim);
             await Frames(45);
-            // b147: no frame is evidence unless the harness proves the world is there and the camera is where
-            // it was meant to be. Both checks print on every shot and a failure skips the file.
-            var aim = Local(lx, lvl, lz);
+            p.Position = want; p.VelY = 0f;
             float camDist = p.Position.DistanceTo(aim);
             bool aimOk = camDist < dist * 2f + 8f;
             float camWx = p.Position.X + (float)WorldOrigin.X, camWz = p.Position.Z + (float)WorldOrigin.Z;
             float groundHere = Gen10Terrain.Height(camWx, camWz);
             float levelHere = Gen10Terrain.WaterLevel(camWx, camWz);
-            var from = p.Position + new Vector3(0f, 60f, 0f);
-            var q = PhysicsRayQueryParameters3D.Create(from, p.Position - new Vector3(0f, 400f, 0f));
+            var q = PhysicsRayQueryParameters3D.Create(p.Position + new Vector3(0f, 60f, 0f), p.Position - new Vector3(0f, 400f, 0f));
             var hit = p.GetWorld3D().DirectSpaceState.IntersectRay(q);
             float hitY = hit.Count > 0 ? ((Vector3)hit["position"]).Y : float.NaN;
             bool groundOk = hit.Count > 0 && Mathf.Abs(hitY - groundHere) < 2.5f;
-            GD.Print($"OWSSHOT {name} cam=({p.Position.X:F1},{p.Position.Y:F2},{p.Position.Z:F1}) world=({camWx:F1},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} rayY={(float.IsNaN(hitY) ? -999f : hitY):F2} groundOk={groundOk}");
+            GD.Print($"OWSSHOT {name} ready={ready} cam=({camWx:F1},{p.Position.Y:F2},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} rayY={(float.IsNaN(hitY) ? -999f : hitY):F2} groundOk={groundOk}");
             p.Flying = wasFlying;
             if (!aimOk || !groundOk)
             {
@@ -329,36 +330,6 @@ public partial class WaterProbe : Node
             }
             using var im = Game.GetViewport().GetTexture().GetImage();
             im.SavePng("/downloads/b147-" + name + ".png");
-            GD.Print($"OWSWATER2 {name} cam=({p.Position.X:F1},{p.Position.Y:F1},{p.Position.Z:F1}) target=({lx:F0},{lvl:F2},{lz:F0})");
-            var fwd = (Local(lx, lvl, lz) - p.Position).Normalized();
-            var line = new System.Text.StringBuilder("OWSWATER2 ground");
-            foreach (float d in new[] { 0f, 10f, 30f, 60f, 120f })
-            {
-                float wx = lx + fwd.X * d, wz = lz + fwd.Z * d;
-                line.Append($" {d:F0}m={Gen10Terrain.Height(wx, wz):F2}/{Gen10Terrain.WaterLevel(wx, wz):F2}");
-            }
-            WaterGenerator.All.RemoveAll(g => !GodotObject.IsInstanceValid(g));
-            string gen = WaterGenerator.All.Count > 0 ? $"gen=({WaterGenerator.All[^1].Position.X:F0},{WaterGenerator.All[^1].Position.Y:F2},{WaterGenerator.All[^1].Position.Z:F0})" : "gen=none";
-            GD.Print(line.ToString() + " camGround=" + Gen10Terrain.Height(lx + fwd.X * -11f, lz + fwd.Z * -11f).ToString("F2") + " " + gen);
-        }
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsdiag") >= 0) Diag(riverX, riverZ);
-        // b147: a real sea coast. WaterLevel never drops to the sea plane on this seed, so the old test found
-        // nothing; search the terrain for ground that crosses WorldSettings.WaterY instead.
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscoast") >= 0 && !haveCoast)
-        {
-            float bestD = 1e9f;
-            for (float z = -6000f; z <= 6000f; z += 60f)
-                for (float x = -6000f; x <= 6000f; x += 60f)
-                {
-                    if (Gen10Terrain.Height(x, z) >= WorldSettings.WaterY - 1.0f) continue;
-                    bool land = Gen10Terrain.Height(x + 60f, z) > WorldSettings.WaterY + 0.5f
-                             || Gen10Terrain.Height(x - 60f, z) > WorldSettings.WaterY + 0.5f
-                             || Gen10Terrain.Height(x, z + 60f) > WorldSettings.WaterY + 0.5f
-                             || Gen10Terrain.Height(x, z - 60f) > WorldSettings.WaterY + 0.5f;
-                    float d = Mathf.Sqrt(x * x + z * z);
-                    if (land && d > 300f && d < bestD) { bestD = d; coastX = x; coastZ = z; haveCoast = true; }
-                }
-            GD.Print($"OWSWATER2 coastscan found={haveCoast} at=({coastX:F0},{coastZ:F0}) dist={bestD:F0}m waterY={WorldSettings.WaterY:F2}");
         }
         bool all = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsphase2all") >= 0;
         if (bestRiver < 9f) await Look(riverX, riverZ, 11f, 4.0f, "river");
