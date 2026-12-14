@@ -329,12 +329,32 @@ public partial class VillageCollisionProbe : Node
             for (int i = 0; i < 8; i++) await F();
             {
                 HouseInterior hi3 = null;
-                foreach (var n in house.FindChildren("*", "HouseInterior", true, false)) { hi3 = n as HouseInterior; break; }
+                foreach (var n in house.GetParent().FindChildren("*", "HouseInterior", true, false)) { hi3 = n as HouseInterior; break; }
                 var fill = hi3?.GetNodeOrNull<OmniLight3D>("Fill");
                 float ftw = hi3 != null ? hi3.ToGlobal(new Vector3(0, hi3.FloorTop, 0)).Y : -999f;
                 GD.Print($"OWSFLRCAM {house.Name} lin={(hi3 != null)} camY={p.Cam.GlobalPosition.Y:F3} floorTopWorld={ftw:F3} camMinusFloor={(p.Cam.GlobalPosition.Y - ftw):F3} camCull={p.Cam.CullMask} fill={(fill != null)} energy={(fill != null ? fill.LightEnergy : 0f):F2} range={(fill != null ? fill.OmniRange : 0f):F2} fillVis={(fill != null && fill.Visible)}");
             }
+            {
+                // what his own geometry says about the interior floor: a downward ray from inside the room
+                var sp = house.GetWorld3D().DirectSpaceState;
+                var from = p.Cam.GlobalPosition;
+                var rq = PhysicsRayQueryParameters3D.Create(from, from + new Vector3(0, -3.5f, 0));
+                rq.Exclude = new Godot.Collections.Array<Rid> { p.GetRid() };
+                var hit = sp.IntersectRay(rq);
+                GD.Print($"OWSRAY floor {house.Name} from={from.Y:F3} hit={(hit.Count > 0)} hitY={(hit.Count > 0 ? ((Vector3)hit["position"]).Y : -999f):F3} normal={(hit.Count > 0 ? ((Vector3)hit["normal"]).ToString() : "none")} collider={(hit.Count > 0 ? hit["collider"].ToString() : "none")}");
+            }
             await Shot("interior-floor");
+            // what his own model contains, named and measured, so the floor slab is identified rather than assumed
+            {
+                var b = house.ToGlobal(new Vector3(0, 0, 0));
+                GD.Print($"OWSHISMESH {house.Name} origin=({b.X:F2},{b.Y:F2},{b.Z:F2})");
+                foreach (var n in house.FindChildren("*", "MeshInstance3D", true, false))
+                {
+                    if (n is not MeshInstance3D m2 || m2.Layers != 1u) continue;
+                    var a = m2.GlobalTransform * m2.GetAabb();
+                    GD.Print($"OWSHISMESH   {m2.Name} y=[{a.Position.Y:F2},{a.End.Y:F2}] x=[{a.Position.X:F2},{a.End.X:F2}] z=[{a.Position.Z:F2},{a.End.Z:F2}]");
+                }
+            }
             // lining only: his own meshes are layer 1, our panels are layer 3, so his slabs can be hidden alone
             var hidden = new System.Collections.Generic.List<MeshInstance3D>();
             foreach (var n in house.FindChildren("*", "MeshInstance3D", true, false))
