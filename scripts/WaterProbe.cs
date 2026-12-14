@@ -333,7 +333,7 @@ public partial class WaterProbe : Node
             bool groundOk = TileDrawn(camWx, camWz, groundHere);
             // b148: a tile whose bounds cover the point can still have no geometry there. Count the real
             // terrain vertices within 30 m, so a hole cannot pass the gate.
-            int nearVerts = 0;
+            int nearVerts = 0; float nearMinY = 0f, nearMaxY = 0f;
             {
                 var tf = GetTree().Root.FindChild("TerrainFar", true, false) as Node;
                 if (tf != null)
@@ -346,12 +346,12 @@ public partial class WaterProbe : Node
                         {
                             var w = gt * verts[i];
                             float dx = w.X - (float)(camWx - WorldOrigin.X), dz = w.Z - (float)(camWz - WorldOrigin.Z);
-                            if (dx * dx + dz * dz < 900f) nearVerts++;
+                            if (dx * dx + dz * dz < 900f) { nearVerts++; if (nearVerts == 1 || w.Y < nearMinY) nearMinY = w.Y; if (nearVerts == 1 || w.Y > nearMaxY) nearMaxY = w.Y; }
                         }
                     }
             }
             groundOk = groundOk && nearVerts > 0;
-            GD.Print($"OWSSHOT {name} ready={ready} cam=({camWx:F1},{p.Position.Y:F2},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} tileDrawn={groundOk} nearTerrainVerts={nearVerts}");
+            GD.Print($"OWSSHOT {name} ready={ready} cam=({camWx:F1},{p.Position.Y:F2},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} tileDrawn={groundOk} nearTerrainVerts={nearVerts} nearY={nearMinY:F2}..{nearMaxY:F2}");
             p.Flying = wasFlying;
             if (!aimOk || !groundOk)
             {
