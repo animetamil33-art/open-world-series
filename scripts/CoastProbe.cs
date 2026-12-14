@@ -117,6 +117,53 @@ public partial class CoastProbe : Node
         GD.Print("OWSCOAST shelf shot saved");
         GD.Print($"OWSCOAST shot saved at=({bx:F0},{bz:F0})");
 
+        // b147: what is actually drawn at the beach. Prints the terrain colour, the biome, and every drawn
+        // mesh whose bounds contain the point, with its material and the colour uniform the shader starts from.
+        void Surface(string label, float x, float z)
+        {
+            float h = Gen10Terrain.Height(x, z), lvl = Gen10Terrain.WaterLevel(x, z);
+            var b = BiomeGenerator.BiomeAt(x, z, h, 0.2f);
+            var gc = BiomeGenerator.GroundColorAt(x, z, h, 0.2f);
+            var probe = new Vector3((float)(x - WorldOrigin.X), h + 0.05f, (float)(z - WorldOrigin.Z));
+            string sheets = "";
+            int found = 0;
+            void Walk(Node n)
+            {
+                if (n is MeshInstance3D mi && GodotObject.IsInstanceValid(mi) && mi.IsVisibleInTree())
+                {
+                    var box = mi.GlobalTransform * mi.GetAabb();
+                    if (Mathf.Abs(probe.X - box.GetCenter().X) < box.Size.X * 0.5f
+                        && Mathf.Abs(probe.Z - box.GetCenter().Z) < box.Size.Z * 0.5f
+                        && probe.Y >= box.Position.Y - 1.5f && probe.Y <= box.End.Y + 1.5f)
+                    {
+                        string mat = "none", col = "";
+                        if (mi.MaterialOverride is ShaderMaterial sm)
+                        {
+                            mat = sm.Shader?.ResourcePath is { Length: > 0 } rp ? rp : "ShaderMaterial(inline)";
+                            foreach (var u in new[] { "shallow", "coastal_color", "albedo" })
+                            {
+                                var v = sm.GetShaderParameter(u);
+                                if (v.VariantType == Variant.Type.Color) { var c = v.AsColor(); col += $" {u}=#{c.ToHtml(false)}"; }
+                            }
+                        }
+                        else if (mi.MaterialOverride is StandardMaterial3D st) { mat = "StandardMaterial3D"; col = $" albedo=#{st.AlbedoColor.ToHtml(false)}"; }
+                        else if (mi.Mesh != null && mi.Mesh.GetSurfaceCount() > 0 && mi.Mesh.SurfaceGetMaterial(0) is StandardMaterial3D s2) { mat = s2.ResourceName is { Length: > 0 } rn ? rn : "StandardMaterial3D"; col = $" albedo=#{s2.AlbedoColor.ToHtml(false)}"; }
+                        string chain = mi.Name;
+                        for (var q2 = mi.GetParent(); q2 != null && q2 != GetTree().Root; q2 = q2.GetParent()) chain = q2.Name + "/" + chain;
+                        sheets += $" [{chain} mat={mat}{col}]";
+                        found++;
+                    }
+                }
+                foreach (var ch in n.GetChildren()) Walk(ch);
+            }
+            foreach (var ch in GetTree().Root.GetChildren()) Walk(ch);
+            GD.Print($"OWSSURF {label} at=({x:F1},{z:F1}) ground={h:F2} level={lvl:F2} biome={b} groundColour=#{gc.ToHtml(false)} meshes={found}{sheets}");
+        }
+        Surface("camera", bx, bz);
+        Surface("ahead10", bx + dirX * 10f, bz + dirZ * 10f);
+        Surface("waterline", wx, wz);
+        Surface("offshore20", wx + dirX * 20f, wz + dirZ * 20f);
+
         GD.Print($"OWSCOASTDONE pass={pass} fail={fail}");
         GetTree().Quit(fail == 0 ? 0 : 1);
     }
