@@ -166,38 +166,65 @@ public partial class VillageDoor : Node3D
         { if (mi.Mesh == null) continue; var a = mi.Transform * mi.GetAabb(); box = any ? box.Merge(a) : a; any = true; }
         if (!any) { GD.Print($"OWSLEAF {leaf.Name} is a {leaf.GetType().Name} with no mesh anywhere"); return; }
         var c = box.GetCenter(); var sz = box.Size;
-        int axis = (sz.X <= sz.Y && sz.X <= sz.Z) ? 0 : (sz.Y <= sz.Z ? 1 : 2);   // the leaf's thin axis
+        int axis = (sz.X <= sz.Y && sz.X <= sz.Z) ? 0 : (sz.Y <= sz.Z ? 1 : 2);   // the leaf's thickness axis
+        // which face looks into the room: his own box, and the room centre, decide it. No winding involved.
+        var roomLocal = leaf.ToLocal(model.GlobalPosition + Vector3.Up * 1.20f);
+        float delta = axis == 0 ? roomLocal.X - c.X : axis == 1 ? roomLocal.Y - c.Y : roomLocal.Z - c.Z;
+        float sign = delta < 0f ? -1f : 1f;
+        float half = (axis == 0 ? sz.X : axis == 1 ? sz.Y : sz.Z) * 0.5f;
+        var size = sz * 0.94f;
+        var pos = c;
+        if (axis == 0) { size.X = 0.02f; pos.X = c.X + sign * (half + 0.01f); }
+        else if (axis == 1) { size.Y = 0.02f; pos.Y = c.Y + sign * (half + 0.01f); }
+        else { size.Z = 0.02f; pos.Z = c.Z + sign * (half + 0.01f); }
 
-        // b140: which face is the inside one, and where it is, comes from his own leaf triangles. A ray is cast
-        // from inside the room at the closed leaf; the hit point and the hit normal place the panel, so the
-        // facing is never guessed.
+        // cross-check only: the ray from inside the room should land on that same face, within 5 cm
         MeshInstance3D leafMesh = leaf as MeshInstance3D;
         if (leafMesh?.Mesh == null)
             foreach (var mi in leaf.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
                 if (mi.Mesh != null) { leafMesh = mi; break; }
-        if (leafMesh?.Mesh == null) { GD.Print($"OWSLEAF {leaf.Name} has no mesh to measure"); return; }
-        var targetW = leaf.ToGlobal(c);
-        var fromW = model.GlobalPosition + Vector3.Up * 1.45f;
-        var dirW = (targetW - fromW).Normalized();
-        if (!HouseInterior.RayMeshAny(leafMesh, fromW, dirW, 14f, out var hitW, out var nW))
-        { GD.Print($"OWSLEAF {model.Name} ray missed the leaf from inside; no panel added"); return; }
-        if (nW.Dot(dirW) > 0f) nW = -nW;                       // face the room, whatever his winding is
-        var nLocal = (leaf.GlobalTransform.Basis.Inverse() * nW).Normalized();
-        axis = Mathf.Abs(nLocal.X) >= Mathf.Abs(nLocal.Y) && Mathf.Abs(nLocal.X) >= Mathf.Abs(nLocal.Z) ? 0
-             : (Mathf.Abs(nLocal.Y) >= Mathf.Abs(nLocal.Z) ? 1 : 2);
-        float half = (axis == 0 ? sz.X : axis == 1 ? sz.Y : sz.Z) * 0.5f;
-        var size = sz * 0.94f;
-        var pos = leaf.ToLocal(hitW) + nLocal * 0.01f;
-        if (axis == 0) size.X = 0.02f; else if (axis == 1) size.Y = 0.02f; else size.Z = 0.02f;
-        GD.Print($"OWSLEAF {model.Name} hit=({hitW.X:F2},{hitW.Y:F2},{hitW.Z:F2}) n=({nW.X:F2},{nW.Y:F2},{nW.Z:F2}) axis={axis} half={half:F3}");
+        if (leafMesh?.Mesh != null)
+        {
+            var targetW = leaf.ToGlobal(c);
+            var fromW = model.GlobalPosition + Vector3.Up * 1.45f;
+            var dirW = (targetW - fromW).Normalized();
+            if (HouseInterior.RayMeshAny(leafMesh, fromW, dirW, 14f, out var hitW, out _))
+            {
+                var faceW = leaf.ToGlobal(pos);
+                float gap = hitW.DistanceTo(faceW);
+                GD.Print($"OWSLEAF {model.Name} ray-vs-box gap={gap:F3} {(gap > 0.05f ? "DISAGREE" : "agree")} hit=({hitW.X:F2},{hitW.Y:F2},{hitW.Z:F2}) face=({faceW.X:F2},{faceW.Y:F2},{faceW.Z:F2})");
+            }
+            else GD.Print($"OWSLEAF {model.Name} ray missed (box placement stands)");
+        }
+        // diagnostic: a second panel on the opposite face, so a frame shows which side of his leaf is the room
+        {
+            var pos2 = c;
+            if (axis == 0) pos2.X = c.X - sign * (half + 0.05f);
+            else if (axis == 1) pos2.Y = c.Y - sign * (half + 0.05f);
+            else pos2.Z = c.Z - sign * (half + 0.05f);
+            leaf.AddChild(new MeshInstance3D
+            {
+                Name = "LeafFaceB",
+                Mesh = new BoxMesh { Size = size, Material = VillageBuildings.LeafFaceMat },
+                Layers = 1u | (1u << 1),
+                Position = pos2,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+            if (axis == 0) pos.X = c.X + sign * (half + 0.05f);
+            else if (axis == 1) pos.Y = c.Y + sign * (half + 0.05f);
+            else pos.Z = c.Z + sign * (half + 0.05f);
+        }
         leaf.AddChild(new MeshInstance3D
         {
             Name = "LeafFace",
             Mesh = new BoxMesh { Size = size, Material = VillageBuildings.LeafFaceMat },
+            // layer 2 as well as 1: the interior fill light only carries layer 2, so a layer-1-only panel
+            // sits in his roof's shadow and renders black, which is exactly what it did until now
+            Layers = 1u | (1u << 1),
             Position = pos,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
-        GD.Print($"OWSLEAF {model.Name} size=({size.X:F2},{size.Y:F2},{size.Z:F2}) localPos=({pos.X:F2},{pos.Y:F2},{pos.Z:F2})");
+        GD.Print($"OWSLEAF {model.Name} axis={axis} sign={sign:F0} half={half:F3} size=({size.X:F2},{size.Y:F2},{size.Z:F2}) localPos=({pos.X:F2},{pos.Y:F2},{pos.Z:F2})");
     }
 
     public override void _Process(double delta)
@@ -379,11 +406,12 @@ public partial class HouseInterior : Node3D
                 float bottomRel = gDoor - 0.20f;
                 for (int i = 1; i <= nStep; i++)
                 {
-                    float topRel = gDoor + stepH * i;
+                    float topRel = i == nStep ? floorTop - 0.010f : gDoor + stepH * i;
                     // the top step is also the threshold slab: it runs back through his wall to the lining floor,
                     // so the doorway has no gap at floor level
-                    float zNear = i == nStep ? hd - 0.55f * S : hd + (nStep - i) * depth;
+                    float zNear = i == nStep ? hd - 0.95f * S : hd + (nStep - i) * depth;
                     float zFar = i == nStep ? hd + depth : zNear + depth;
+                    if (i == nStep) wide += 0.45f * S;      // the threshold slab runs under the floor edge
                     var sz = new Vector3(wide, topRel - bottomRel, zFar - zNear);
                     var ctr = new Vector3(0, (topRel + bottomRel) * 0.5f, (zNear + zFar) * 0.5f);
                     var mi = new MeshInstance3D
@@ -411,6 +439,21 @@ public partial class HouseInterior : Node3D
                 };
                 rbody.AddChild(rc);
                 AddChild(rbody);
+                // one threshold quad across the doorway at the floor top, overlapping 0.05 m onto the lining
+                // floor on one side and onto the top step on the other, so no slit can survive between them
+                {
+                    var qsz = new Vector3(doorW + 0.10f, 0.06f, 0.50f);
+                    var qpos = new Vector3(0, floorTop - 0.03f, hd - 0.18f);
+                    AddChild(new MeshInstance3D
+                    {
+                        Name = "ThresholdQuad",
+                        Mesh = new BoxMesh { Size = qsz, Material = StepMat },
+                        Layers = 1u | (1u << 1),
+                        Position = qpos,
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    });
+                    GD.Print($"OWSVSTEP {GetParent()?.Name} thresholdQuad z=[{(qpos.Z - qsz.Z * 0.5f):F2},{(qpos.Z + qsz.Z * 0.5f):F2}] top={(qpos.Y + qsz.Y * 0.5f):F3}");
+                }
                 GD.Print($"OWSVSTEP {GetParent()?.Name} rise={rise:F3} steps={nStep} each={stepH:F3} ground={gDoor:F3} rampRun={run:F3} rampDeg={(ang * 180f / Mathf.Pi):F1}");
             }
             else GD.Print($"OWSVSTEP {GetParent()?.Name} rise={rise:F3} steps=0 (no rise to take)");
