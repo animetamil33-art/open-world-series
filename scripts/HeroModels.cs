@@ -94,7 +94,36 @@ void fragment(){ ALBEDO = COLOR.rgb; }
         info.Min = box.Position; info.Max = box.End; info.Ok = true;
         info.Anim = node.GetNodeOrNull<AnimationPlayer>("AnimationPlayer")
                     ?? node.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
-        if (info.Anim != null) info.Animations = info.Anim.GetAnimationList().Select(x => x.ToString()).ToArray();
+        if (info.Anim != null)
+        {
+            // his animation tracks are written as "hen/WingR", i.e. they include the model root's own name, so the
+            // player has to resolve them from one level above the model or every track misses
+            // his tracks are baked with the file's root name ("cottage/Door"), but the instance is renamed when it is
+            // added (cottage2, well3 ...), so every path misses. Resolve from the model root and strip the leading
+            // segment wherever the full path is missing and the tail exists. His files are untouched.
+            info.Anim.RootNode = info.Anim.GetPathTo(node);
+            int fixedT = 0, totalT = 0;
+            foreach (var an in info.Anim.GetAnimationList())
+            {
+                var a = info.Anim.GetAnimation(an);
+                if (a == null) continue;
+                for (int t = 0; t < a.GetTrackCount(); t++)
+                {
+                    totalT++;
+                    var str = a.TrackGetPath(t).ToString();
+                    int slash = str.LastIndexOf('/');
+                    if (slash <= 0) continue;
+                    if (node.FindChild(str, true, false) != null) continue;
+                    var tail = str.Substring(slash + 1);
+                    if (node.FindChild(tail, true, false) == null) continue;
+                    a.TrackSetPath(t, new NodePath(tail));
+                    fixedT++;
+                }
+            }
+            GD.Print($"OWSANIMTRACKS {file} fixed={fixedT}/{totalT}");
+            info.Animations = info.Anim.GetAnimationList().Select(x => x.ToString()).ToArray();
+            GD.Print($"OWSANIMROOT {file} modelName={node.Name} animName={info.Anim.Name} root={info.Anim.RootNode} anims={string.Join(",", info.Animations)}");
+        }
         GD.Print($"OWSHERO LOAD {info}");
         return node;
     }

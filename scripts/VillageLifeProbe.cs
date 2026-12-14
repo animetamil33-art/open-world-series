@@ -36,6 +36,27 @@ public partial class VillageLifeProbe : Node
         Check(animals.All(a=>a.GetChildren().OfType<Node3D>().Any(n=>n.Name.ToString().StartsWith("Role_"))),"every animal body is his GLB model, never a fallback");
         Check(animals.Select(a=>a.Species).Distinct().Count()>=5,"cow, goat, hen, sheep and rooster all present in one village");
         Check(animals.All(a=>a.Anim!=null&&a.Anim.HasAnimation("Idle")&&a.Anim.HasAnimation("Walk")),"every animal model carries Idle and Walk");
+        // proof that his animations actually bind: play Walk on one animal and watch a leg bone rotate
+        if (animals.Length > 0 && animals[0].Anim != null)
+        {
+            var a0 = animals[0];
+            var bone = a0.FindChildren("*", "Node3D", true, false).OfType<Node3D>().FirstOrDefault(n => n.Name.ToString().StartsWith("Head"))
+                       ?? a0.FindChildren("*", "Node3D", true, false).OfType<Node3D>().FirstOrDefault(n => n.Name.ToString().StartsWith("Leg"));
+            if (bone != null)
+            {
+                a0.SetProcess(false);
+                var before = bone.Rotation;
+                a0.Anim.Play("Walk");
+                a0.Anim.Seek(0.0, true);
+                for (int i = 0; i < 25; i++) await F();
+                var mid = bone.Rotation;
+                for (int i = 0; i < 25; i++) await F();
+                var after = bone.Rotation;
+                GD.Print($"OWSANIMPROOF {a0.Name} bone={bone.Name} before={before} mid={mid} after={after} moved={before.DistanceTo(after):F4} midMoved={before.DistanceTo(mid):F4} playing={a0.Anim.CurrentAnimation}");
+                a0.SetProcess(true);
+            }
+            else GD.Print($"OWSANIMPROOF {a0.Name} no leg node found");
+        }
         var kind=(StructureField.ClusterKind)(int)root.GetMeta("life_kind");
         var huts=root.GetMeta("life_huts").AsVector2Array().ToList();
         GD.Print($"OWSLIFE site={centre} kind={kind} villagers={villagers.Length} animals={string.Join(',',animals.Select(a=>a.Name.ToString()))}");

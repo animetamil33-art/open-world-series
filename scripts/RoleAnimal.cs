@@ -42,6 +42,34 @@ public partial class RoleAnimal : Node3D
         if (scene == null) return Placeholder(species, file);
         var node = scene.Instantiate<Node3D>();
         var player = node.GetNodeOrNull<AnimationPlayer>("AnimationPlayer") ?? FindAnim(node);
+        if (player != null)
+        {
+            // his tracks are written "hen/WingL" from the model root, but the player sits inside the model, so its
+            // default root ("..") resolves to the inner node and every track path misses. Point it at the model root.
+            player.RootNode = player.GetPathTo(node);
+            // his tracks are written "hen/WingL": the file's own root name is baked into the path, but on import the
+            // parts sit directly under the model root, so every path misses. Strip the leading root segment where
+            // the full path does not exist and the tail does. His files are untouched; only the runtime is repointed.
+            int fixedTracks = 0, totalTracks = 0;
+            foreach (var an in player.GetAnimationList())
+            {
+                var a = player.GetAnimation(an);
+                if (a == null) continue;
+                for (int t = 0; t < a.GetTrackCount(); t++)
+                {
+                    totalTracks++;
+                    var str = a.TrackGetPath(t).ToString();
+                    int slash = str.LastIndexOf('/');
+                    if (slash <= 0) continue;
+                    if (node.FindChild(str, true, false) != null) continue;
+                    var tail = str.Substring(slash + 1);
+                    if (node.FindChild(tail, true, false) == null) continue;
+                    a.TrackSetPath(t, new NodePath(tail));
+                    fixedTracks++;
+                }
+            }
+            GD.Print($"OWSANIMROOT {file} node={node.Name} rootNode={player.RootNode} tracksFixed={fixedTracks}/{totalTracks}");
+        }
         var box = new Aabb(); bool any = false;
         foreach (var mi in node.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
         {
