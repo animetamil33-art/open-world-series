@@ -271,7 +271,31 @@ public partial class HouseInterior : Node3D
                 top = Mathf.Max(top, Ground(x, z));
             }
         // as low as the ground under the house allows, but always inside his box
+        // his slab lives inside his single Building mesh, so it is measured from that mesh's own triangles
+        float slabTop = float.MinValue;
+        {
+            MeshInstance3D his = null;
+            for (Node n = GetParent(); n != null && his == null; n = n.GetParent())
+                foreach (var c in n.FindChildren("*", "MeshInstance3D", true, false))
+                    if (c is MeshInstance3D mm && mm.Layers == 1u && mm.Name.ToString().Contains("Building")) { his = mm; break; }
+            if (his != null)
+            {
+                var pts = new (float x, float z)[]
+                {
+                    (GlobalPosition.X, GlobalPosition.Z),
+                    (GlobalPosition.X + 0.4f * W, GlobalPosition.Z + 0.4f * D),
+                    (GlobalPosition.X + 0.4f * W, GlobalPosition.Z - 0.4f * D),
+                    (GlobalPosition.X - 0.4f * W, GlobalPosition.Z + 0.4f * D),
+                    (GlobalPosition.X - 0.4f * W, GlobalPosition.Z - 0.4f * D),
+                };
+                foreach (var pt in pts)
+                    if (RayMeshDown(his, new Vector3(pt.x, GlobalPosition.Y + 2.60f, pt.z), 3.20f, out var hp))
+                        slabTop = Mathf.Max(slabTop, hp.Y - GlobalPosition.Y);
+            }
+            GD.Print($"OWSSLBT {GetParent()?.Name} groundTop={(top - GlobalPosition.Y):F3} hisSlabTop={(slabTop == float.MinValue ? -999f : slabTop):F3} hisMesh={(his != null)}");
+        }
         float lift = Mathf.Clamp(Mathf.Max(0f, top - GlobalPosition.Y) + 0.04f * S, _limY0 + 0.04f, _limY1 - 0.60f);
+        GD.Print($"OWSSLBT {GetParent()?.Name} hisSlabTop={(slabTop == float.MinValue ? -999f : slabTop):F3} floorTopAfter={lift:F3} (diagnosis only, not fed into the floor)");
         float floorTop = lift;
         FloorTop = floorTop;
         float wallTop = hi + lift;
@@ -336,6 +360,51 @@ public partial class HouseInterior : Node3D
         AddChild(_fill);
         UpdateFill();
         CallDeferred(nameof(Dump));
+    }
+
+
+    /// <summary>Highest hit of a downward ray against a mesh's own triangles, no physics body needed: his models
+    /// carry no collision under the room, so a physics raycast cannot see them.</summary>
+    public static bool RayMeshDown(MeshInstance3D mi, Vector3 worldFrom, float maxDrop, out Vector3 hit)
+    {
+        hit = Vector3.Zero;
+        if (mi?.Mesh == null) return false;
+        var inv = mi.GlobalTransform.AffineInverse();
+        var o = inv * worldFrom;
+        var d = (inv.Basis * new Vector3(0, -1, 0)).Normalized();
+        float best = float.MaxValue; bool any = false;
+        for (int si = 0; si < mi.Mesh.GetSurfaceCount(); si++)
+        {
+            var arr = mi.Mesh.SurfaceGetArrays(si);
+            if (arr == null || arr.Count == 0) continue;
+            var vs = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            if (vs == null) continue;
+            var idx = arr[(int)Mesh.ArrayType.Index].AsInt32Array();
+            bool hasIdx = idx != null && idx.Length > 0;
+            int n = hasIdx ? idx.Length : vs.Length;
+            for (int i = 0; i + 2 < n; i += 3)
+            {
+                Vector3 a = vs[hasIdx ? idx[i] : i];
+                Vector3 b = vs[hasIdx ? idx[i + 1] : i + 1];
+                Vector3 c = vs[hasIdx ? idx[i + 2] : i + 2];
+                var e1 = b - a; var e2 = c - a;
+                var pv = d.Cross(e2);
+                float det = e1.Dot(pv);
+                if (Mathf.Abs(det) < 1e-7f) continue;
+                float invDet = 1f / det;
+                var tv = o - a;
+                float u = tv.Dot(pv) * invDet;
+                if (u < -1e-4f || u > 1.0001f) continue;
+                var qv = tv.Cross(e1);
+                float vv = d.Dot(qv) * invDet;
+                if (vv < -1e-4f || u + vv > 1.0001f) continue;
+                float tt = e2.Dot(qv) * invDet;
+                if (tt > 1e-4f && tt < best) { best = tt; any = true; }
+            }
+        }
+        if (!any) return false;
+        hit = mi.GlobalTransform * (o + d * best);
+        return (worldFrom.Y - hit.Y) <= maxDrop + 0.001f;
     }
 
     MeshInstance3D Panel(string name, Vector3 centre, Vector3 size, StandardMaterial3D mat, bool buriedBase = false)

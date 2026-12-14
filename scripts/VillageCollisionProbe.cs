@@ -343,6 +343,15 @@ public partial class VillageCollisionProbe : Node
                 var hit = sp.IntersectRay(rq);
                 GD.Print($"OWSRAY floor {house.Name} from={from.Y:F3} hit={(hit.Count > 0)} hitY={(hit.Count > 0 ? ((Vector3)hit["position"]).Y : -999f):F3} normal={(hit.Count > 0 ? ((Vector3)hit["normal"]).ToString() : "none")} collider={(hit.Count > 0 ? hit["collider"].ToString() : "none")}");
             }
+            {
+                MeshInstance3D fl = null;
+                for (Node n = house; n != null && fl == null; n = n.GetParent())
+                    foreach (var c in n.FindChildren("*", "MeshInstance3D", true, false))
+                        if (c is MeshInstance3D mm && mm.Name.ToString() == "Floor") { fl = mm; break; }
+                var mat = fl?.Mesh?.GetSurfaceCount() > 0 ? fl.Mesh.SurfaceGetMaterial(0) as StandardMaterial3D : null;
+                float ftop = fl != null && fl.Mesh is BoxMesh bm ? (fl.GlobalTransform * new Vector3(0, bm.Size.Y * 0.5f, 0)).Y : -999f;
+                GD.Print($"OWSMAT floorNode={(fl != null)} albedo={(mat != null ? mat.AlbedoColor.ToHtml() : "none")} unshaded={(mat != null && mat.ShadingMode == BaseMaterial3D.ShadingModeEnum.Unshaded)} cull={(mat != null ? mat.CullMode.ToString() : "none")} vis={(fl != null && fl.Visible)} floorTopWorld={ftop:F3} camY={p.Cam.GlobalPosition.Y:F3}");
+            }
             await Shot("interior-floor");
             // what his own model contains, named and measured, so the floor slab is identified rather than assumed
             {
