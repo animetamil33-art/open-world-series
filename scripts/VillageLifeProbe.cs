@@ -46,7 +46,10 @@ public partial class VillageLifeProbe : Node
             {
                 a0.SetProcess(false);
                 var before = bone.Rotation;
+                var wa = a0.Anim.GetAnimation("Walk");
+                GD.Print($"OWSANIMPROOF {a0.Name} animPath={a0.Anim.GetPath()} root={a0.Anim.RootNode} bonePath={bone.GetPath()} track0={(wa != null && wa.GetTrackCount() > 0 ? wa.TrackGetPath(0).ToString() : "none")} tracks={wa?.GetTrackCount()}");
                 a0.Anim.Play("Walk");
+                GD.Print($"OWSANIMPROOF {a0.Name} afterPlay current={a0.Anim.CurrentAnimation} playing={a0.Anim.IsPlaying()}");
                 a0.Anim.Seek(0.0, true);
                 for (int i = 0; i < 25; i++) await F();
                 var mid = bone.Rotation;
