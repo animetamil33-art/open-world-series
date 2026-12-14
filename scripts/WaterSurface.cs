@@ -137,8 +137,9 @@ void fragment(){
             {
                 float x = x0 + ix * ex;
                 lvl[ix, iz] = Gen10Terrain.WaterLevel(x, z);
-                sd[ix, iz] = (float)Gen10Terrain.Signed(x, z);
-                dp[ix, iz] = Mathf.Max(0f, lvl[ix, iz] - (float)Gen10Terrain.Height(x, z));
+                float gh2 = (float)Gen10Terrain.Height(x, z);
+                sd[ix, iz] = Mathf.Min((float)Gen10Terrain.Signed(x, z), lvl[ix, iz] - gh2);
+                dp[ix, iz] = Mathf.Max(0f, lvl[ix, iz] - gh2);
             }
             if ((iz & 7) == 7) yield return 1;
         }
@@ -238,9 +239,12 @@ void fragment(){
             {
                 float x = x0 + ix * ex, z = z0 + iz * ez;
                 lvl[ix, iz] = Gen10Terrain.WaterLevel(x, z);
-                sd[ix, iz] = (float)Gen10Terrain.Signed(x, z);
+                // b148: wet means the mask says channel AND the ground is really below the surface, so the
+                // polygon clip lands on the true waterline instead of the mask's zero.
+                float gh = (float)Gen10Terrain.Height(x, z);
+                sd[ix, iz] = Mathf.Min((float)Gen10Terrain.Signed(x, z), lvl[ix, iz] - gh);
                 // the tint follows the real bed under the drawn surface, not the channel metric
-                dp[ix, iz] = Mathf.Max(0f, lvl[ix, iz] - (float)Gen10Terrain.Height(x, z));
+                dp[ix, iz] = Mathf.Max(0f, lvl[ix, iz] - gh);
             }
 
         int quads = 0;
