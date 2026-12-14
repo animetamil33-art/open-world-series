@@ -88,13 +88,16 @@ public static class Gen10Terrain
         return false;
     }
 
-    public static float WaterLevel(float x, float z)
+    /// <summary>The water surface height at a world position: the smoothed land level for channels and
+    /// lakes, or the pond's own surface inside a bowl.</summary>
+    public static double SurfaceLevel(double x, double z)
     {
-        double wx = x + WorldOrigin.X, wz = z + WorldOrigin.Z;
-        double lvl = Level(wx, wz) - DryBelow - BankDrop;
-        if (PondCover(wx, wz) > 0) lvl = Math.Min(lvl, WorldSettings.WaterY);
-        return (float)lvl;
+        double cover = PondAt(x, z, out double surface);
+        if (cover > 0) return surface;
+        return Level(x, z) - DryBelow - BankDrop;
     }
+
+    public static float WaterLevel(float x, float z) => (float)SurfaceLevel(x + WorldOrigin.X, z + WorldOrigin.Z);
 
     /// <summary>Signed water depth in metres: positive where water stands, negative where the ground is
     /// above it. The mask enters as a 2 m penalty rather than a hard cutoff, so the shoreline is the smooth
@@ -103,7 +106,7 @@ public static class Gen10Terrain
 
     /// <summary>The same test in world coordinates, for callers that already hold them.</summary>
     public static double SignedD(double x, double z)
-        => Level(x, z) - DryBelow - BankDrop - HeightD(x, z) - 2.0 * (1.0 - Mask(x, z));
+        => SurfaceLevel(x, z) - HeightD(x, z) - 2.0 * (1.0 - Mask(x, z));
 
     /// <summary>Water test in world coordinates.</summary>
     public static bool WetD(double x, double z) => SignedD(x, z) > 0.03;
@@ -112,7 +115,7 @@ public static class Gen10Terrain
     public static bool Wet(double x, double z, out double level, out double depth)
     {
         double wx = x + WorldOrigin.X, wz = z + WorldOrigin.Z;
-        level = Level(wx, wz) - DryBelow - BankDrop;
+        level = SurfaceLevel(wx, wz);
         depth = Signed(x, z);
         return depth > 0.03;
     }
@@ -159,7 +162,8 @@ public static class Gen10Terrain
     public const double Gen12PondChance = 0.5;
     public const double Gen12PondMinR = 15.0;
     public const double Gen12PondMaxR = 34.0;
-    public const double Gen12PondBottom = -2.2;
+    public const double Gen12PondRimDrop = 0.6;
+    public const double Gen12PondDeep = 1.8;
     public const double Gen12PondDryAbove = 2.5;
     public const double Gen12PondLowLand = 9.0;
 
@@ -201,18 +205,20 @@ public static class Gen10Terrain
                 if (d >= r) continue;
                 float site = SiteGround(px, pz);
                 if (site < sea + Gen12PondDryAbove || site > sea + Gen12PondLowLand) continue;
+                double bottom = site - Gen12PondRimDrop - Gen12PondDeep;
                 double t = 1.0 - d / r;
                 double sm = t * t * (3.0 - 2.0 * t);
-                double carved = result - (result - Gen12PondBottom) * sm;
+                double carved = result - (result - bottom) * sm;
                 if (carved < result) result = (float)carved;
             }
         return result;
     }
 
-    /// <summary>How much of a pond bowl covers this world position: 1 at the middle, 0 at the rim.
-    /// Zero unless generator 12 and the site qualifies as low, dry land away from the coast.</summary>
-    public static double PondCover(double x, double z)
+    /// <summary>The pond covering this world position: cover 0..1 (1 at the middle) and its surface height.
+    /// Zero unless generator 12 and the site is low, dry land away from the coast.</summary>
+    public static double PondAt(double x, double z, out double surface)
     {
+        surface = 0;
         if (WorldSeedManager.GeneratorVersion < 12) return 0;
         double sea = WorldSettings.WaterY;
         double cellX = Math.Floor(x / Gen12PondCell), cellZ = Math.Floor(z / Gen12PondCell);
@@ -229,13 +235,15 @@ public static class Gen10Terrain
                 if (site < sea + Gen12PondDryAbove || site > sea + Gen12PondLowLand) continue;
                 double t = 1.0 - d / r;
                 double sm = t * t * (3.0 - 2.0 * t);
-                if (sm > best) best = sm;
+                if (sm > best) { best = sm; surface = site - Gen12PondRimDrop; }
             }
         return best;
     }
 
+    public static double PondCover(double x, double z) => PondAt(x, z, out _);
+
     /// <summary>The ground without any water carving, used to qualify a pond site. Never calls Mask,
-    /// so PondCover can be asked from inside Mask without recursing.</summary>
+    /// so a pond can be asked about from inside Mask without recursing.</summary>
     static float SiteGround(double x, double z)
     {
         double b = Base(x, z);
