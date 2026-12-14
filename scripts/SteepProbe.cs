@@ -32,6 +32,16 @@ public partial class SteepProbe : Node
         string prof = "";
         for (int k = -4; k <= 4; k++) prof += $"{Gen10Terrain.Height(bx + k * 3f, bz):F1} ";
         GD.Print($"OWSPROF gen={gen} across={prof}");
+        if (ArgS("owsat") != "")
+        {
+            var q = ArgS("owsat").Split(',');
+            float ax = float.Parse(q[0]), az = float.Parse(q[1]);
+            for (int k = -4; k <= 4; k++)
+            {
+                float x = ax + k * 3f;
+                GD.Print($"OWSCOL gen={gen} x={x:F0} h={Gen10Terrain.Height(x, az):F2} ground={Gen10Terrain.SiteGroundPublic(x, az):F2} mask={Gen10Terrain.Mask(x, az):F2} surf={Gen10Terrain.SurfaceLevel(x, az):F2}");
+            }
+        }
         GetTree().Quit(0);
     }
 }

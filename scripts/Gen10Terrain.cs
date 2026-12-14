@@ -60,17 +60,23 @@ public static class Gen10Terrain
 
     /// <summary>Where water may stand: river channels and lake basins in lowland, never on the coast
     /// shelf or up in the snow.</summary>
-    public static double Mask(double x, double z)
+    public static double Mask(double x, double z) => MaskWith(x, z, SiteGround(x, z));
+
+    /// <summary>The mask, given the un-carved ground at this point so it is not computed twice.</summary>
+    public static double MaskWith(double x, double z, double groundKnown)
     {
         double lvl = Level(x, z);
         // b132: from gen 13 a channel survives the beach band and dies only where the ground is
         // under the sea plane, so a river can reach the sea instead of stopping short of it
         bool mouth = WorldSeedManager.GeneratorVersion >= Gen13Mouth;
-        double land = mouth ? S((lvl - WorldSettings.WaterY - 0.1) / 1.2) : S((lvl - 1.4) / 3.0);
+        // b132: from gen 13 the gate is the ground under this point, not the smoothed land, so a channel
+        // survives the beach and dies only where the ground is actually under the sea plane
+        double ground = mouth ? groundKnown : lvl;
+        double land = mouth ? S((ground - WorldSettings.WaterY - 0.1) / 1.2) : S((lvl - 1.4) / 3.0);
         double pond = PondCover(x, z);
         if (land <= 0) return pond;
         // and the channel opens out as it nears the sea, so it ends as a mouth and not a pipe
-        double open = mouth ? 1.0 + 0.5 * S((0.9 - (lvl - WorldSettings.WaterY)) / 0.9) : 1.0;
+        double open = mouth ? 1.0 + 0.5 * S((0.9 - (ground - WorldSettings.WaterY)) / 0.9) : 1.0;
         double big = Channel(x, z, 1150, 2201, 20.0 * open);
         double small = Channel(x, z, 410, 2207, 12.0 * open) * 0.85;
         double lake = S((N(x, z, 380.0, 2213) - 0.760) / 0.012) * S((14 - lvl) / 5);
@@ -94,13 +100,24 @@ public static class Gen10Terrain
 
     /// <summary>The water surface height at a world position: the smoothed land level for channels and
     /// lakes, or the pond's own surface inside a bowl.</summary>
+    /// <summary>b132: a channel's water surface follows the land down and stops at the sea plane, but it
+    /// never sits more than 0.4 m under the ground beside it, so a channel near the coast cannot be cut
+    /// into a well with walls. At the water's edge the surface is the sea, so the two meet at one height.</summary>
+    static double CoastSurface(double lvl, double ground)
+    {
+        double sea = WorldSettings.WaterY;
+        lvl = Math.Max(lvl, sea);
+        if (lvl > ground - 0.4) lvl = ground - 0.4;
+        if (lvl < ground - 2.6) lvl = ground - 2.6;
+        return Math.Max(lvl, sea);
+    }
+
     public static double SurfaceLevel(double x, double z)
     {
         double cover = PondAt(x, z, out double surface);
         if (cover > 0) return surface;
         double lvl = Level(x, z) - DryBelow - BankDrop;
-        // b132: the surface stops at the sea plane, so river and sea meet at one height
-        if (WorldSeedManager.GeneratorVersion >= Gen13Mouth) lvl = Math.Max(lvl, WorldSettings.WaterY);
+        if (WorldSeedManager.GeneratorVersion >= Gen13Mouth) lvl = CoastSurface(lvl, SiteGround(x, z));
         return lvl;
     }
 
@@ -270,9 +287,15 @@ public static class Gen10Terrain
         double baseHeight = Base(x, z);
         if (WorldSeedManager.GeneratorVersion >= 11) baseHeight = LiftLow(baseHeight);
         double b = Coast(baseHeight);
-        double m = Mask(x, z);
+        double m = MaskWith(x, z, b);
         if (m <= 0) return (float)b;
         double w = Level(x, z) - DryBelow - BankDrop;
-        return (float)Mix(b, w - BedDepth * m, m);
+        double bed = BedDepth * m;
+        if (WorldSeedManager.GeneratorVersion >= Gen13Mouth)
+        {
+            w = CoastSurface(w, b);
+            bed *= S((b - WorldSettings.WaterY - 0.5) / 3.0);
+        }
+        return (float)Mix(b, w - bed, m);
     }
 }
