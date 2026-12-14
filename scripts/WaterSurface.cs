@@ -218,6 +218,7 @@ void fragment(){
                 quads++;
             }
         GD.Print($"OWSRINGCLAMP farRing quads={quads} emitted={_emitted} clamped={_clamped} floating={_floating} crossings={_crossings}");
+        _crossings = 0;   // per build, so the number is never cumulative
         if (quads == 0) { onDone(null); yield break; }
         onDone(new MeshInstance3D
         {
