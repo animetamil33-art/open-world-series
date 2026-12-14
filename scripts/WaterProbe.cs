@@ -351,7 +351,7 @@ public partial class WaterProbe : Node
                     }
             }
             groundOk = groundOk && nearVerts > 0;
-            GD.Print($"OWSSHOT {name} ready={ready} cam=({camWx:F1},{p.Position.Y:F2},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} tileDrawn={groundOk} nearTerrainVerts={nearVerts} nearY={nearMinY:F2}..{nearMaxY:F2}");
+            GD.Print($"OWSSHOT {name} ready={ready} cam=({camWx:F1},{p.Position.Y:F2},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} tileDrawn={groundOk} nearTerrainVerts={nearVerts} nearY={nearMinY:F2}..{nearMaxY:F2} biome={BiomeGenerator.BiomeAt(camWx, camWz, groundHere, 0.2f)} groundColour=#{BiomeGenerator.GroundColorAt(camWx, camWz, groundHere, 0.2f).ToHtml(false)}");
             p.Flying = wasFlying;
             if (!aimOk || !groundOk)
             {
