@@ -41,6 +41,7 @@ public partial class WaterGenerator : MeshInstance3D
         node._mat.SetShaderParameter("legacy_square_coast",node._expanded?0f:1f);
         node._mat.SetShaderParameter("depth_shading", depthShading ? 1f : 0f);
         node.MaterialOverride = node._mat;
+        All.Add(node);
         return node;
     }
 
@@ -104,6 +105,20 @@ public partial class WaterGenerator : MeshInstance3D
         if(want!=Position){Position=want;Rebuild();}
     }
     public float DetailLevel => _mat == null ? -1f : (float)_mat.GetShaderParameter("detail_level");
+    public float DepthShading => _mat == null ? -1f : (float)_mat.GetShaderParameter("depth_shading");
+    public static readonly System.Collections.Generic.List<WaterGenerator> All = new();
+    /// <summary>b147 diag: the stored bed depth (0..1 over 12 m) at a local position, as the shader sees it.</summary>
+    public float Depth01At(float lx, float lz)
+    {
+        if (_depth == null) return -1f;
+        float ex = _outer * 2f / SeaSeg, s = SeaSeg + 1;
+        float fx = (lx - (Position.X - _outer)) / ex, fz = (lz - (Position.Z - _outer)) / ex;
+        int ix = Mathf.Clamp(Mathf.FloorToInt(fx), 0, SeaSeg - 1), iz = Mathf.Clamp(Mathf.FloorToInt(fz), 0, SeaSeg - 1);
+        float tx = Mathf.Clamp(fx - ix, 0f, 1f), tz = Mathf.Clamp(fz - iz, 0f, 1f);
+        float a = Mathf.Lerp(_depth[iz * (int)s + ix], _depth[iz * (int)s + ix + 1], tx);
+        float b = Mathf.Lerp(_depth[(iz + 1) * (int)s + ix], _depth[(iz + 1) * (int)s + ix + 1], tx);
+        return Mathf.Lerp(a, b, tz);
+    }
 
     private const string OceanShader = @"
 shader_type spatial;
@@ -140,9 +155,11 @@ void fragment() {
     float view_distance = length(VERTEX);
     // Fine ripples are normal-only. Fade them before they become sub-pixel noise.
     float ripple_fade = 1.0 - smoothstep(65.0, 230.0, view_distance);
-    float r1 = dot(ocean_pos, vec2(0.9, 0.43)) + t * 1.1
+    // b147: a slow positional drift on the phase, so the trains stop being evenly spaced corduroy
+    float drift = 0.6 * sin(ocean_pos.x * 0.017 + ocean_pos.y * 0.013 + 0.9);
+    float r1 = dot(ocean_pos, vec2(0.9, 0.43)) + t * 1.1 + drift
              + 0.45 * sin(dot(ocean_pos, vec2(0.11, 0.07)) - t * 0.22);
-    float r2 = dot(ocean_pos, vec2(-0.51, 0.8)) - t * 0.9
+    float r2 = dot(ocean_pos, vec2(-0.51, 0.8)) - t * 0.9 - drift * 0.7
              + 0.3 * sin(dot(ocean_pos, vec2(0.08, -0.13)) + t * 0.19);
     float rip = step(1.5, detail_level);
     vec2 ripple = (cos(r1) * vec2(0.035, 0.017)
@@ -167,12 +184,15 @@ void fragment() {
         color = mix(shallow, mid, smoothstep(0.12, 0.85, bed));
         color = mix(color, deep, smoothstep(1.1, 3.6, bed));
         // white water where the bed comes up to the surface: a foam line along the waterline
-        float band = 1.0 - smoothstep(0.02, 0.45, bed);
+        float band = 1.0 - smoothstep(0.02, 0.20, bed);
         float wash = smoothstep(0.15, 0.95, 0.5 + 0.5 * sin(ocean_pos.x * 0.42 + ocean_pos.y * 0.33 - t * 1.1));
-        color = mix(color, vec3(1.0, 1.0, 1.0), band * (0.62 + 0.38 * wash));
+        color = mix(color, vec3(1.0, 1.0, 1.0), band * (0.30 + 0.25 * wash));
     }
-    float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-    color = mix(color, vec3(0.32, 0.73, 0.89), fresnel * 0.48);
+    // b147: the sky tint is gated by distance as well as angle, so near water keeps its colour and only
+    // the far water goes pale instead of the whole surface going milky
+    float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 6.0);
+    float far = smoothstep(45.0, 260.0, view_distance);
+    color = mix(color, vec3(0.32, 0.73, 0.89), fresnel * 0.28 * far);
     color += (sin(r1) * sin(r2)) * 0.006 * ripple_fade * rip;
 
     // Narrow, broken edge highlights without a depth texture or screen reads.
@@ -184,8 +204,8 @@ void fragment() {
     crest *= (1.0-smoothstep(45.0,180.0,view_distance))*.17*step(.5,detail_level);
     color=mix(color,vec3(.68,.94,1.0),crest);
     ALBEDO = mix(color, vec3(0.83, 0.96, 0.94), foam);
-    ROUGHNESS = mix(0.24 + 0.045 * sin(r2) * ripple_fade * rip, 0.65, foam);
-    SPECULAR = 0.55;
+    ROUGHNESS = mix(0.26 + 0.045 * sin(r2) * ripple_fade * rip, 0.65, foam);
+    SPECULAR = 0.35;
     METALLIC = 0.0;
     // Opaque surface: no costly transparent sorting, refraction or screen-space reflection.
 }

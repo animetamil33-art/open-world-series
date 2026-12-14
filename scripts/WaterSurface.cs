@@ -20,6 +20,7 @@ public static class WaterSurface
                 Code = @"shader_type spatial;
 render_mode blend_mix,cull_disabled;
 uniform vec3 shallow=vec3(0.62,0.86,0.85);uniform vec3 mid=vec3(0.32,0.64,0.78);uniform vec3 deep=vec3(0.12,0.40,0.62);
+uniform float debug_red=0.0;
 varying vec2 wp;
 void vertex(){wp=VERTEX.xz;}
 void fragment(){
@@ -51,7 +52,7 @@ void fragment(){
  float band=1.0-smoothstep(0.03,0.22,d);
  float wash=0.55+0.45*sin(wp.x*0.55+wp.y*0.41-TIME*1.3);
  c=mix(c,vec3(1.0,1.0,1.0),band*(0.62+0.38*wash));
- ALBEDO=c;ALPHA=1.0;ROUGHNESS=mix(0.26,0.60,band*wash);METALLIC=0.0;SPECULAR=0.35;}
+ if(debug_red>0.5){c=vec3(1.0,0.0,0.0);}ALBEDO=c;ALPHA=1.0;ROUGHNESS=mix(0.26,0.60,band*wash);METALLIC=0.0;SPECULAR=0.35;}
 "
             }
         };
@@ -87,6 +88,8 @@ void fragment(){
 
     /// <summary>b144: counts for the build that just finished: vertices emitted, pushed down to the ground,
     /// and still more than 5 cm above dry ground (must be zero).</summary>
+    /// <summary>b147 diag: paint the sheet flat red so a frame can prove which renderer owns a pixel.</summary>
+    public static void SetDebugRed(bool on) => Mat().SetShaderParameter("debug_red", on ? 1f : 0f);
     public static (int emitted, int clamped, int floating) LastCounts => (_emitted, _clamped, _floating);
 
     public static void ResetCounts() { _emitted = _clamped = _floating = 0; }
