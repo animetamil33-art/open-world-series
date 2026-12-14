@@ -29,7 +29,16 @@ void fragment(){
  vec3 n=normalize(NORMAL);
  if(!FRONT_FACING){n=-n;c=mix(c,vec3(0.10,0.30,0.42),0.45);}
  NORMAL=n;
- float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.2);c=mix(c,vec3(0.86,0.94,0.97),f*0.60);
+ // b147 phase 2: a moving wave normal, so the sun lays a highlight on the sheet instead of it reading
+ // as flat glass, and the fresnel kept to a narrow grazing band so the near water stays blue.
+ float t=TIME*0.9;
+ vec2 k1=vec2(0.55,0.32); vec2 k2=vec2(-0.37,0.61);
+ float ph1=dot(wp,k1)-t*1.1; float ph2=dot(wp,k2)-t*0.7;
+ float amp=mix(0.05,0.15,smoothstep(0.0,1.2,d));
+ vec3 wn=normalize(vec3(-cos(ph1)*k1.x*amp-cos(ph2)*k2.x*amp, 1.0, -cos(ph1)*k1.y*amp-cos(ph2)*k2.y*amp));
+ if(!FRONT_FACING) wn=-wn;
+ NORMAL=normalize((VIEW_MATRIX*vec4(wn,0.0)).xyz);
+ float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),6.0);c=mix(c,vec3(0.86,0.94,0.97),f*0.55);
  float band=1.0-smoothstep(0.03,0.22,d);
  float wash=0.55+0.45*sin(wp.x*0.55+wp.y*0.41-TIME*1.3);
  c=mix(c,vec3(1.0,1.0,1.0),band*(0.62+0.38*wash));
