@@ -80,8 +80,8 @@ public partial class StructureField
             float lo = Ground(hx, hz), hi = lo;
             for (int c = 0; c < 4; c++)
             {
-                float sx = hx + (c == 0 ? 3.5f : c == 1 ? -3.5f : 0f);
-                float sz = hz + (c == 2 ? 3.5f : c == 3 ? -3.5f : 0f);
+                float sx = hx + (c == 0 ? 3.5f : c == 1 ? -3.5f : 0f) * VillageBuildings.BuildScale;
+                float sz = hz + (c == 2 ? 3.5f : c == 3 ? -3.5f : 0f) * VillageBuildings.BuildScale;
                 float gg = Ground(sx, sz);
                 if (gg < lo) lo = gg;
                 if (gg > hi) hi = gg;
@@ -89,6 +89,7 @@ public partial class StructureField
             if (hi - lo > MaxRelief) continue;
             // b138: his building, door facing the middle of the village, standing on its own ground.
             float faceY = Mathf.Atan2(-Mathf.Cos(ang), -Mathf.Sin(ang));
+            float bs = VillageBuildings.BuildScale;
             var holder = new Node3D
             {
                 Position = new Vector3(hx - cx, lo - Sink, hz - cz),
@@ -100,10 +101,10 @@ public partial class StructureField
             // at a back corner, on the ground: the loot and the saved opened-crate record stay as they were.
             if (VillageBuildings.HasDoor(model) && info.Ok)
             {
-                holder.AddChild(Crate(new Vector3(-info.Size.X * 0.5f + 1.05f, 0f, -info.Size.Z * 0.5f + 1.05f),
+                holder.AddChild(Crate(new Vector3((-info.Size.X * 0.5f + 1.05f) * bs, 0f, (-info.Size.Z * 0.5f + 1.05f) * bs),
                                       Hash(h ^ 0xA1B2C3UL, k, 23), $"{keyBase}:{k}:0"));
                 if (k == 0 && ((h >> 40) & 1UL) == 0)
-                    holder.AddChild(Crate(new Vector3(info.Size.X * 0.5f - 1.10f, 0f, -info.Size.Z * 0.5f + 1.30f),
+                    holder.AddChild(Crate(new Vector3((info.Size.X * 0.5f - 1.10f) * bs, 0f, (-info.Size.Z * 0.5f + 1.30f) * bs),
                                           Hash(h ^ 0xD4E5F6UL, k, 29), $"{keyBase}:{k}:1"));
             }
             var lantern = HutLantern();
@@ -118,9 +119,14 @@ public partial class StructureField
         // on open ground because of the blades. Each one takes the first dry, level bearing it can find.
         float a0 = ((h >> 8) & 255UL) / 255f * Mathf.Tau;
         float a1 = a0 + 2.2f, a2 = a0 + 4.1f;
-        var stall = Extras(root, cx, cz, "market_stall", 4.8f, a0);
-        Extras(root, cx, cz, "watchtower", 15.5f, a1);
-        Extras(root, cx, cz, "windmill", 21.5f, a2);
+        // b139: the buildings are 1.35x bigger, so the three specials move out to keep clear daylight between
+        // footprints. Houses occupy the radial band 6.64 m to 15.36 m (ring 9.5-12.5 m plus half-extents
+        // 2.86/2.76). The stall stays inside that band at 4.4 m so its 2.03 m half never reaches a house,
+        // the tower starts at 17.5 m so its half clears the house band, and the mill at 23.5 m so its blades
+        // have room as well as its base.
+        var stall = Extras(root, cx, cz, "market_stall", 4.4f, a0);
+        Extras(root, cx, cz, "watchtower", 17.5f, a1);
+        Extras(root, cx, cz, "windmill", 23.5f, a2);
         if (spots.Count > 0) root.AddChild(Path(cx, cz, spots, h));
         root.AddChild(VillageLife(new Vector2(cx, cz), kind, spots, h, stall));
         return root;
@@ -149,7 +155,7 @@ public partial class StructureField
             float lo = g, hi = g;
             for (int c = 0; c < 4; c++)
             {
-                float sx = ex + (c == 0 ? 3f : c == 1 ? -3f : 0f), sz = ez + (c == 2 ? 3f : c == 3 ? -3f : 0f);
+                float sx = ex + (c == 0 ? 3f : c == 1 ? -3f : 0f) * VillageBuildings.BuildScale, sz = ez + (c == 2 ? 3f : c == 3 ? -3f : 0f) * VillageBuildings.BuildScale;
                 float gg = Ground(sx, sz);
                 if (gg < lo) lo = gg;
                 if (gg > hi) hi = gg;

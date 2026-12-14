@@ -253,7 +253,8 @@ public partial class VillageCollisionProbe : Node
         foreach (var n in village.FindChildren("*", "", true, false).OfType<RoleVillager>())
             if (n.Role == "merchant") { merchant = n; break; }
             GD.Print($"OWSVCOL INFO merchant={(merchant != null)} distance={(merchant != null ? merchant.GlobalPosition.DistanceTo(sc) : -1f):F2} m from the stall");
-            Check(merchant != null && merchant.GlobalPosition.DistanceTo(sc) < 3.2f,
+            // b139: the stall is 1.35x bigger, so the counter the merchant stands behind is 1.35x further out
+            Check(merchant != null && merchant.GlobalPosition.DistanceTo(sc) < 3.2f * VillageBuildings.BuildScale,
                   $"the merchant stands at his stall: {(merchant == null ? "no merchant" : $"{merchant.GlobalPosition.DistanceTo(sc):F2} m away")}");
             var stallEye = sc + new Vector3(3.4f, 0, 3.4f);
             p.Position = new Vector3(stallEye.X, TerrainNoise.HeightAtFar(stallEye.X, stallEye.Z) + WorldSettings.EyeHeight, stallEye.Z);

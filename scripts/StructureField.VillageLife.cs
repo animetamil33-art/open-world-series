@@ -11,7 +11,9 @@ public partial class StructureField
         if(!DryGround(centre.X+p.X, centre.Y+p.Y))return false;
         float square=Mathf.Max(Mathf.Abs(p.X),Mathf.Abs(p.Y));
         if(kind==ClusterKind.Yard ? yardInside ? square+margin>=4.82f : square<5.2f+margin : square<1.66f+margin) return false;
-        foreach(var h in huts)if(p.DistanceSquaredTo(h)<(5.6f+margin)*(5.6f+margin))return false;
+        // b139: his buildings are 1.35x bigger, so the clear radius around each hut grows with them
+        float hutClear=5.6f*VillageBuildings.BuildScale+margin;
+        foreach(var h in huts)if(p.DistanceSquaredTo(h)<hutClear*hutClear)return false;
         return true;
     }
 
@@ -97,7 +99,7 @@ public partial class StructureField
                 ri=System.Array.IndexOf(RoleVillager.Roles,"merchant");
                 role="merchant";
                 var s=stall.Value;var radial=s.LengthSquared()<.01f?Vector2.Right:s.Normalized();var across=new Vector2(-radial.Y,radial.X);
-                route=new[]{s-across*0.85f+radial*1.70f,s+across*0.85f+radial*1.70f,s+across*0.85f+radial*2.30f,s-across*0.85f+radial*2.30f};   // behind the counter, not inside it
+                route=new[]{s-across*0.85f*VillageBuildings.BuildScale+radial*1.70f*VillageBuildings.BuildScale,s+across*0.85f*VillageBuildings.BuildScale+radial*1.70f*VillageBuildings.BuildScale,s+across*0.85f*VillageBuildings.BuildScale+radial*2.30f*VillageBuildings.BuildScale,s-across*0.85f*VillageBuildings.BuildScale+radial*2.30f*VillageBuildings.BuildScale};   // behind the counter, not inside it
             }
             var built=RoleVillager.Build(role);
             if(built==null)continue;
