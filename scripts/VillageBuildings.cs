@@ -265,6 +265,15 @@ public partial class HouseInterior : Node3D
         Panel("Skirt", new Vector3(-(half + sw * 0.5f), smid, hd - so), new Vector3(sw, sh, st), SkirtMat);
         Panel("Skirt", new Vector3(half + sw * 0.5f, smid, hd - so), new Vector3(sw, sh, st), SkirtMat);
 
+        // a thin collision box under the floor, so he walks on the floor itself and never on the terrain below it
+        var floorBody = new StaticBody3D { Name = "FloorBody", CollisionLayer = 1, CollisionMask = 0 };
+        floorBody.AddChild(new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(iw, 0.20f * S, idp) },
+            Position = new Vector3(0, floorTop - 0.10f * S, 0),
+        });
+        AddChild(floorBody);
+
         _fill = new OmniLight3D
         {
             Name = "Fill", Position = new Vector3(0, Mathf.Min(1.7f * S, wallTop - 0.35f * S), 0),

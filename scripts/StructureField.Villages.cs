@@ -77,22 +77,28 @@ public partial class StructureField
             float rad = 9.5f + ((q >> 8) & 63UL) / 63f * 3.0f;
             float hx = cx + Mathf.Cos(ang) * rad, hz = cz + Mathf.Sin(ang) * rad;
             if (Gen10Terrain.WetD(hx, hz)) continue;
-            float lo = Ground(hx, hz), hi = lo;
+            // b139: the floor inside a house sits on the highest ground under its footprint (so no ground can
+            // come up through it), and he steps up at the door by the difference to the ground at the doorway.
+            // That step is the one number that has to stay small, so a plot whose ground is not flat enough
+            // inside the footprint is skipped rather than given a floating floor.
+            float bs = VillageBuildings.BuildScale;
+            float faceY = Mathf.Atan2(-Mathf.Cos(ang), -Mathf.Sin(ang));
+            float doorG = Ground(hx - Mathf.Cos(ang) * 2.7f * bs, hz - Mathf.Sin(ang) * 2.7f * bs);
+            float lo = doorG, hi = doorG;
             for (int c = 0; c < 4; c++)
             {
-                float sx = hx + (c == 0 ? 3.5f : c == 1 ? -3.5f : 0f) * VillageBuildings.BuildScale;
-                float sz = hz + (c == 2 ? 3.5f : c == 3 ? -3.5f : 0f) * VillageBuildings.BuildScale;
+                float sx = hx + (c == 0 ? 2.7f : c == 1 ? -2.7f : 0f) * bs;
+                float sz = hz + (c == 2 ? 2.7f : c == 3 ? -2.7f : 0f) * bs;
                 float gg = Ground(sx, sz);
                 if (gg < lo) lo = gg;
                 if (gg > hi) hi = gg;
             }
-            if (hi - lo > MaxRelief) continue;
-            // b138: his building, door facing the middle of the village, standing on its own ground.
-            float faceY = Mathf.Atan2(-Mathf.Cos(ang), -Mathf.Sin(ang));
-            float bs = VillageBuildings.BuildScale;
+            float step = hi - doorG;
+            if (step > 0.15f) { GD.Print($"OWSSTEP skip {keyBase}:{k} step={step:F3}"); continue; }
+            GD.Print($"OWSSTEP ok {keyBase}:{k} step={step:F3}");
             var holder = new Node3D
             {
-                Position = new Vector3(hx - cx, lo - Sink, hz - cz),
+                Position = new Vector3(hx - cx, doorG, hz - cz),
                 Rotation = new Vector3(0, faceY, 0),
             };
             string model = HutModel(h, k, huts);
