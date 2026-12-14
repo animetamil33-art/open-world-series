@@ -63,6 +63,25 @@ void fragment(){ ALBEDO = COLOR.rgb; }
         {
             anim.GetParent().RemoveChild(anim);
             wrapper.AddChild(anim);
+            // same as the animals: his tracks are written root/part and the player now lives on the wrapper, so
+            // each track is re-pointed at its target's real path from the player's root
+            var rootN = anim.GetNodeOrNull(anim.RootNode);
+            if (rootN != null)
+                foreach (var an in anim.GetAnimationList())
+                {
+                    var a = anim.GetAnimation(an);
+                    if (a == null) continue;
+                    for (int t = 0; t < a.GetTrackCount(); t++)
+                    {
+                        var str = a.TrackGetPath(t).ToString();
+                        if (rootN.GetNodeOrNull(str) != null) continue;
+                        int slash = str.LastIndexOf('/');
+                        var leaf = slash > 0 ? str.Substring(slash + 1) : str;
+                        var target = node.FindChild(leaf, true, false) as Node;
+                        if (target == null) continue;
+                        a.TrackSetPath(t, rootN.GetPathTo(target));
+                    }
+                }
         }
         return wrapper;
     }

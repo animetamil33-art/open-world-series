@@ -66,32 +66,37 @@ public partial class VillageLifeProbe : Node
             }
             else GD.Print($"OWSANIMPROOF {a0.Name} no leg node found");
         }
-        // frames: a hen and a goat mid-stride, with the clip seeked to a walking pose
+        // frames from the player's own camera, standing where he would stand, so the ground is lit and the
+        // village reads normally. A hen, a goat and the merchant, each seeked to a mid-walk pose.
         {
-            var cam = new Camera3D { Fov = 45f };
-            AddChild(cam);
-            cam.MakeCurrent();
+            var targets = new System.Collections.Generic.List<(Node3D node, AnimationPlayer anim, string name, string clip)>();
             foreach (var want in new[] { "Hen", "Goat", "Cow" })
             {
                 var a = animals.FirstOrDefault(x => x.Name.ToString().StartsWith(want));
-                if (a == null || a.Anim == null) continue;
-                a.SetProcess(false);
-                a.Anim.Play("Walk");
-                a.Anim.Seek(0.55, true);
-                var at = a.GlobalPosition;
-                var dir = new Vector3(0.7f, 0f, 0.7f).Normalized();
-                cam.GlobalPosition = at + dir * 2.6f + Vector3.Up * 1.15f;
-                cam.LookAt(at + Vector3.Up * 0.55f);
-                for (int i = 0; i < 8; i++) await F();
-                a.Anim.Seek(0.55, true);
-                for (int i = 0; i < 2; i++) await F();
-                var img = GetViewport().GetTexture().GetImage();
-                var path = $"/downloads/b142-{want.ToLower()}-walk.png";
-                img.SavePng(path);
-                GD.Print($"OWSANIMFRAME {want} saved={path} size={img.GetWidth()}x{img.GetHeight()}");
-                a.SetProcess(true);
+                if (a != null && a.Anim != null) targets.Add((a, a.Anim, want, "Walk"));
             }
-            cam.QueueFree();
+            var merch = villagers.FirstOrDefault(v => v.Role == "merchant");
+            if (merch != null && merch.Anim != null) targets.Add((merch, merch.Anim, "Merchant", "Idle"));
+            foreach (var t in targets)
+            {
+                if (!t.anim.HasAnimation(t.clip)) continue;
+                t.node.SetProcess(false);
+                t.anim.Play(t.clip);
+                var at = t.node.GlobalPosition;
+                var dir = new Vector3(0.75f, 0f, 0.66f).Normalized();
+                p.SetProcess(false);
+                p.Cam.GlobalPosition = at + dir * 2.4f + Vector3.Up * 1.35f;
+                p.Cam.LookAt(at + Vector3.Up * 0.62f);
+                for (int i2 = 0; i2 < 6; i2++) await F();
+                t.anim.Seek(0.55, true);
+                for (int i2 = 0; i2 < 2; i2++) await F();
+                var img = GetViewport().GetTexture().GetImage();
+                var path = $"/downloads/b142-{t.name.ToLower()}-walk.png";
+                img.SavePng(path);
+                GD.Print($"OWSANIMFRAME {t.name} clip={t.clip} saved={path}");
+                t.node.SetProcess(true);
+                p.SetProcess(true);
+            }
         }
         var kind=(StructureField.ClusterKind)(int)root.GetMeta("life_kind");
         var huts=root.GetMeta("life_huts").AsVector2Array().ToList();
