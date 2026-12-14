@@ -285,11 +285,26 @@ public partial class WaterProbe : Node
         {
             float lvl = Gen10Terrain.WaterLevel(lx, lz);
             var dir = new Vector2(0.8f, 0.6f).Normalized();
-            p.Position = Local(lx + dir.X * dist, lvl + height, lz + dir.Y * dist);
-            Game.DropSpawnCover();
             // b147: a teleport lands before the ground mesh exists, so the sea plane shows through the hole.
-            // Wait for real coverage, then aim, then shoot.
-            await Settle();
+            // Wait for real coverage, then place again: a floating-origin rebase during the wait moves the
+            // local frame under a fixed local position, which is how a coast shot ended up 4.4 km away.
+            // b147: a teleport into an unloaded area drops the player through the missing ground, and the
+            // game's fall recovery lands it 4 km away. Hover for the shot, then hand control back.
+            bool wasFlying = p.Flying;
+            p.Flying = true;
+            p.VelY = 0f;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                p.Position = Local(lx + dir.X * dist, lvl + height, lz + dir.Y * dist);
+                p.VelY = 0f;
+                Game.DropSpawnCover();
+                await Settle();
+                p.Position = Local(lx + dir.X * dist, lvl + height, lz + dir.Y * dist);
+                await Frames(3);
+                float wx0 = p.Position.X + (float)WorldOrigin.X, wz0 = p.Position.Z + (float)WorldOrigin.Z;
+                if (Mathf.Abs(wx0 - (lx + dir.X * dist)) < 25f && Mathf.Abs(wz0 - (lz + dir.Y * dist)) < 25f) break;
+                GD.Print($"OWSSHOT replace {name} attempt={attempt} off=({wx0 - (lx + dir.X * dist):F0},{wz0 - (lz + dir.Y * dist):F0})m");
+            }
             p.Cam.LookAt(Local(lx, lvl, lz));
             await Frames(45);
             // b147: no frame is evidence unless the harness proves the world is there and the camera is where
@@ -306,6 +321,7 @@ public partial class WaterProbe : Node
             float hitY = hit.Count > 0 ? ((Vector3)hit["position"]).Y : float.NaN;
             bool groundOk = hit.Count > 0 && Mathf.Abs(hitY - groundHere) < 2.5f;
             GD.Print($"OWSSHOT {name} cam=({p.Position.X:F1},{p.Position.Y:F2},{p.Position.Z:F1}) world=({camWx:F1},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} rayY={(float.IsNaN(hitY) ? -999f : hitY):F2} groundOk={groundOk}");
+            p.Flying = wasFlying;
             if (!aimOk || !groundOk)
             {
                 GD.Print($"OWSSHOT FAIL {name} aimOk={aimOk} groundOk={groundOk} file=notwritten");
