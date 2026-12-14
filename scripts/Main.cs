@@ -195,6 +195,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owssetup")>=0)AddChild(new WorldSetupProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsdensity")>=0)AddChild(new DensityProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspersist")>=0)AddChild(new WorldPersistProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsboot")>=0)AddChild(new BootProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0)AddChild(new RebaseProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbiomes")>=0)AddChild(new BiomeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetarget")>=0)AddChild(new TreeTargetProbe{Game=this});
@@ -228,6 +229,7 @@ public partial class Main : Node3D
         ApplySave(_loadedSave, silent: true);
         SetState(GameState.Menu);
         if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
+        else BootToWorlds();
 
     }
 
@@ -520,6 +522,14 @@ public partial class Main : Node3D
     }
 
     private void ExitApp() => GetTree().Quit();
+
+    /// <summary>b127: the game opens on the worlds list, with the title menu one tap back.</summary>
+    public void BootToWorlds()
+    {
+        PopulateWorlds();
+        Ui.MenuRoot.Visible = false;
+        Ui.WorldsRoot.Visible = true;
+    }
 
     public void SetState(GameState s)
     {

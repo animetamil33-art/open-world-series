@@ -42,7 +42,10 @@ public partial class WorldSetupProbe : Node
             return;
         }
 
-        Check(ui.MenuRoot.Visible, "game boots to the title menu");
+        Check(ui.WorldsRoot.Visible && !ui.MenuRoot.Visible, "game boots to the WORLDS list");
+        ui.WorldsBack.EmitSignal(BaseButton.SignalName.Pressed);
+        for(int i=0;i<15;i++)await F();
+        Check(ui.MenuRoot.Visible && !ui.WorldsRoot.Visible, "BACK from the list reaches the title menu");
         ui.PlayBtn.EmitSignal(BaseButton.SignalName.Pressed);
         for(int i=0;i<20;i++)await F();
         Check(ui.WorldsRoot.Visible, "WORLDS opens from a tap on the menu");

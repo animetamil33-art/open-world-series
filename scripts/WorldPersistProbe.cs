@@ -25,7 +25,7 @@ public partial class WorldPersistProbe : Node
         await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         var ui = Game.Ui; string mode = Arg("owsmode");
         for(int i=0;i<10;i++)await F();
-        bool inWorld = !ui.MenuRoot.Visible;
+        bool inWorld = !ui.MenuRoot.Visible && !ui.WorldsRoot.Visible;
 
         if(inWorld)
         {
@@ -47,8 +47,7 @@ public partial class WorldPersistProbe : Node
         if(mode=="create")
         {
             Dump("before-create");
-            ui.PlayBtn.EmitSignal(BaseButton.SignalName.Pressed);
-            for(int i=0;i<40;i++)await F();
+            if(!ui.WorldsRoot.Visible){ ui.PlayBtn.EmitSignal(BaseButton.SignalName.Pressed); for(int i=0;i<40;i++)await F(); }
             ui.WorldsNew.EmitSignal(BaseButton.SignalName.Pressed);
             for(int i=0;i<25;i++)await F();
             var s = ui.WorldSetup;
