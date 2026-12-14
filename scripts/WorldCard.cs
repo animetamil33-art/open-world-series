@@ -26,9 +26,18 @@ public partial class WorldCard : Button
   var title=new Label{Text=world.name+(current?"  (Current)  ✓":""),TextOverrunBehavior=TextServer.OverrunBehavior.TrimEllipsis,SizeFlagsHorizontal=SizeFlags.ExpandFill,MouseFilter=MouseFilterEnum.Ignore};title.AddThemeFontSizeOverride("font_size",25);words.AddChild(title);
   var last=new Label{Text=saveText,MouseFilter=MouseFilterEnum.Ignore};last.AddThemeFontSizeOverride("font_size",16);last.AddThemeColorOverride("font_color",new Color("d5e9ef"));words.AddChild(last);
   var actions=new HBoxContainer{SizeFlagsVertical=SizeFlags.ShrinkCenter};actions.AddThemeConstantOverride("separation",10);row.AddChild(actions);
-  EditButton=IconButton(1,"Edit world settings");DetailsButton=IconButton(2,"World details");DeleteButton=IconButton(6,"Delete this world");actions.AddChild(EditButton);actions.AddChild(DetailsButton);actions.AddChild(DeleteButton);
+  EditButton=IconButton(1,"Edit world settings");DetailsButton=IconButton(2,"World details");DeleteButton=DeleteIconButton();actions.AddChild(EditButton);actions.AddChild(DetailsButton);actions.AddChild(DeleteButton);
  }
- private static Button IconButton(int icon,string hint)
+private static Button DeleteIconButton()
+ {
+  var b=new Button{Text="X",TooltipText="Delete this world",CustomMinimumSize=new Vector2(48,50),MouseFilter=MouseFilterEnum.Stop};
+  b.AddThemeFontSizeOverride("font_size",26);
+  b.AddThemeColorOverride("font_color",new Color("ff9d9d"));
+  b.AddThemeColorOverride("font_hover_color",Colors.White);
+  foreach(var state in new[]{"normal","focus","hover","pressed"})b.AddThemeStyleboxOverride(state,GameUI.BtnStyle(new Color(.34f,.09f,.11f,.92f),13,2,new Color("c25a5a")));
+  return b;
+ }
+  private static Button IconButton(int icon,string hint)
  {
   var b=new Button{Text="",TooltipText=hint,CustomMinimumSize=new Vector2(48,50),MouseFilter=MouseFilterEnum.Stop};b.AddThemeFontSizeOverride("font_size",30);
   foreach(var state in new[]{"normal","focus","hover","pressed"})b.AddThemeStyleboxOverride(state,GameUI.BtnStyle(new Color(.07f,.31f,.38f,.9f),13,2,new Color("3693a7")));
