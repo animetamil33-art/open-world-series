@@ -34,15 +34,20 @@ void fragment(){
  float t=TIME*0.9;
  vec2 k1=vec2(0.55,0.32); vec2 k2=vec2(-0.37,0.61);
  float ph1=dot(wp,k1)-t*1.1; float ph2=dot(wp,k2)-t*0.7;
- float amp=mix(0.05,0.15,smoothstep(0.0,1.2,d));
- vec3 wn=normalize(vec3(-cos(ph1)*k1.x*amp-cos(ph2)*k2.x*amp, 1.0, -cos(ph1)*k1.y*amp-cos(ph2)*k2.y*amp));
+ // b147: a third train at a non-harmonic angle and a slow amplitude drift, so the near field does not
+ // read as evenly spaced corduroy bands.
+ vec2 k3=vec2(0.21,-0.43);
+ float ph3=dot(wp,k3)-t*0.53;
+ float drift=0.75+0.25*sin(wp.x*0.037+wp.y*0.029+1.7);
+ float amp=mix(0.05,0.15,smoothstep(0.0,1.2,d))*drift;
+ vec3 wn=normalize(vec3((-cos(ph1)*k1.x-cos(ph2)*k2.x-cos(ph3)*k3.x*0.7)*amp, 1.0, (-cos(ph1)*k1.y-cos(ph2)*k2.y-cos(ph3)*k3.y*0.7)*amp));
  if(!FRONT_FACING) wn=-wn;
  NORMAL=normalize((VIEW_MATRIX*vec4(wn,0.0)).xyz);
  float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),6.0);c=mix(c,vec3(0.86,0.94,0.97),f*0.55);
  float band=1.0-smoothstep(0.03,0.22,d);
  float wash=0.55+0.45*sin(wp.x*0.55+wp.y*0.41-TIME*1.3);
  c=mix(c,vec3(1.0,1.0,1.0),band*(0.62+0.38*wash));
- ALBEDO=c;ALPHA=1.0;ROUGHNESS=mix(0.12,0.55,band*wash);METALLIC=0.0;SPECULAR=0.55;}
+ ALBEDO=c;ALPHA=1.0;ROUGHNESS=mix(0.26,0.60,band*wash);METALLIC=0.0;SPECULAR=0.35;}
 "
             }
         };
