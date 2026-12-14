@@ -63,10 +63,10 @@ void fragment(){ ALBEDO = COLOR.rgb; }
     /// <summary>Instantiate one of his models under <paramref name="parent"/>. Mesh names starting with any of
     /// <paramref name="glowPrefixes"/> get the emissive material; everything else gets flat vertex colour.
     /// <paramref name="glowInto"/>, when given, collects the emissive materials so the dye can retint them.</summary>
-    public static Node3D Spawn(Node3D parent, string file, out Info info, string[] glowPrefixes = null, List<ShaderMaterial> glowInto = null, bool overWorld = false)
+    public static Node3D Spawn(Node3D parent, string file, out Info info, string[] glowPrefixes = null, List<ShaderMaterial> glowInto = null, bool overWorld = false, string dir = null)
     {
         info = new Info { File = file };
-        var scene = GD.Load<PackedScene>(Dir + file + ".glb");
+        var scene = GD.Load<PackedScene>((dir ?? Dir) + file + ".glb");
         if (scene == null) return Fail(parent, info, "PackedScene did not load");
         var node = scene.Instantiate<Node3D>();
         if (node == null) return Fail(parent, info, "the scene did not instantiate as a Node3D");

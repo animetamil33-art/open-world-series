@@ -107,12 +107,13 @@ public static readonly string[] RockTypes={"granite","sandstone","mossy","slate"
  static Mesh[][] _small,_big;static Mesh[] _crystals;static StandardMaterial3D _rockMat;
  public static int RockVerts(Mesh m)=>(m as ArrayMesh)?.SurfaceGetArrayLen(0)??0;
  public static int VertexTotal()
- {Rocks();int t=0;foreach(var a in _small)foreach(var m in a)t+=RockVerts(m);foreach(var a in _big)foreach(var m in a)t+=RockVerts(m);foreach(var m in _crystals)t+=RockVerts(m);return t;}
+ {Rocks();int t=0;foreach(var a in _small)foreach(var m in a)t+=RockVerts(m);foreach(var m in _crystals)t+=RockVerts(m);return t;}
  public static Mesh SmallMesh(int type,int v){Rocks();return type==5?_crystals[v%2]:_small[type][v%2];}
- public static Mesh BigMesh(int type,int v){Rocks();return type==5?_crystals[v%2]:_big[type][v%2];}
+
  static void Rocks()
  {
-  if(_small==null){_small=new Mesh[5][];_big=new Mesh[5][];for(int t=0;t<5;t++){_small[t]=new[]{MakeRock(t,1,12,8),MakeRock(t,2,12,8)};_big[t]=new[]{MakeRock(t,11,16,10),MakeRock(t,12,16,10)};}_crystals=new[]{MakeCrystal(0),MakeCrystal(1)};}
+  // b137: the big rock meshes are gone with the old boulder art; only the small hand stones and the crystals remain.
+  if(_small==null){_small=new Mesh[5][];_big=new Mesh[5][];for(int t=0;t<5;t++){_small[t]=new[]{MakeRock(t,1,12,8),MakeRock(t,2,12,8)};_big[t]=System.Array.Empty<Mesh>();}_crystals=new[]{MakeCrystal(0),MakeCrystal(1)};}
   _rockMat??=new StandardMaterial3D{AlbedoColor=Colors.White,VertexColorUseAsAlbedo=true,Roughness=1f,MetallicSpecular=0f,Metallic=0f};
  }
  /// <summary>Rock type by hash of position: granite 25%, sandstone 20%, mossy 20%, slate 15%, rust 10%, crystal 10%.</summary>
@@ -155,14 +156,26 @@ public static readonly string[] RockTypes={"granite","sandstone","mossy","slate"
  }
  Node3D BuildBoulder(Item it)
  {
-  Rocks();float R=it.Radius;double r=TerrainNoise.Hash2(it.LPos.X*2.3,it.LPos.Z*1.3);var mat=_rockMat;int type=TypeFor(it.LPos);int v=(int)(r*10)%2;
+  // b137: his stone is the big mineable rock now. The collision sphere is unchanged, and the model is sized from
+  // that same radius so the rock he sees is never wider than the rock that stops him. Each rock gets its own facing
+  // and a little size variation, so a field of them does not look stamped out.
+  float R=it.Radius;
+  double r=TerrainNoise.Hash2(it.LPos.X*2.3,it.LPos.Z*1.3);
   var body=new StaticBody3D{Position=it.Pos+new Vector3(0,R*0.55f,0),CollisionLayer=1,CollisionMask=0};
   body.AddChild(new CollisionShape3D{Shape=new SphereShape3D{Radius=R*0.95f}});
-  int bt=type==5?3:type;
-  var core=new MeshInstance3D{Position=new Vector3(0,-R*0.26f,0),Mesh=_big[bt][v],Scale=new Vector3(R*1.1f,R*0.95f,R),RotationDegrees=new Vector3(0,(float)r*360f,0),MaterialOverride=mat};body.AddChild(core);
-  var lump=new MeshInstance3D{Mesh=_big[bt][1-v],Position=new Vector3(R*0.55f,-R*0.38f,R*0.35f),Scale=new Vector3(R*0.55f,R*0.45f,R*0.5f),RotationDegrees=new Vector3(0,(float)r*200f,0),MaterialOverride=mat};body.AddChild(lump);
-  var lump2=new MeshInstance3D{Mesh=_big[bt][v],Position=new Vector3(-R*0.5f,-R*0.12f,-R*0.4f),Scale=new Vector3(R*0.5f,R*0.4f,R*0.45f),RotationDegrees=new Vector3(0,(float)r*90f,0),MaterialOverride=mat};body.AddChild(lump2);
-  if(type==5){var cr=new MeshInstance3D{Mesh=_crystals[v],Position=new Vector3(R*0.1f,R*0.3f,0),Scale=Vector3.One*R*0.75f,RotationDegrees=new Vector3(0,(float)r*360f,0),MaterialOverride=mat};body.AddChild(cr);}
+  var stone=HeroModels.Spawn(body,"stone",out var info,dir:"res://assets/rocks/");
+  if(info.Ok)
+  {
+   float width=Mathf.Max(info.Size.X,info.Size.Z);
+   float s=1.9f*R/width;                                  // full width stays inside the 0.95R collision sphere
+   float vr=(float)r;
+   float shrink=0.93f+0.07f*Mathf.Abs(Mathf.Sin(vr*57.3f));
+   float wobX=0.96f+0.04f*Mathf.Abs(Mathf.Cos(vr*91.7f));
+   float wobZ=0.96f+0.04f*Mathf.Abs(Mathf.Sin(vr*133.1f));
+   stone.Scale=new Vector3(s*shrink*wobX,s*shrink,s*shrink*wobZ);
+   stone.Position=new Vector3(0,-R*0.55f,0);              // his base sits on the ground
+   stone.RotationDegrees=new Vector3(0,vr*360f,0);
+  }
   return body;
  }
  public Item AimedBoulder(Camera3D cam,float reach)

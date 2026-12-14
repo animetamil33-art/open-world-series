@@ -24,7 +24,7 @@ public partial class StoneShowProbe:Node
   }
   PickupField.ForceType=-1;
   GD.Print($"OWSSTONE verts_total_unique={PickupField.VertexTotal()}");
-  for(int t=0;t<5;t++)GD.Print($"OWSSTONE {PickupField.RockTypes[t]} small={PickupField.RockVerts(PickupField.SmallMesh(t,0))} big={PickupField.RockVerts(PickupField.BigMesh(t,0))}");
+  for(int t=0;t<5;t++)GD.Print($"OWSSTONE {PickupField.RockTypes[t]} small={PickupField.RockVerts(PickupField.SmallMesh(t,0))}");   // b137: the big rock art is his model now, so there is no big vertex count to print
   GD.Print($"OWSSTONE crystal={PickupField.RockVerts(PickupField.SmallMesh(5,0))}");
   float gy=TerrainNoise.HeightAtFar(bx,bz);
   pl.Position=new Vector3(bx,gy+1.5f,bz+3.2f);pl.Cam.LookAt(new Vector3(bx,gy+0.2f,bz));await Frames(8);await Draw();Shot("b60-stones-small");
