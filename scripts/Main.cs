@@ -132,6 +132,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrest")>=0){_world=new WorldStore.WorldEntry{id="probe-rest",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslantern")>=0){_world=new WorldStore.WorldEntry{id="probe-lantern",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage")>=0){_world=new WorldStore.WorldEntry{id="probe-village",name="probe",seed=7,generator=10,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage11")>=0){_world=new WorldStore.WorldEntry{id="probe-village11",name="probe",seed=7,generator=11,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0){_world=new WorldStore.WorldEntry{id="probe-ford",name="probe",seed=7,generator=10,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         WorldRules.TreeDensityFactor = WorldRules.TreeFactorFor(_world);
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -184,6 +185,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrest")>=0)AddChild(new VillageRestProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslantern")>=0)AddChild(new VillageLanternProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage")>=0)AddChild(new VillageLifeProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage11")>=0)AddChild(new VillageLifeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0)AddChild(new FordProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscoast")>=0)AddChild(new CoastProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuildground")>=0)AddChild(new BuildGroundProbe{Game=this});
@@ -199,6 +201,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslist")>=0)AddChild(new WorldListProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmix")>=0)AddChild(new BiomeMixProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslook")>=0)AddChild(new LookProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsarea")>=0)AddChild(new AreaProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0)AddChild(new RebaseProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbiomes")>=0)AddChild(new BiomeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetarget")>=0)AddChild(new TreeTargetProbe{Game=this});

@@ -131,13 +131,18 @@ public static class Gen10Terrain
     /// waterline and the coast is a band you cross rather than the place you live. Generator 10 and older
     /// are untouched, so saved worlds keep exactly the terrain they were built on.</summary>
     public const double Gen11LandLift = 24.0;
+    /// <summary>Base heights at or below this keep their water; above it the lift comes in over the ramp.</summary>
+    public const double Gen11KeepBelow = -23.5;
+    public const double Gen11KeepRamp = 1.0;
     /// <summary>Lift only the low ground: full lift at the seabed, fading to nothing a few metres above the
     /// waterline, so basins come up and hills and peaks keep exactly the height they had.</summary>
     static double LiftLow(double b)
     {
         double sea = WorldSettings.WaterY;
         double t = Math.Clamp((sea + 5.0 - b) / 14.0, 0.0, 1.0);
-        return b + Gen11LandLift * t;
+        // only the deepest basins keep their water, so a sea survives the lift
+        double keep = Math.Clamp((b - Gen11KeepBelow) / Gen11KeepRamp, 0.0, 1.0);
+        return b + Gen11LandLift * t * keep;
     }
 
     public static float HeightD(double x, double z)
