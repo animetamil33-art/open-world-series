@@ -67,7 +67,8 @@ public partial class StructureField
         spots = new List<Vector2>();
         float centreY = Ground(cx, cz);
         var centre = new Node3D { Position = new Vector3(0, centreY - 0.15f, 0) };
-        centre.AddChild(kind == ClusterKind.Well ? Well(h) : Yard(h));
+        // b138: his well stands in the middle of the village, at 1:1, with its bucket running.
+        centre.AddChild(VillageBuildings.Build("well", out _));
         root.AddChild(centre);
         for (int k = 0; k < huts; k++)
         {
@@ -86,25 +87,26 @@ public partial class StructureField
                 if (gg > hi) hi = gg;
             }
             if (hi - lo > MaxRelief) continue;
+            // b138: his building, door facing the middle of the village, standing on its own ground.
+            float faceY = Mathf.Atan2(-Mathf.Cos(ang), -Mathf.Sin(ang));
             var holder = new Node3D
             {
                 Position = new Vector3(hx - cx, lo - Sink, hz - cz),
-                Rotation = new Vector3(0, -ang + Mathf.Pi * 0.5f, 0),   // the open side faces the middle
+                Rotation = new Vector3(0, faceY, 0),
             };
-            ulong hutKey=Hash(h ^ 0x8F51D3C7UL, k, 11);
-            var hut=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops,thatchTone,true,true);
-            bool masonryProbe=Array.IndexOf(args,"--owsmasonry")>=0;
-            bool materialProbe=Array.IndexOf(args,"--owsstraw")>=0;
-            if(masonryProbe||materialProbe||Array.IndexOf(args,"--owsthatch")>=0)
+            string model = HutModel(h, k, huts);
+            holder.AddChild(VillageBuildings.Build(model, out var info));
+            // his houses carry no crates of their own, so the one crate a village hut used to hold goes inside it,
+            // at a back corner, on the ground: the loot and the saved opened-crate record stay as they were.
+            if (VillageBuildings.HasDoor(model) && info.Ok)
             {
-                var baseline=Hut(hi-lo,hutKey,$"{keyBase}:{k}",warmTops,masonryProbe||materialProbe?thatchTone:-1,masonryProbe,!masonryProbe);
-                hut.SetMeta("roof_baseline",baseline.GetChild<MeshInstance3D>(0).Mesh);
-                baseline.Free();
+                holder.AddChild(Crate(new Vector3(-info.Size.X * 0.5f + 1.05f, 0f, -info.Size.Z * 0.5f + 1.05f),
+                                      Hash(h ^ 0xA1B2C3UL, k, 23), $"{keyBase}:{k}:0"));
+                if (k == 0 && ((h >> 40) & 1UL) == 0)
+                    holder.AddChild(Crate(new Vector3(info.Size.X * 0.5f - 1.10f, 0f, -info.Size.Z * 0.5f + 1.30f),
+                                          Hash(h ^ 0xD4E5F6UL, k, 29), $"{keyBase}:{k}:1"));
             }
-            holder.AddChild(hut);
             var lantern = HutLantern();
-            // These ruins can lose any wall section. Anchor every lantern to its own
-            // narrow post outside the opening, instead of relying on a surviving wall.
             lantern.Position=new Vector3(1.65f,0,3.12f);
             var baseOffset=new Vector2(lantern.Position.X,lantern.Position.Z-.18f).Rotated(-holder.Rotation.Y);
             lantern.Position=new Vector3(lantern.Position.X,Ground(hx+baseOffset.X,hz+baseOffset.Y)-holder.Position.Y+1.55f,lantern.Position.Z);
@@ -112,9 +114,52 @@ public partial class StructureField
             root.AddChild(holder);
             spots.Add(new Vector2(hx - cx, hz - cz));
         }
+        // b138: the stall where the merchant stands, the watchtower near the edge looking out, and the windmill out
+        // on open ground because of the blades. Each one takes the first dry, level bearing it can find.
+        float a0 = ((h >> 8) & 255UL) / 255f * Mathf.Tau;
+        float a1 = a0 + 2.2f, a2 = a0 + 4.1f;
+        Extras(root, cx, cz, "market_stall", 4.8f, a0);
+        Extras(root, cx, cz, "watchtower", 15.5f, a1);
+        Extras(root, cx, cz, "windmill", 21.5f, a2);
         if (spots.Count > 0) root.AddChild(Path(cx, cz, spots, h));
         root.AddChild(VillageLife(new Vector2(cx, cz), kind, spots, h));
         return root;
+    }
+
+    /// <summary>b138: which of his buildings stands on a village plot. Homes are the common ones; the inn, the
+    /// bakery and the blacksmith are the specials and take the last plot, so a village has at most one of each.</summary>
+    static string HutModel(ulong h, int k, int huts)
+    {
+        if (k == 0) return VillageBuildings.Homes[0];
+        if (k == 1) return VillageBuildings.Homes[1];
+        int which = (int)((h >> 20) % (ulong)VillageBuildings.Specials.Length);
+        return VillageBuildings.Specials[which];
+    }
+
+    /// <summary>b138: put one of his buildings out on the first dry, level bearing from the centre.</summary>
+    void Extras(Node3D root, float cx, float cz, string file, float radius, float angle)
+    {
+        for (int t = 0; t < 6; t++)
+        {
+            float a = angle + t * 1.05f;
+            float ex = cx + Mathf.Cos(a) * radius, ez = cz + Mathf.Sin(a) * radius;
+            if (Gen10Terrain.WetD(ex, ez)) continue;
+            float g = Ground(ex, ez);
+            if (g < WorldSettings.WaterY + 0.6f) continue;
+            float lo = g, hi = g;
+            for (int c = 0; c < 4; c++)
+            {
+                float sx = ex + (c == 0 ? 3f : c == 1 ? -3f : 0f), sz = ez + (c == 2 ? 3f : c == 3 ? -3f : 0f);
+                float gg = Ground(sx, sz);
+                if (gg < lo) lo = gg;
+                if (gg > hi) hi = gg;
+            }
+            if (hi - lo > MaxRelief) continue;
+            var holder = new Node3D { Position = new Vector3(ex - cx, lo - Sink, ez - cz), Rotation = new Vector3(0, -a + Mathf.Pi, 0) };
+            holder.AddChild(VillageBuildings.Build(file, out _));
+            root.AddChild(holder);
+            return;
+        }
     }
 
     static ArrayMesh _lanternFrame;
