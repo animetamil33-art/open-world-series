@@ -54,10 +54,11 @@ public partial class Player : CharacterBody3D
         Cam = new Camera3D { Name = "PlayerCam", Fov = BaseFov, Near = 0.1f, Far = 600f, Current = false };
         Cam.CullMask=1; // Head/hair are layer2, never drawn inside our own camera.
         AddChild(Cam);
-        AxeView=new Node3D{Name="AxeView",Position=new Vector3(0.3f,-0.3f,-0.7f),Visible=false,Scale=Vector3.One*0.6f};
-        BuildAxe(AxeView);
-        AxeView.RotationDegrees=new Vector3(8,-14,-18);Cam.AddChild(AxeView);
-        PickView=new Node3D{Name="PickView",Position=new Vector3(0.3f,-0.3f,-0.7f),Visible=false,Scale=Vector3.One*0.6f};BuildPick(PickView);PickView.RotationDegrees=new Vector3(8,-14,-18);Cam.AddChild(PickView);
+        // b136: the axe and the pickaxe in his hand are his own models, replacing the modelled tools entirely.
+        AxeView=new Node3D{Name="AxeView",Visible=false};Cam.AddChild(AxeView);
+        _axeModel=HoldTool(AxeView,"axe",new Vector3(0.30f,-0.34f,-0.66f),-0.20f,out var ai,out var ap);AxeModelInfo=ai;AxePlayer=ap;_axeRest=_axeModel.Transform;
+        PickView=new Node3D{Name="PickView",Visible=false};Cam.AddChild(PickView);
+        _pickModel=HoldTool(PickView,"pickaxe",new Vector3(0.26f,-0.26f,-0.60f),-0.26f,out var pi,out var pp);PickModelInfo=pi;PickPlayer=pp;_pickRest=_pickModel.Transform;
         Body=new ExplorerModel{Name="ExplorerBody",Position=new Vector3(0,-WorldSettings.EyeHeight,0f),FirstPerson=true};AddChild(Body);
         Position = WorldSpawnManager.SpawnPoint;
         Yaw = WorldSpawnManager.SpawnYaw;
@@ -72,78 +73,77 @@ public partial class Player : CharacterBody3D
     }
 
     /// <summary>Camera kick: a quick pitch/roll jolt that springs back, plus optional shake.</summary>
-    static MeshInstance3D AxeSolid(Mesh m,Color c,Vector3 pos,Vector3? rot=null,Vector3? scale=null){var mi=AxePart(m,c,pos);if(rot.HasValue)mi.RotationDegrees=rot.Value;if(scale.HasValue)mi.Scale=scale.Value;return mi;}
-    static void BuildAxe(Node3D root)
+    // ---- b136: his tools, held in the hand and swung by their own animations ----
+    public Node3D AxeView, PickView;
+    Node3D _axeModel, _pickModel;
+    Transform3D _axeRest, _pickRest;
+    public HeroModels.Info AxeModelInfo { get; private set; }
+    public HeroModels.Info PickModelInfo { get; private set; }
+    public AnimationPlayer AxePlayer { get; private set; }
+    public AnimationPlayer PickPlayer { get; private set; }
+    float _swingT = -1f;
+    public const float SwingTime = 0.5f;
+    public bool Swinging => _swingT >= 0f;
+    public float SwingProgress => _swingT < 0f ? 0f : Mathf.Clamp(_swingT / SwingTime, 0f, 1f);
+
+    /// <summary>Hold one of his models in the hand. The grip sits at the bottom of the frame and the model's own
+    /// Chop or Mine animation rotates it from there; the view scale keeps it the size a tool reads in first person.</summary>
+    static Node3D HoldTool(Node3D view, string file, Vector3 viewPos, float gripDrop, out HeroModels.Info info, out AnimationPlayer player)
     {
-        // Smooth hand axe: round tapered handle, leather grip with rounded ends, capsule collar, domed poll, lens-shaped blade with a rounded outline.
-        var wood=new Color("a06f3c");var leather=new Color("4a2f1c");var iron=new Color("59616b");
-        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.02f,BottomRadius=0.026f,Height=0.70f,RadialSegments=28},wood,new Vector3(0,0.0f,0)));
-        root.AddChild(AxeSolid(new CapsuleMesh{Radius=0.031f,Height=0.26f,RadialSegments=24,Rings=8},leather,new Vector3(0,-0.2f,0)));
-        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=24,Rings=12},leather,new Vector3(0,-0.345f,0),null,new Vector3(0.038f,0.03f,0.038f)));
-        root.AddChild(AxeSolid(new CapsuleMesh{Radius=0.036f,Height=0.115f,RadialSegments=24,Rings=8},iron,new Vector3(0,0.27f,0)));
-        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=24,Rings=12},new Color("464d55"),new Vector3(0.048f,0.27f,0),null,new Vector3(0.034f,0.05f,0.03f)));
-        var bl=AxePart(BladeMesh(),Colors.White,new Vector3(-0.03f,0.27f,0),0.3f,0.35f);bl.Scale=new Vector3(0.9f,0.9f,1f);root.AddChild(bl);
+        view.Position = viewPos;
+        view.RotationDegrees = new Vector3(8f, -14f, -18f);
+        view.Scale = Vector3.One * ToolViewScale;
+        var grip = new Node3D { Name = "Grip", Position = new Vector3(0, gripDrop, 0) };
+        view.AddChild(grip);
+        var model = HeroModels.Spawn(grip, file, out info, overWorld: true);
+        player = info.Anim;
+        float longest = Mathf.Max(info.Size.X, Mathf.Max(info.Size.Y, info.Size.Z));
+        GD.Print($"OWSHERO TOOL file={file} native={longest:F2}m viewScale={ToolViewScale:F2} inHand={longest * ToolViewScale:F2}m anims=[{string.Join(",", info.Animations)}]");
+        return model;
     }
-    static void BuildPick(Node3D root)
+
+    public const float ToolViewScale = 0.42f;
+
+    public void SwingAxe()
     {
-        // Smooth pickaxe: round handle and grip, steel collar, and a curved double-ended head made of tapering rounded segments.
-        var wood=new Color("a06f3c");var leather=new Color("4a2f1c");
-        root.AddChild(AxeSolid(new CylinderMesh{TopRadius=0.02f,BottomRadius=0.026f,Height=0.74f,RadialSegments=28},wood,new Vector3(0,0.0f,0)));
-        root.AddChild(AxeSolid(new CapsuleMesh{Radius=0.031f,Height=0.26f,RadialSegments=24,Rings=8},leather,new Vector3(0,-0.2f,0)));
-        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=24,Rings=12},leather,new Vector3(0,-0.365f,0),null,new Vector3(0.038f,0.03f,0.038f)));
-        var head=AxePart(PickHeadMesh(),Colors.White,new Vector3(0,0,0),0.4f,0.2f);root.AddChild(head);
-        root.AddChild(AxeSolid(new SphereMesh{Radius=1,Height=2,RadialSegments=24,Rings=12},new Color("7b8590"),new Vector3(0,0.37f,0),null,new Vector3(0.05f,0.05f,0.045f)));
+        if ((AxeView?.Visible ?? false) || (PickView?.Visible ?? false)) _swingT = 0f;
     }
-    public Node3D PickView;
-    /// <summary>One smooth curved head: a tube swept along an arc, thick in the middle and tapering to rounded points at both ends.</summary>
-    static ArrayMesh PickHeadMesh()
+
+    /// <summary>The swing is his model's own Chop or Mine animation, seeked from the swing timer, so the hit and the
+    /// pose can never drift apart and a frame caught mid-swing shows a real pose.</summary>
+    public void UpdateAxe(float dt)
     {
-        const int Steps=28,Sides=14;var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
-        Vector3 C(float t)=>new Vector3(0.27f*t,0.37f-0.085f*t*t,0);
-        Vector3 Pt(int i,int k,out Color col)
-        {
-            float t=-1f+2f*i/Steps;float taper=Mathf.Pow(Mathf.Max(0,1f-Mathf.Pow(Mathf.Abs(t),2.2f)),0.55f);float r=0.006f+0.032f*taper;
-            float dt=0.001f;var tan=(C(t+dt)-C(t-dt)).Normalized();var n1=new Vector3(-tan.Y,tan.X,0);var n2=Vector3.Back;
-            float a=k*Mathf.Tau/Sides;var o=n1*Mathf.Cos(a)*r*1.0f+n2*Mathf.Sin(a)*r*0.9f;
-            float shade=0.62f+0.3f*(Mathf.Cos(a)*0.5f+0.5f)*(1f-0.3f*Mathf.Abs(t));col=new Color(shade*0.93f,shade*0.97f,shade);
-            return C(t)+o;
-        }
-        for(int i=0;i<Steps;i++)for(int k=0;k<Sides;k++)
-        {
-            var a=Pt(i,k,out var ca);var b=Pt(i,k+1,out var cb);var c=Pt(i+1,k,out var cc);var d=Pt(i+1,k+1,out var cd);
-            st.SetColor(ca);st.AddVertex(a);st.SetColor(cb);st.AddVertex(b);st.SetColor(cc);st.AddVertex(c);
-            st.SetColor(cb);st.AddVertex(b);st.SetColor(cd);st.AddVertex(d);st.SetColor(cc);st.AddVertex(c);
-        }
-        st.GenerateNormals();return st.Commit();
+        if (_swingT < 0f) return;
+        _swingT += dt;
+        if (_swingT >= SwingTime) { _swingT = -1f; RestTools(); return; }
+        float p = SwingProgress;
+        if ((AxeView?.Visible ?? false) && _axeModel != null)
+            HeroModels.Seek(AxePlayer, "Chop", p * AnimLength(AxePlayer, "Chop"));
+        if ((PickView?.Visible ?? false) && _pickModel != null)
+            HeroModels.Seek(PickPlayer, "Mine", p * AnimLength(PickPlayer, "Mine"));
     }
-    static Vector2 Cr(Vector2 a,Vector2 b,Vector2 c,Vector2 d,float t){float t2=t*t,t3=t2*t;return 0.5f*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3);}
-    static ArrayMesh BladeMesh()
+
+    /// <summary>Drive the swing to an exact point of the animation, for the frames that have to show it.</summary>
+    public void PoseSwing(float progress)
     {
-        var ctrl=new[]{new Vector2(0,0.045f),new Vector2(-0.06f,0.05f),new Vector2(-0.12f,0.085f),new Vector2(-0.18f,0.15f),new Vector2(-0.225f,0.15f),new Vector2(-0.238f,0.07f),new Vector2(-0.24f,0),new Vector2(-0.238f,-0.07f),new Vector2(-0.225f,-0.15f),new Vector2(-0.18f,-0.15f),new Vector2(-0.12f,-0.085f),new Vector2(-0.06f,-0.05f),new Vector2(0,-0.045f),new Vector2(0.012f,0)};
-        int n=ctrl.Length;var outline=new System.Collections.Generic.List<Vector2>();
-        for(int k=0;k<n;k++){var a=ctrl[(k+n-1)%n];var b=ctrl[k];var c=ctrl[(k+1)%n];var d=ctrl[(k+2)%n];for(int sdiv=0;sdiv<8;sdiv++)outline.Add(Cr(a,b,c,d,sdiv/8f));}
-        int m=outline.Count;var centre=new Vector2(-0.14f,0);const int Rings=7;
-        var st=new SurfaceTool();st.Begin(Mesh.PrimitiveType.Triangles);
-        Vector3 P(int ring,int idx,int face){float sc=1f-ring/(float)Rings;var o=outline[idx%m];var v=centre+(o-centre)*sc;float taper=Mathf.Clamp(1f-(-v.X)/0.25f,0.12f,1f);float th=0.02f*taper*Mathf.Sqrt(Mathf.Max(0,1f-sc*sc))*(1f-0.12f*sc);return new Vector3(v.X,v.Y,face*th);}
-        Color C(int ring){float sc=1f-ring/(float)Rings;return new Color("b3bec9").Lerp(new Color("ffffff"),Mathf.Pow(sc,4f));}
-        Vector3 N(int ring,int idx,int face){float sc=1f-ring/(float)Rings;var o=outline[idx%m];var rad=(o-centre).Normalized();float rim=Mathf.Pow(sc,3f);var nrm=new Vector3(rad.X*rim*0.9f,rad.Y*rim*0.9f,face*(1f-0.7f*rim));return nrm.Normalized();}
-        for(int face=-1;face<=1;face+=2)
-        {
-            for(int r=0;r<Rings;r++)for(int i=0;i<m;i++)
-            {
-                int i2=i+1;
-                Vector3 a=P(r,i,face),b=P(r,i2,face),c=P(r+1,i,face),d=P(r+1,i2,face);
-                void V(Vector3 pt,int rr,int ii){st.SetColor(C(rr));st.SetNormal(N(rr,ii,face));st.AddVertex(pt);}
-                if(face<0){V(a,r,i);V(b,r,i2);V(c,r+1,i);V(b,r,i2);V(d,r+1,i2);V(c,r+1,i);}
-                else{V(a,r,i);V(c,r+1,i);V(b,r,i2);V(b,r,i2);V(c,r+1,i);V(d,r+1,i2);}
-            }
-        }
-        return st.Commit();
+        _swingT = Mathf.Clamp(progress, 0f, 1f) * SwingTime;
+        float p = SwingProgress;
+        if ((AxeView?.Visible ?? false) && _axeModel != null)
+            HeroModels.Seek(AxePlayer, "Chop", p * AnimLength(AxePlayer, "Chop"));
+        if ((PickView?.Visible ?? false) && _pickModel != null)
+            HeroModels.Seek(PickPlayer, "Mine", p * AnimLength(PickPlayer, "Mine"));
     }
-    public Node3D AxeView;float _swingT=-1f;const float SwingTime=0.3f;
-    static MeshInstance3D AxePart(Mesh m,Color c,Vector3 pos,float rough=0.6f,float metal=0f)=>new MeshInstance3D{Mesh=m,Position=pos,CastShadow=GeometryInstance3D.ShadowCastingSetting.Off,MaterialOverride=new StandardMaterial3D{AlbedoColor=c,VertexColorUseAsAlbedo=true,CullMode=BaseMaterial3D.CullModeEnum.Disabled,Roughness=rough,Metallic=metal,EmissionEnabled=true,Emission=c*0.3f,NoDepthTest=true,RenderPriority=10}};
-    public void SwingAxe(){if((AxeView!=null&&AxeView.Visible)||(PickView!=null&&PickView.Visible))_swingT=0f;}
-    public void UpdateAxe(float dt){if(AxeView==null)return;float k=0;if(_swingT>=0){_swingT+=dt;if(_swingT>=SwingTime)_swingT=-1f;else k=Mathf.Sin(_swingT/SwingTime*Mathf.Pi);}foreach(var v in new[]{AxeView,PickView}){if(v==null)continue;v.RotationDegrees=new Vector3(8-70*k,-14+10*k,-18-8*k);v.Position=new Vector3(0.3f-0.08f*k,-0.3f+0.04f*k,-0.7f-0.1f*k);}}
+
+    static float AnimLength(AnimationPlayer p, string name) =>
+        p != null && p.HasAnimation(name) ? (float)p.GetAnimation(name).Length : 0f;
+
+    void RestTools()
+    {
+        if (_axeModel != null) _axeModel.Transform = _axeRest;
+        if (_pickModel != null) _pickModel.Transform = _pickRest;
+        AxePlayer?.Stop();
+        PickPlayer?.Stop();
+    }
     public void Kick(float pitch, float roll = 0f, float shake = 0f)
     {
         _kickPitch += pitch;

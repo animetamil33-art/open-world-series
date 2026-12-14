@@ -50,7 +50,7 @@ public partial class Main : Node3D
     public static readonly Color[] DyeColors = { new Color(1f,1f,1f), new Color("7cf07a"), new Color("7ab6ff"), new Color("c58cff"), new Color("ff9ad5") };
     public static readonly string[] DyeNames = { "plain", "green", "blue", "violet", "pink" };
     /// <summary>b77: cooking needs the campfire the player built, and two mushrooms.</summary>
-    public bool NearCampfire=>Campfire!=null&&GodotObject.IsInstanceValid(Campfire)&&PlayerNode.Position.DistanceTo(Campfire.Position)<4.5f;
+    public bool NearCampfire { get { var f = NearestCampfire; return f != null && PlayerNode.Position.DistanceTo(f.Position) < 4.5f; } }
     public bool StewSelected=>Stews>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="stew";
     public bool CookedSelected=>CookedMeats>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="cookedmeat";
     public bool MeatSelected=>Meats>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="meat";
@@ -75,9 +75,14 @@ public partial class Main : Node3D
     public const long RegrowMs = 150_000;   // 2.5 minutes
     private double _regrowScan;
     public bool Won;
-    public Node3D Campfire;
-    private OmniLight3D _fireLight;
-    private MeshInstance3D _flame;
+    /// <summary>b136: any number of campfires can stand in a world. The nearest one is the one he cooks on.</summary>
+    public readonly System.Collections.Generic.List<Node3D> Campfires = new();
+    public Node3D NearestCampfire { get { Node3D best = null; float bd = float.MaxValue; foreach (var f in Campfires) { if (f == null || !GodotObject.IsInstanceValid(f)) continue; float d = PlayerNode.Position.DistanceTo(f.Position); if (d < bd) { bd = d; best = f; } } return best; } }
+    public int CampfireCount { get { int n = 0; foreach (var f in Campfires) if (f != null && GodotObject.IsInstanceValid(f)) n++; return n; } }
+    /// <summary>Shorthand for the fire he would use right now; read only, the list is the real state.</summary>
+    public Node3D Campfire => NearestCampfire;
+    public const int MaxPackedCampfires = 9;
+    private CampfireGlow _flame;
 
     private Settings _settings = new();
     private const string SettingsPath = "user://ows_cs_settings.json";
@@ -154,6 +159,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunt")>=0){_world=new WorldStore.WorldEntry{id="probe-hunt",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunger")>=0){_world=new WorldStore.WorldEntry{id="probe-hunger",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscook")>=0){_world=new WorldStore.WorldEntry{id="probe-cook",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmodels")>=0){_world=new WorldStore.WorldEntry{id="probe-models",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0){_world=new WorldStore.WorldEntry{id="probe-ford",name="probe",seed=7,generator=10,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         WorldRules.TreeDensityFactor = WorldRules.TreeFactorFor(_world);
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -212,6 +218,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunt")>=0)AddChild(new HuntProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunger")>=0)AddChild(new HungerProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscook")>=0)AddChild(new CookProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmodels")>=0)AddChild(new ModelProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0)AddChild(new FordProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscoast")>=0)AddChild(new CoastProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuildground")>=0)AddChild(new BuildGroundProbe{Game=this});
@@ -714,20 +721,23 @@ public partial class Main : Node3D
     /// <summary>Push the saved dye colour onto every flame material of the campfire.</summary>
     public void ApplyFireDye()
     {
-        if (Campfire == null || !GodotObject.IsInstanceValid(Campfire)) return;
         var tint = DyeColors[Mathf.Clamp(FireDye, 0, DyeColors.Length - 1)];
-        foreach (var c in Campfire.GetChildren())
-            if (c is CampfireFlameAnimator an)
-                foreach (var m in an.Materials) { m.SetShaderParameter("tint", tint); m.SetShaderParameter("dye", FireDye > 0 ? 1f : 0f); }
+        foreach (var f in Campfires)
+        {
+            if (f == null || !GodotObject.IsInstanceValid(f)) continue;
+            foreach (var c in f.GetChildren())
+                if (c is CampfireGlow glow) glow.SetDye(tint, FireDye > 0);
+        }
     }
 
     /// <summary>b135: raw meat over the fire. Takes a moment, and the meat is only taken when it is done.</summary>
     public bool CookMeat()
     {
-        if (!NearCampfire || Meats <= 0 || Cooking) return false;
+        var fire = NearestCampfire;
+        if (fire == null || !NearCampfire || Meats <= 0 || Cooking) return false;
         CookReadyAt = Time.GetTicksMsec() / 1000.0 + CookSeconds;
         PlayerNode.Kick(-0.02f, 0f, 0.03f);
-        Fx.Burst(this, Campfire.Position + Vector3.Up * 0.6f, new Color("c07a4a"), 6, 1.4f, 0.05f, 0.45f, Vector3.Up * 0.6f, 100f);
+        Fx.Burst(this, fire.Position + Vector3.Up * 0.6f, new Color("c07a4a"), 6, 1.4f, 0.05f, 0.45f, Vector3.Up * 0.6f, 100f);
         Ui.Say("Cooking meat at the fire...");
         RefreshHud();
         return true;
@@ -741,8 +751,8 @@ public partial class Main : Node3D
         bool slotted = false;
         for (int i = 0; i < 9; i++) if (HotbarItems[i] == "cookedmeat") { slotted = true; break; }
         if (!slotted) for (int i = 0; i < 9; i++) if (string.IsNullOrEmpty(HotbarItems[i])) { HotbarItems[i] = "cookedmeat"; break; }
-        if (Campfire != null && GodotObject.IsInstanceValid(Campfire))
-            Fx.Burst(this, Campfire.Position + Vector3.Up * 0.8f, new Color("e0a45a"), 10, 1.8f, 0.06f, 0.5f, Vector3.Up * 0.7f, 110f);
+        if (NearestCampfire is { } fire)
+            Fx.Burst(this, fire.Position + Vector3.Up * 0.8f, new Color("e0a45a"), 10, 1.8f, 0.06f, 0.5f, Vector3.Up * 0.7f, 110f);
         Ui.Say($"Cooked meat ready ({CookedMeats} in bag)");
         RefreshHud();
     }
@@ -750,12 +760,13 @@ public partial class Main : Node3D
     /// <summary>b77: a mushroom and now a piece of meat cooked at the campfire make a stew.</summary>
     public bool CookStew()
     {
-        if (!NearCampfire || Mushrooms < 1 || Meats < 1) return false;
+        var fire = NearestCampfire;
+        if (fire == null || !NearCampfire || Mushrooms < 1 || Meats < 1) return false;
         Mushrooms -= 1; Meats -= 1; Stews++;
         bool slotted=false;for(int i=0;i<9;i++)if(HotbarItems[i]=="stew"){slotted=true;break;}
         if(!slotted)for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="stew";break;}
         PlayerNode.Kick(-0.03f, 0f, 0.04f);
-        Fx.Burst(this, Campfire.Position + Vector3.Up * 0.55f, new Color("e0a45a"), 9, 1.8f, 0.06f, 0.5f, Vector3.Up * 0.7f, 110f);
+        Fx.Burst(this, fire.Position + Vector3.Up * 0.55f, new Color("e0a45a"), 9, 1.8f, 0.06f, 0.5f, Vector3.Up * 0.7f, 110f);
         Ui.Say($"Stew cooked ({Stews} in bag)");
         RefreshHud();
         return true;
@@ -1121,7 +1132,6 @@ public partial class Main : Node3D
     public void Craft()
     {
         if (State != GameState.Game || Ui.PauseRoot.Visible || Ui.BackpackRoot.Visible) return;
-        if (Campfire != null) { Ui.Say("Campfire already built"); return; }
         if(PackedCampfires>0){PlacePacked();return;}
         if (Wood < CraftCost) { Ui.Say($"Need {CraftCost} wood"); return; }
         Wood -= CraftCost;
@@ -1135,30 +1145,30 @@ public partial class Main : Node3D
     public void CraftPacked()
     {
         if(State!=GameState.Game||Ui.PauseRoot.Visible||Ui.SettingsRoot.Visible||Ui.GameExitDlg.Visible)return;
-        if(Campfire!=null||PackedCampfires>0){Ui.BackpackRoot.Status.Text="A campfire already exists or is packed.";return;}
+        if(PackedCampfires>=MaxPackedCampfires){Ui.BackpackRoot.Status.Text=$"{MaxPackedCampfires} campfires packed already.";return;}
         if(Wood<CraftCost){Ui.BackpackRoot.Status.Text=$"Need {CraftCost} wood.";return;}
-        Wood-=CraftCost;PackedCampfires=1;
+        Wood-=CraftCost;PackedCampfires++;
         Ui.BackpackRoot.Status.Text="Campfire crafted. Assign/select its shortcut, or use Place.";RefreshHud();
     }
     public void PlacePacked()
     {
-        if(State!=GameState.Game||Ui.PauseRoot.Visible||Ui.SettingsRoot.Visible||Ui.GameExitDlg.Visible||PackedCampfires<=0||Campfire!=null)return;
+        if(State!=GameState.Game||Ui.PauseRoot.Visible||Ui.SettingsRoot.Visible||Ui.GameExitDlg.Visible||PackedCampfires<=0)return;
         float fx=-Mathf.Sin(PlayerNode.Yaw),fz=-Mathf.Cos(PlayerNode.Yaw);PlaceCampfire(PlayerNode.X+fx*3,PlayerNode.Z+fz*3);PackedCampfires--;Won=true;Ui.BackpackRoot.Status.Text="Campfire placed 3m ahead.";Ui.Say("Campfire built! You survived the wild.");RefreshHud();
     }
 
-    private void PlaceCampfire(float x, float z)
+    /// <summary>b136: one campfire, his model, placed wherever he likes. A world can hold as many as he builds.</summary>
+    public Node3D PlaceCampfire(float x, float z, bool animate = true)
     {
-        var g = new Node3D { Name = "Campfire" };
-        float y = TerrainNoise.HeightAtFar(x, z);
-        _flame=CampfireArt.Build(g);
-        _fireLight = new OmniLight3D { LightColor = new Color("ff9540"), LightEnergy = 1.6f, OmniRange = 12f, Position = new Vector3(0, 1.4f, 0) };
-        g.AddChild(_fireLight);
-        g.Position = new Vector3(x, y, z);
+        var g = new Node3D { Name = $"Campfire{CampfireCount + 1}" };
+        g.Position = new Vector3(x, TerrainNoise.HeightAtFar(x, z), z);
         AddChild(g);
-        Campfire = g;
+        _flame = CampfireArt.Build(g);
+        g.AddChild(new OmniLight3D { Name = "FireLight", LightColor = new Color("ff9540"), LightEnergy = 1.6f, OmniRange = 12f, Position = new Vector3(0, 1.4f, 0) });
+        Campfires.Add(g);
         Fx.Embers(g, new Vector3(0, 1.0f, 0));
-        g.Scale = Vector3.Zero;   // spring in with overshoot
-        g.CreateTween().TweenProperty(g, "scale", Vector3.One, 0.7).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        if (animate) { g.Scale = Vector3.Zero; g.CreateTween().TweenProperty(g, "scale", Vector3.One, 0.7).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out); }
+        ApplyFireDye();
+        return g;
     }
 
     public void NormalizeItems()
@@ -1209,7 +1219,7 @@ public partial class Main : Node3D
         Ui.Quickbar.Refresh(this);Ui.BackpackRoot.Refresh();
         Ui.FlyBtn.Visible=State==GameState.Game&&Creative;Ui.DownBtn.Visible=State==GameState.Game&&Creative&&PlayerNode.Flying;Ui.FlyBtn.Text=PlayerNode.Flying?"FLY: ON":"FLY: OFF";Ui.JumpBtn.Text=PlayerNode.Flying?"UP":"JUMP";
         if (Wood != _lastWood) { _lastWood = Wood; Ui.BumpWood(); }
-        Ui.CraftBtn.Modulate = (Wood >= CraftCost && Campfire == null) ? Colors.White : new Color(1, 1, 1, 0.35f);
+        Ui.CraftBtn.Modulate = (Wood >= CraftCost) ? Colors.White : new Color(1, 1, 1, 0.35f);
     }
 
     private bool _rebasing;
@@ -1242,8 +1252,9 @@ public partial class Main : Node3D
             Pickups?.Rebase();
             Structs?.Rebase();
             Build?.Rebase((int)System.Math.Round(sx / BuildSystem.Cell), (int)System.Math.Round(sz / BuildSystem.Cell));
-            if (Campfire != null && GodotObject.IsInstanceValid(Campfire))
-                Campfire.Position -= new Vector3((float)sx, 0f, (float)sz);
+            foreach (var f in Campfires)
+                if (f != null && GodotObject.IsInstanceValid(f))
+                    f.Position -= new Vector3((float)sx, 0f, (float)sz);
             RebaseCount++; LastRebaseX = sx; LastRebaseZ = sz;
         }
         finally { _rebasing = false; }
@@ -1263,8 +1274,11 @@ public partial class Main : Node3D
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
             wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,apples=Apples>0?Apples:null,fireDye=FireDye>0?FireDye:null,stews=Stews>0?Stews:null,cookedMeats=CookedMeats>0?CookedMeats:null,flowers=Flowers>0?Flowers:null,mushrooms=Mushrooms>0?Mushrooms:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,hunger=HasHunger&&Hunger<MaxHunger-0.01f?Hunger:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,openedCrates=Structs!=null&&Structs.OpenedCount>0?Structs.OpenedList():null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=(Creative&&PlayerNode.Flying)||IsStandingOnFord()?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
-        if (Campfire != null)
-            d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
+        d.fires = new List<WorldSaveManager.FirePos>();
+        foreach (var f in Campfires)
+            if (f != null && GodotObject.IsInstanceValid(f))
+                d.fires.Add(new WorldSaveManager.FirePos { x = f.Position.X, z = f.Position.Z });
+        if (d.fires.Count > 0) d.fire = d.fires[0];   // older builds read the single fire
         foreach (var tr in World.Vegetation.Trees)
         {
             if (tr.Hp <= 0) { d.chopped.Add(tr.Id); d.choppedAt[tr.Id.ToString()] = tr.FelledAtMs; }
@@ -1426,14 +1440,18 @@ public partial class Main : Node3D
                 PlayerNode.Position = new Vector3(d.x, deck + WorldSettings.EyeHeight, d.z);
         }
         if (d.gameMinutes.HasValue && d.gameMinutes.Value >= 0) GameMinutes = d.gameMinutes.Value;
-        PackedCampfires=Mathf.Clamp(d.packedCampfires,0,1);SelectedSlot=Mathf.Clamp(d.selectedSlot,0,8);
+        PackedCampfires=Mathf.Clamp(d.packedCampfires,0,MaxPackedCampfires);SelectedSlot=Mathf.Clamp(d.selectedSlot,0,8);
         InventoryItems=new string[33];
         if(d.inventoryItems!=null)for(int i=0;i<Mathf.Min(33,d.inventoryItems.Length);i++)InventoryItems[i]=IsItemId(d.inventoryItems[i])?d.inventoryItems[i]:null;
         HotbarItems=new[]{"","","","","","","","",""};
         if(d.hotbarItems!=null)for(int i=0;i<Mathf.Min(9,d.hotbarItems.Length);i++)HotbarItems[i]=IsItemId(d.hotbarItems[i])?d.hotbarItems[i]:"";
         Won = d.won;
         NormalizeItems();
-        if (d.fire != null && Campfire == null) PlaceCampfire(d.fire.x, d.fire.z);
+        // b136: worlds saved before this build carry one fire, newer ones carry a list.
+        foreach (var f in Campfires) if (f != null && GodotObject.IsInstanceValid(f)) f.QueueFree();
+        Campfires.Clear();
+        if (d.fires != null && d.fires.Count > 0) { foreach (var f in d.fires) PlaceCampfire(f.x, f.z, false); }
+        else if (d.fire != null) PlaceCampfire(d.fire.x, d.fire.z, false);
         FireDye = Mathf.Max(0, d.fireDye ?? 0); ApplyFireDye();
         RefreshHud();
         if (!silent) Ui.Say("Saved game loaded");
@@ -1576,12 +1594,16 @@ public partial class Main : Node3D
         _regrowScan += delta;
         if (_regrowScan >= 1.0) { _regrowScan = 0; TickRegrow(); }
         // flame flicker
-        if (_flame != null && GodotObject.IsInstanceValid(_flame))
+        // his Burn animation moves the flames; the firelight keeps its own flicker
+        if (Campfires.Count > 0)
         {
             float t = (float)_elapsed;
-            float f = 1 + Mathf.Sin(t * 13) * 0.15f + Mathf.Sin(t * 29) * 0.08f;
-            _flame.Scale = new Vector3(f, 1 + Mathf.Sin(t * 17) * 0.2f, f);
-            if (_fireLight != null) _fireLight.LightEnergy = 1.4f + Mathf.Sin(t * 21) * 0.35f;
+            foreach (var f in Campfires)
+            {
+                if (f == null || !GodotObject.IsInstanceValid(f)) continue;
+                if (f.GetNodeOrNull<OmniLight3D>("FireLight") is { } light)
+                    light.LightEnergy = 1.4f + Mathf.Sin(t * 21) * 0.35f;
+            }
         }
         // sun follows player
         if (State == GameState.Game)

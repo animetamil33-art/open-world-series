@@ -41,6 +41,7 @@ public static class WorldSaveManager
         public bool? pickaxe { get; set; } // optional: wooden axe crafted; older saves omit it
         public int? gameMinutes { get; set; } // optional: older saves omit it and start at 06:30
         public FirePos fire { get; set; }
+        public List<FirePos> fires { get; set; } // optional (b136): every campfire in the world; older saves carry one in fire
         public List<int> chopped { get; set; } = new();
         public Dictionary<string, long> choppedAt { get; set; } = new();
         public Dictionary<string, int> hurt { get; set; } = new();

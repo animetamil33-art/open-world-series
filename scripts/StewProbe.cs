@@ -78,7 +78,7 @@ public partial class StewProbe : Node
         await Press();
         bool dyed = Game.FireDye > 0 && Game.Flowers == 0;
         var flameMats = new System.Collections.Generic.List<ShaderMaterial>();
-        if (Game.Campfire != null) foreach (var c in Game.Campfire.GetChildren()) if (c is CampfireFlameAnimator an) flameMats.AddRange(an.Materials);
+        if (Game.Campfire != null) foreach (var c in Game.Campfire.GetChildren()) if (c is CampfireGlow an) flameMats.AddRange(an.Materials);
         bool tinted = flameMats.Count > 0 && flameMats.TrueForAll(m => IsGreen(m));
         GD.Print($"OWSTEW dye dye={Game.FireDye} flowers={Game.Flowers} mats={flameMats.Count} tintedGreen={tinted} ok={dyed && tinted}");
         bool stewsKept = Game.Stews == stewsBefore;
