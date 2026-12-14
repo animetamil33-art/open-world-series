@@ -397,6 +397,26 @@ public partial class WaterProbe : Node
                     foreach (var ch in n.GetChildren()) Walk2(ch);
                 }
                 foreach (var ch in GetTree().Root.GetChildren()) Walk2(ch);
+                if (bestName == "none")
+                {
+                    void Walk3(Node n)
+                    {
+                        if (n is MeshInstance3D mi && GodotObject.IsInstanceValid(mi) && mi.IsVisibleInTree())
+                        {
+                            var box = mi.GlobalTransform * mi.GetAabb();
+                            bool terrainish = mi.Name.ToString().StartsWith("Far_") || mi.Name.ToString().StartsWith("Water");
+                            if (terrainish && wx >= box.Position.X && wx <= box.End.X && wz >= box.Position.Z && wz <= box.End.Z
+                                && probeY >= box.Position.Y - 3f && probeY <= box.End.Y + 3f)
+                            {
+                                string chain = mi.Name;
+                                for (var q4 = mi.GetParent(); q4 != null && q4 != GetTree().Root && chain.Length < 70; q4 = q4.GetParent()) chain = q4.Name + "/" + chain;
+                                bestName = chain + "(tileFallback)"; bestMat = "vertexColour"; bestY = box.Position.Y;
+                            }
+                        }
+                        foreach (var ch in n.GetChildren()) Walk3(ch);
+                    }
+                    foreach (var ch in GetTree().Root.GetChildren()) Walk3(ch);
+                }
                 GD.Print($"OWSOWNER {name}/{label} at=({wx:F0},{wz:F0}) ground={gh:F2} level={lvl2:F2} owner={bestName} mat={bestMat} y={bestY:F2}");
             }
             var dir2 = (aim - p.Position).Normalized();

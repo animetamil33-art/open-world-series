@@ -71,6 +71,9 @@ void fragment(){
     // The far ring samples WaterLevel on a 4.2 m grid, and on dry land that level is the smoothed land
     // height, which can sit above the real ground and paint an opaque sheet over a village.
     private static int _clamped, _emitted, _floating;
+    /// <summary>b148 foam scoping: waterline crossing pairs the clip produced, i.e. the quads a one-cell
+    /// foam band would need. Counted, never emitted.</summary>
+    private static int _crossings;
 
     private static void Add(SurfaceTool st, float x, float y, float z, float dep)
     {
@@ -205,6 +208,7 @@ void fragment(){
                     }
                 }
                 if (m < 3) continue;
+                _crossings += (m - pos);
                 for (int k = 1; k + 1 < m; k++)
                 {
                     Add(st, px[0], py[0], pz[0], pd[0]);
@@ -213,7 +217,7 @@ void fragment(){
                 }
                 quads++;
             }
-        GD.Print($"OWSRINGCLAMP farRing quads={quads} emitted={_emitted} clamped={_clamped} floating={_floating}");
+        GD.Print($"OWSRINGCLAMP farRing quads={quads} emitted={_emitted} clamped={_clamped} floating={_floating} crossings={_crossings}");
         if (quads == 0) { onDone(null); yield break; }
         onDone(new MeshInstance3D
         {
@@ -306,6 +310,7 @@ void fragment(){
                     }
                 }
                 if (m < 3) continue;
+                _crossings += (m - pos);
                 for (int k = 1; k + 1 < m; k++)
                 {
                     Add(st, px[0], py[0], pz[0], pd[0]);
