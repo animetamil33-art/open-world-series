@@ -48,12 +48,30 @@ void fragment(){
             ? Build(i * 42f, j * 42f, 42f, 42f, 28, $"Water_{i}_{j}")   // b95: 1.5 m cells, so the sheet hugs the bed
             : null;
 
+    // b144: a water vertex that lands on dry ground is pushed down to the ground, never left floating.
+    // The far ring samples WaterLevel on a 4.2 m grid, and on dry land that level is the smoothed land
+    // height, which can sit above the real ground and paint an opaque sheet over a village.
+    private static int _clamped, _emitted, _floating;
+
     private static void Add(SurfaceTool st, float x, float y, float z, float dep)
     {
+        _emitted++;
+        if (Gen10Terrain.Signed(x, z) <= 0)
+        {
+            float gh = Gen10Terrain.Height(x, z);
+            if (y > gh + 0.005f) { y = gh; _clamped++; }
+            if (y > gh + 0.05f) _floating++;
+        }
         st.SetNormal(Vector3.Up);
         st.SetUV(new Vector2(0.5f, Mathf.Clamp(dep / 6.0f, 0f, 1f)));
         st.AddVertex(new Vector3(x, y, z));
     }
+
+    /// <summary>b144: counts for the build that just finished: vertices emitted, pushed down to the ground,
+    /// and still more than 5 cm above dry ground (must be zero).</summary>
+    public static (int emitted, int clamped, int floating) LastCounts => (_emitted, _clamped, _floating);
+
+    public static void ResetCounts() { _emitted = _clamped = _floating = 0; }
 
     private static void Emit(SurfaceTool st, float x0, float z0, float ex, float ez,
         int[] ax, int[] az, float[,] lvl, float[,] sd, float[,] dp, int k, int kn, int kp)
@@ -173,6 +191,7 @@ void fragment(){
                 }
                 quads++;
             }
+        GD.Print($"OWSRINGCLAMP farRing quads={quads} emitted={_emitted} clamped={_clamped} floating={_floating}");
         if (quads == 0) { onDone(null); yield break; }
         onDone(new MeshInstance3D
         {

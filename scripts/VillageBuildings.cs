@@ -11,6 +11,9 @@ namespace OpenWorldSeries;
 /// their own, because those are the things that make a place look lived in.</summary>
 public static class VillageBuildings
 {
+    /// <summary>b144: every house footprint in world space, so the grass scatter can skip the inside of a house.</summary>
+    public static readonly System.Collections.Generic.List<(Vector2 centre, float hx, float hz)> Footprints = new();
+
     public const string Dir = "res://assets/village/";
     public static readonly string[] All = { "cottage", "family_house", "inn", "bakery", "blacksmith", "market_stall", "well", "watchtower", "windmill" };
     public static readonly string[] Homes = { "cottage", "family_house" };
@@ -273,6 +276,7 @@ public partial class HouseInterior : Node3D
     {
         const float Margin = 0.05f;
         var centre = Bounds.GetCenter();
+        VillageBuildings.Footprints.Add((new Vector2(GlobalPosition.X, GlobalPosition.Z), W * 0.5f, D * 0.5f));
         Position = new Vector3(centre.X, Position.Y, centre.Z);
         _limX = Bounds.Size.X * 0.5f - Margin;
         _limZ = Bounds.Size.Z * 0.5f - Margin;

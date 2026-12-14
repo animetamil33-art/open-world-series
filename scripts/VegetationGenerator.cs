@@ -299,6 +299,33 @@ void fragment(){ float l = dot(COLOR.rgb,vec3(0.299,0.587,0.114)); vec3 c = l < 
             _grassNodes.Add(gn);
             AddChild(gn);
         }
+        CallDeferred(nameof(ApplyFootprintSkip));
+    }
+
+    /// <summary>b144: a house interior should not have grass in it. Runs deferred, once the village exists,
+    /// and zeroes the scale of any tuft inside a building footprint instead of re-instancing the MultiMeshes.</summary>
+    public void ApplyFootprintSkip()
+    {
+        if (_grassMms == null) return;
+        int skipped = 0;
+        foreach (var mm in _grassMms)
+        {
+            if (mm == null) continue;
+            for (int i = 0; i < mm.InstanceCount; i++)
+            {
+                var t = mm.GetInstanceTransform(i);
+                var p = t.Origin;
+                foreach (var f in VillageBuildings.Footprints)
+                {
+                    if (Mathf.Abs(p.X - f.centre.X) > f.hx + 0.35f) continue;
+                    if (Mathf.Abs(p.Z - f.centre.Y) > f.hz + 0.35f) continue;
+                    mm.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Zero, Vector3.Zero, Vector3.Zero), p));
+                    skipped++;
+                    break;
+                }
+            }
+        }
+        GD.Print($"OWSGRASS footprints={VillageBuildings.Footprints.Count} skipped={skipped}");
     }
 
     /// <summary>Quality gate: 0 hides grass, 1 shows every tuft. Applied per
