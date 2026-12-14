@@ -1,0 +1,45 @@
+# Water: baseline and plan (before any water change)
+
+Baseline captured at b141, seed 7, generator 10, probe flags noted per line. This is the reference the
+water work is checked against; nothing in it may drift in phases 1 and 2.
+
+## Baseline numbers (probe: --owswater --owsshot)
+- PASS water=True wetCells=740 depthBounded=True connected=True meshes=True
+- patch: cells=1681 wet=740 dry=941 shoreBand=41 isolatedWet=0 maxDepth=0.48 levelRange=5.03 bed=7.00 levelAtCentre=7.74
+- mask: min=0.000 max=0.850 mean=0.398 samples=441
+- meshes: waterNodes=9, visibleWaterMeshes=21 of 21, tiles visible 81 of 81
+- ocean plane node y=-0.60, found=1
+- spawn dry, level=-26.80, nearest water at logical (-1440,480), 1518 m away
+
+## Baseline ford (probe: --owsford --owsshot)
+9 PASS, 1 FAIL:
+- FAIL entrance edge and existing trail vertices meet at the same position
+That failure is the seam defect phase 1 fixes. Every other ford check passes: identical crossings for the same
+seed, deterministic markers, markers dry and clear, crossing loadable before the village ring, live deck height,
+shared interior edges, closed ribbon outlines, trail faces up with no folded joins, entrances dry and clear,
+two decorative meshes with no collision.
+
+## Frames on file
+b78-water-aerial.png (river and terrain from above), b78-water-shore.png (coast), b78-water-off.png and
+b78-water-noocean.png (comparison builds).
+
+## Still to capture before phase 1 starts
+- inland basin (probe: --owspond) and its numbers
+- a chunk crossing frame: the same crossing seen from the tile boundary it spans
+- a ford frame at the crossing named in the log: village -8,0 at (-3301.8, 576.8), len 36.1, dir (0.656, 0.755)
+
+## Phase 1: surface-only seam fix (save-safe)
+Changes: the ford entrance/trail vertex seam that fails above, and any tile-boundary gap in WaterSurface where
+a quad is dropped because one corner is dry.
+Stays byte-identical: WorldSeedManager seed, Gen10Terrain.Height, WetD, DryBelow 0.20, BankDrop 2.60,
+BedDepth 1.60, the 40 m lattice, channel contour and width, course bend, Gen13Mouth, village placement, water
+levels, ocean plane height. Old saves therefore keep identical terrain, identical river courses, identical
+village sites and identical water levels; only the surface drawn on top changes.
+
+## Phase 2: water look (save-safe)
+Shader depth ramp, fresnel, white band, sine wash, ocean extent. No height function change.
+
+## Phase 3: deferred, needs explicit approval
+Anything that carves differently: channel width or contour, bend, basin or mouth counts, lattice spacing.
+That moves terrain under saved builds and moves village sites, so it would ship as a new generator version
+(Gen14) with old saves pinned to Gen13. Not started, not planned in detail, and not part of b142.
