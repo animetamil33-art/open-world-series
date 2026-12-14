@@ -267,7 +267,8 @@ public partial class WaterProbe : Node
                     float dx = c.X - (lx - (float)WorldOrigin.X), dz = c.Z - (lz - (float)WorldOrigin.Z);
                     float r = Mathf.Sqrt(dx * dx + dz * dz);
                     var size = aabb.Size;
-                    if (r < 45f && size.Length() < 9f && c.Y > WorldSettings.WaterY - 1.0f && c.Y < WorldSettings.WaterY + 4.0f && shown < 40)
+                    float lvlHere = Gen10Terrain.WaterLevel(lx, lz);
+                    if (r < 45f && size.Length() < 9f && c.Y > lvlHere - 1.5f && c.Y < lvlHere + 4.0f && shown < 40)
                     {
                         shown++;
                         string chain = n.Name;
@@ -285,8 +286,11 @@ public partial class WaterProbe : Node
             float lvl = Gen10Terrain.WaterLevel(lx, lz);
             var dir = new Vector2(0.8f, 0.6f).Normalized();
             p.Position = Local(lx + dir.X * dist, lvl + height, lz + dir.Y * dist);
-            p.Cam.LookAt(Local(lx, lvl, lz));
             Game.DropSpawnCover();
+            // b147: a teleport lands before the ground mesh exists, so the sea plane shows through the hole.
+            // Wait for real coverage, then aim, then shoot.
+            await Settle();
+            p.Cam.LookAt(Local(lx, lvl, lz));
             await Frames(45);
             using var im = Game.GetViewport().GetTexture().GetImage();
             im.SavePng("/downloads/b147-" + name + ".png");
