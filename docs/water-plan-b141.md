@@ -72,3 +72,15 @@ join filter collects 7 vertices there where the trail end has 3, so the fix is t
 emit the trail end's own three vertices (same count, same positions, same order) instead of a denser cross-section.
 Then the probe's `join.Length == 3` and the 0.001 m2 position test both hold, and no other water or terrain value
 changes.
+
+## Phase 1, attempt 1 (reverted) and what it proved
+Tried: rebuild the entrance's first segment as a plain 3-column strip (TrailRibbon cols is 7 when worn, 3 when
+not) and start the worn 7-column ribbon at the next row.
+Probe result: join edge count went 7 -> 3 (the count the check wants) but the three vertices landed 0.1253,
+0.0877 and 0.1455 m from the road's own end vertices, where before they were 0.0000 m. A coincident T-junction
+became a real 9-15 cm gap, so it was reverted.
+Conclusion: the entrance's join row must be built FROM the road ribbon's own end row (three positions and their
+colours), handed over between the two builders, not regenerated from width/phase/tangent maths on the entrance
+side. Road ribbons are built at StructureField.Tracks.cs:93; the entrance at StructureField.Entrances.cs:102.
+Next step: have TrailRibbon return its final row (positions + colours) for road runs, keep it keyed by the road,
+and have the entrance emit that row as its own first row before the 7-column ribbon starts.
