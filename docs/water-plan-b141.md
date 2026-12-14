@@ -43,3 +43,10 @@ Shader depth ramp, fresnel, white band, sine wash, ocean extent. No height funct
 Anything that carves differently: channel width or contour, bend, basin or mouth counts, lattice spacing.
 That moves terrain under saved builds and moves village sites, so it would ship as a new generator version
 (Gen14) with old saves pinned to Gen13. Not started, not planned in detail, and not part of b142.
+
+## Baseline: inland basins (probe: --owspond), captured 5:01 PM
+The pond probe runs its own worlds, not the seed-7 one, and it runs generator 12. Numbers as printed:
+- seed 424242: 5 ponds within 3 km, nearest 952 m, pond at (311,-3702) r=20, centre depth 1.9, ring min 5.7, all centres wet, dry ring all round.
+- seed 7777: 7 ponds within 3 km, nearest 1298 m, all centres wet, dry ring all round.
+- seed 33333: 4 ponds within 3 km, nearest 528 m; pond (-2997,834) r=27 centre -3.5 ring min 4.5, pond (-2042,954) r=20 centre -23.4 ring min 4.0, pond (-2884,1533) r=17 centre 3.1 ring min 6.4.
+Finding that matters for the plan: the seed-7 generator-10 baseline world has no inland ponds at all, because ponds only exist from generator 12. So the inland-basin baseline has to be captured on a gen-12 or gen-13 world and kept as a second baseline, not folded into the seed-7 one.
