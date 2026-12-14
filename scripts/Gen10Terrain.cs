@@ -64,11 +64,14 @@ public static class Gen10Terrain
     {
         double lvl = Level(x, z);
         double land = S((lvl - 1.4) / 3.0);
-        if (land <= 0) return 0;
+        // b131: a pond is water even where the coast gate would exclude a channel
+        double pond = PondCover(x, z);
+        if (land <= 0) return pond;
         double big = Channel(x, z, 1150, 2201, 20.0);
         double small = Channel(x, z, 410, 2207, 12.0) * 0.85;
         double lake = S((N(x, z, 380.0, 2213) - 0.760) / 0.012) * S((14 - lvl) / 5);
-        return Math.Max(Math.Max(big, small), lake) * land;
+        double ch = Math.Max(Math.Max(big, small), lake) * land;
+        return Math.Max(ch, pond);
     }
 
     /// <summary>Cheap test used before building a water mesh: could any water fall inside this logical
@@ -85,7 +88,13 @@ public static class Gen10Terrain
         return false;
     }
 
-    public static float WaterLevel(float x, float z) => (float)(Level(x + WorldOrigin.X, z + WorldOrigin.Z) - DryBelow - BankDrop);
+    public static float WaterLevel(float x, float z)
+    {
+        double wx = x + WorldOrigin.X, wz = z + WorldOrigin.Z;
+        double lvl = Level(wx, wz) - DryBelow - BankDrop;
+        if (PondCover(wx, wz) > 0) lvl = Math.Min(lvl, WorldSettings.WaterY);
+        return (float)lvl;
+    }
 
     /// <summary>Signed water depth in metres: positive where water stands, negative where the ground is
     /// above it. The mask enters as a 2 m penalty rather than a hard cutoff, so the shoreline is the smooth
@@ -190,7 +199,7 @@ public static class Gen10Terrain
                 double ddx = x - px, ddz = z - pz;
                 double d = Math.Sqrt(ddx * ddx + ddz * ddz);
                 if (d >= r) continue;
-                float site = HeightNoPond(px, pz);
+                float site = SiteGround(px, pz);
                 if (site < sea + Gen12PondDryAbove || site > sea + Gen12PondLowLand) continue;
                 double t = 1.0 - d / r;
                 double sm = t * t * (3.0 - 2.0 * t);
@@ -199,6 +208,42 @@ public static class Gen10Terrain
             }
         return result;
     }
+
+    /// <summary>How much of a pond bowl covers this world position: 1 at the middle, 0 at the rim.
+    /// Zero unless generator 12 and the site qualifies as low, dry land away from the coast.</summary>
+    public static double PondCover(double x, double z)
+    {
+        if (WorldSeedManager.GeneratorVersion < 12) return 0;
+        double sea = WorldSettings.WaterY;
+        double cellX = Math.Floor(x / Gen12PondCell), cellZ = Math.Floor(z / Gen12PondCell);
+        double best = 0;
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                long cx = (long)cellX + dx, cz = (long)cellZ + dz;
+                if (!PondSite(cx, cz, out double px, out double pz, out double r)) continue;
+                double ddx = x - px, ddz = z - pz;
+                double d = Math.Sqrt(ddx * ddx + ddz * ddz);
+                if (d >= r) continue;
+                float site = SiteGround(px, pz);
+                if (site < sea + Gen12PondDryAbove || site > sea + Gen12PondLowLand) continue;
+                double t = 1.0 - d / r;
+                double sm = t * t * (3.0 - 2.0 * t);
+                if (sm > best) best = sm;
+            }
+        return best;
+    }
+
+    /// <summary>The ground without any water carving, used to qualify a pond site. Never calls Mask,
+    /// so PondCover can be asked from inside Mask without recursing.</summary>
+    static float SiteGround(double x, double z)
+    {
+        double b = Base(x, z);
+        if (WorldSeedManager.GeneratorVersion >= 11) b = LiftLow(b);
+        return (float)Coast(b);
+    }
+
+    public static float SiteGroundPublic(double x, double z) => SiteGround(x, z);
 
     public static float HeightD(double x, double z) => ApplyPonds(HeightNoPond(x, z), x, z);
 

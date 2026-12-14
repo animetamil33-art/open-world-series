@@ -27,7 +27,7 @@ public partial class PondProbe : Node
                 for (long cz = c0z; cz <= c1z; cz++)
                 {
                     if (!Gen10Terrain.PondSite(cx, cz, out double px, out double pz, out double r)) continue;
-                    float site = Gen10Terrain.HeightNoPondPublic((float)px, (float)pz);
+                    float site = Gen10Terrain.SiteGroundPublic((float)px, (float)pz);
                     if (site < WorldSettings.WaterY + Gen10Terrain.Gen12PondDryAbove || site > WorldSettings.WaterY + Gen10Terrain.Gen12PondLowLand) continue;
                     double d = System.Math.Sqrt((px - sx) * (px - sx) + (pz - sz) * (pz - sz));
                     if (d > reach) continue;
