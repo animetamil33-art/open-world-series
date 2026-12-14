@@ -106,6 +106,8 @@ public partial class WaterGenerator : MeshInstance3D
     }
     public float DetailLevel => _mat == null ? -1f : (float)_mat.GetShaderParameter("detail_level");
     public float DepthShading => _mat == null ? -1f : (float)_mat.GetShaderParameter("depth_shading");
+    public static void SetDebugGreen(bool on) { foreach (var g in All) if (GodotObject.IsInstanceValid(g) && g._mat != null) g._mat.SetShaderParameter("debug_green", on ? 1f : 0f); }
+    public string MaterialReport => _mat == null ? "none" : $"priority={_mat.RenderPriority} depth={( _mat.Shader != null && _mat.Shader.Code.Contains("depth_test_disabled") ? "OFF" : "on")}";
     public static readonly System.Collections.Generic.List<WaterGenerator> All = new();
     /// <summary>b147 diag: the stored bed depth (0..1 over 12 m) at a local position, as the shader sees it.</summary>
     public float Depth01At(float lx, float lz)
@@ -131,6 +133,7 @@ uniform float legacy_square_coast = 1.0;
 uniform float wave_speed = 1.0;
 uniform float detail_level = 2.0;   // Phase 6 quality: 0 flat, 1 broad waves, 2 full
 uniform float depth_shading = 0.0;  // 1 on generator 10 and later: shade by the real bed depth in COLOR.r
+uniform float debug_green = 0.0;    // b148 ownership test: paint the whole plane flat green
 varying vec2 ocean_pos;
 varying vec2 broad_slope;
 
@@ -206,6 +209,7 @@ void fragment() {
     ALBEDO = mix(color, vec3(0.83, 0.96, 0.94), foam);
     ROUGHNESS = mix(0.26 + 0.045 * sin(r2) * ripple_fade * rip, 0.65, foam);
     SPECULAR = 0.35;
+    if (debug_green > 0.5) { ALBEDO = vec3(0.0, 1.0, 0.0); }
     METALLIC = 0.0;
     // Opaque surface: no costly transparent sorting, refraction or screen-space reflection.
 }

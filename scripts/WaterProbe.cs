@@ -363,6 +363,38 @@ public partial class WaterProbe : Node
         }
         bool all = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsphase2all") >= 0;
         if (bestRiver < 9f) await Look(riverX, riverZ, 11f, 4.0f, "river");
+        // b148 ownership in one frame: carved sheet flat red, sea plane flat green, then one shot.
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsown") >= 0 && bestRiver < 9f)
+        {
+            WaterGenerator.All.RemoveAll(g => !GodotObject.IsInstanceValid(g));
+            var plane = WaterGenerator.All.Count > 0 ? WaterGenerator.All[^1] : null;
+            WaterSurface.SetDebugRed(true);
+            WaterGenerator.SetDebugGreen(true);
+            await Frames(20);
+            using (var im = Game.GetViewport().GetTexture().GetImage()) im.SavePng("/downloads/b148-river-own.png");
+            WaterSurface.SetDebugRed(false);
+            WaterGenerator.SetDebugGreen(false);
+            GD.Print("OWSOWN shot saved /downloads/b148-river-own.png");
+            if (plane != null)
+            {
+                var cam = p.Position;
+                float mn = 1e9f, mx = -1e9f; int n = 0;
+                if (plane.Mesh is ArrayMesh am && am.GetSurfaceCount() > 0)
+                {
+                    var vs = (Vector3[])am.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex];
+                    var gt = plane.GlobalTransform;
+                    foreach (var v in vs)
+                    {
+                        var w = gt * v;
+                        float dx = w.X - cam.X, dz = w.Z - cam.Z;
+                        if (dx * dx + dz * dz < 40000f) { n++; mn = Mathf.Min(mn, w.Y); mx = Mathf.Max(mx, w.Y); }
+                    }
+                }
+                var box = plane.GlobalTransform * plane.GetAabb();
+                GD.Print($"OWSOWN plane pos=({plane.Position.X:F0},{plane.Position.Y:F2},{plane.Position.Z:F0}) boxY={box.Position.Y:F2}..{box.End.Y:F2} nearVerts={n} nearY={mn:F2}..{mx:F2} layers={plane.Layers} viewport={plane.GetViewport().GetType().Name} {plane.MaterialReport}");
+            }
+            GD.Print("OWSOWN carve material=ShaderMaterial(inline) render_mode=blend_mix,cull_disabled priority=0 depth=on");
+        }
         // b147: what is actually sitting in and around the river near the shot. Small meshes only, nearest
         // first, each with whether the ground under it is a wet cell.
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsfloats") >= 0)
