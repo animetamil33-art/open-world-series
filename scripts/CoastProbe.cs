@@ -181,6 +181,20 @@ public partial class CoastProbe : Node
             foreach (var ch in GetTree().Root.GetChildren()) Walk(ch);
             GD.Print($"OWSSURF {label} at=({x:F1},{z:F1}) ground={h:F2} level={lvl:F2} biome={b} groundColour=#{gc.ToHtml(false)} meshes={found}{sheets}");
         }
+        // b147: hide the sea plane and re-shoot the same camera. If the mint sheet goes, it was the plane.
+        WaterGenerator seaNode = null;
+        void FindSea(Node n) { if (n is WaterGenerator w) seaNode = w; foreach (var ch in n.GetChildren()) FindSea(ch); }
+        FindSea(GetTree().Root);
+        if (seaNode != null)
+        {
+            var box = seaNode.GlobalTransform * seaNode.GetAabb();
+            GD.Print($"OWSSURF seaplane pos=({seaNode.Position.X:F0},{seaNode.Position.Y:F2},{seaNode.Position.Z:F0}) box=({box.Position.X:F0},{box.Position.Y:F2},{box.Position.Z:F0})..({box.End.X:F0},{box.End.Y:F2},{box.End.Z:F0}) containsBeach={bx >= box.Position.X && bx <= box.End.X && bz >= box.Position.Z && bz <= box.End.Z}");
+            seaNode.Visible = false;
+            await Frames(20);
+            using (var im3 = Game.GetViewport().GetTexture().GetImage()) im3.SavePng("/downloads/b85-sea-coast-nosea.png");
+            seaNode.Visible = true;
+            GD.Print("OWSSURF nosea shot saved");
+        }
         Surface("camera", bx, bz);
         Surface("ahead10", bx + dirX * 10f, bz + dirZ * 10f);
         Surface("waterline", wx, wz);
