@@ -57,7 +57,17 @@ public static class VillageBuildings
             }
         }
         AddCollision(root, file, w, d, h);
+        if (HasDoor(file)) AddLining(root, w, d, h);
         return root;
+    }
+
+    // b139: his houses are open shells, so the inside shows the sky and the ground between the wall panels.
+    // This lines the inside with flat panels in a warm plaster tone, closing the four sides and the ceiling,
+    // with a real wooden floor above the highest ground under the house and a soft daylight fill. His meshes
+    // and his vertex colours are not touched: this lining is our geometry, so its colour is ours to choose.
+    static void AddLining(Node3D root, float w, float d, float h)
+    {
+        root.AddChild(new HouseInterior { Name = "Lining", W = w, D = d, H = h });
     }
 
     /// <summary>Walls stop him, the doorway lets him through, and the solid pieces (well, stall, tower, mill tower)
@@ -119,4 +129,107 @@ public partial class VillageDoor : Node3D
     }
 
     public float Open => _t;
+}
+
+/// <summary>b139: the inside of one of his houses. Panels in a warm plaster tone, a ceiling a shade darker,
+/// a wooden floor sitting above the highest ground under the footprint, and a soft fill that only burns in
+/// daylight, so the room is readable by day and dark at night unless he brings a light.</summary>
+public partial class HouseInterior : Node3D
+{
+    public float W = 4f, D = 4f, H = 3f;
+    public float FloorTop;
+
+    const float Inset = 0.26f;      // inside his wall panels, so none of his dark panels poke through the lining
+    const float Thick = 0.06f;      // panel thickness
+    const float Head = 2.05f;       // doorway head height
+    const float DoorW = VillageBuildings.DoorWidth;
+
+    // CullMode Front: only the inward face of each panel is drawn, so nothing of the lining can ever be
+    // seen from outside the house, however his own panels sit.
+    static readonly StandardMaterial3D WallMat = new() { AlbedoColor = new Color("b59a7d"), Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Front };
+    static readonly StandardMaterial3D CeilMat = new() { AlbedoColor = new Color("97806a"), Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Front };
+    static readonly StandardMaterial3D FloorMat = new() { AlbedoColor = new Color("7a5433"), Roughness = 0.9f, CullMode = BaseMaterial3D.CullModeEnum.Front };
+
+    MeshInstance3D _floor, _ceil;
+    readonly List<MeshInstance3D> _walls = new();
+    OmniLight3D _fill;
+    Main _game;
+    float _timer;
+
+    public override void _Ready()
+    {
+        float hw = W * 0.5f, hd = D * 0.5f;
+        float hi = Mathf.Clamp(H * 0.62f, 2.0f, 2.45f);
+
+        float top = float.MinValue;
+        for (int i = 0; i <= 4; i++)
+            for (int j = 0; j <= 4; j++)
+            {
+                float x = GlobalPosition.X + ((i / 4f) - 0.5f) * W;
+                float z = GlobalPosition.Z + ((j / 4f) - 0.5f) * D;
+                top = Mathf.Max(top, TerrainNoise.HeightAtFar(x, z));
+            }
+        float lift = Mathf.Max(0f, top - GlobalPosition.Y) + 0.02f;
+        float floorTop = lift;
+        FloorTop = floorTop;
+        float wallTop = hi + lift;
+        float bottom = -0.30f;
+
+        // the floor stops at the lining walls, so it can never show past his footprint as a ledge
+        _floor = Panel("Floor", new Vector3(0, floorTop - 0.10f, 0), new Vector3(W - Inset * 2f, 0.20f, D - Inset * 2f), FloorMat);
+        _ceil = Panel("Ceiling", new Vector3(0, wallTop, 0), new Vector3(W - Inset * 2f, Thick, D - Inset * 2f), CeilMat);
+
+        float wallH = wallTop - bottom;
+        float midY = (wallTop + bottom) * 0.5f;
+        Wall(new Vector3(0, midY, -hd + Inset), new Vector3(W - Inset * 2f, wallH, Thick));
+        Wall(new Vector3(-hw + Inset, midY, 0), new Vector3(Thick, wallH, D - Inset * 2f));
+        Wall(new Vector3(hw - Inset, midY, 0), new Vector3(Thick, wallH, D - Inset * 2f));
+        float half = DoorW * 0.5f;
+        float sideW = Mathf.Max(0.05f, hw - Inset - half);
+        Wall(new Vector3(-(half + sideW * 0.5f), midY, hd - Inset), new Vector3(sideW, wallH, Thick));
+        Wall(new Vector3(half + sideW * 0.5f, midY, hd - Inset), new Vector3(sideW, wallH, Thick));
+        if (wallTop > Head + 0.05f)
+            Wall(new Vector3(0, (Head + wallTop) * 0.5f, hd - Inset), new Vector3(DoorW, wallTop - Head, Thick));
+
+        _fill = new OmniLight3D
+        {
+            Name = "Fill", Position = new Vector3(0, Mathf.Min(1.7f, wallTop - 0.35f), 0),
+            LightColor = new Color("ffe9cf"), OmniRange = Mathf.Max(W, D) * 1.35f, OmniAttenuation = 0.9f,
+            LightEnergy = 0.85f, ShadowEnabled = false, Visible = true,
+        };
+        AddChild(_fill);
+        UpdateFill();
+    }
+
+    MeshInstance3D Panel(string name, Vector3 centre, Vector3 size, StandardMaterial3D mat)
+    {
+        var mi = new MeshInstance3D
+        {
+            Name = name,
+            Mesh = new BoxMesh { Size = size, Material = mat },
+            Position = centre,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        AddChild(mi);
+        return mi;
+    }
+
+    void Wall(Vector3 centre, Vector3 size) => _walls.Add(Panel("Wall", centre, size, WallMat));
+
+    public override void _Process(double delta)
+    {
+        _timer -= (float)delta;
+        if (_timer > 0f) return;
+        _timer = 0.25f;
+        UpdateFill();
+    }
+
+    void UpdateFill()
+    {
+        _game ??= GetTree()?.Root?.FindChild("Main", true, false) as Main;
+        if (_fill == null) return;
+        double minutes = _game?.GameMinutes ?? 720d;
+        float m = (float)(minutes % 1440d);
+        _fill.Visible = m >= 390f && m <= 1080f;      // daylight only
+    }
 }

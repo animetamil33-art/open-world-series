@@ -288,6 +288,77 @@ public partial class VillageCollisionProbe : Node
             await Shot("door-closed");
             p.Cam.CullMask = oldCull;
 
+            // from the middle of a house he walks at a wall and stops inside it
+            p.SetProcess(true);   // the frames block turned his own processing off, and he needs it to walk
+            var mid = house.ToGlobal(new Vector3(0, 0, 0.1f));
+            p.Position = new Vector3(mid.X, TerrainNoise.HeightAtFar(mid.X, mid.Z) + WorldSettings.EyeHeight, mid.Z);
+            for (int i = 0; i < 6; i++) await P();
+            var backDir = -house.GlobalTransform.Basis.Z; backDir.Y = 0; backDir = backDir.Normalized();
+            p.Yaw = Mathf.Atan2(backDir.X, backDir.Z); p.MoveY = 1f;
+            for (int i = 0; i < 90; i++) await P();
+            p.MoveY = 0f;
+            p.SetProcess(false);
+            float insideGap = new Vector2(p.Position.X - mid.X, p.Position.Z - mid.Z).Length();
+            GD.Print($"OWSVCOL INFO inside walk: stopped {insideGap:F2} m from the middle of the house, depth {hd:F2} m");
+            Check(insideGap > 0.6f && insideGap < hd * 0.5f,
+                  $"walking at a wall from the middle of the house, he stops inside it: {insideGap:F2} m from the middle of a {hd:F2} m deep house");
+
+            // what he actually sees standing inside one of his houses: look at each of the four walls in turn.
+            // his own body is hidden for these, so the frame is the room and not his shoulder
+            p.Body.Visible = false;
+            var inEye = house.ToGlobal(new Vector3(0, 1.45f, 0.1f));
+            var bx = house.GlobalTransform.Basis.X; bx.Y = 0; bx = bx.Normalized();
+            var bz = house.GlobalTransform.Basis.Z; bz.Y = 0; bz = bz.Normalized();
+            var dirs = new (string name, Vector3 dir)[] { ("interior-n", bz), ("interior-e", bx), ("interior-s", -bz), ("interior-w", -bx) };
+            foreach (var d in dirs)
+            {
+                p.Position = new Vector3(inEye.X, TerrainNoise.HeightAtFar(inEye.X, inEye.Z) + WorldSettings.EyeHeight, inEye.Z);
+                for (int i = 0; i < 6; i++) await F();
+                p.Cam.GlobalPosition = inEye;
+                p.Cam.LookAt(inEye + d.dir * 3f + Vector3.Up * 0.1f);
+                for (int i = 0; i < 8; i++) await F();
+                await Shot(d.name);
+            }
+
+            // straight down at the floor from the middle, to see whether the outside ground shows inside the room
+            p.Position = new Vector3(inEye.X, TerrainNoise.HeightAtFar(inEye.X, inEye.Z) + WorldSettings.EyeHeight, inEye.Z);
+            for (int i = 0; i < 6; i++) await F();
+            p.Cam.GlobalPosition = inEye;
+            p.Cam.LookAt(inEye + new Vector3(0.25f, -3f, 0.6f));
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("interior-floor");
+
+            p.Body.Visible = true;
+
+            // from the doorway looking in, the way he sees the room walking up
+            var look = house.ToGlobal(new Vector3(0.15f, 1.55f, hd * 0.5f + 2.4f));
+            p.Position = new Vector3(look.X, TerrainNoise.HeightAtFar(look.X, look.Z) + WorldSettings.EyeHeight, look.Z);
+            for (int i = 0; i < 8; i++) await F();
+            p.Cam.GlobalPosition = look;
+            p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.0f, -hd * 0.5f)));
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("door-in");
+
+            // a low angle across the floor, checking the base of the walls for any bright strip
+            var hiNode = house.GetNodeOrNull<HouseInterior>("HouseInterior");
+            float floorTopLocal = hiNode != null ? hiNode.FloorTop : 0.3f;
+            var low = house.ToGlobal(new Vector3(0, floorTopLocal + 0.22f, hd - 0.45f));
+            p.Position = new Vector3(inEye.X, TerrainNoise.HeightAtFar(inEye.X, inEye.Z) + WorldSettings.EyeHeight, inEye.Z);
+            for (int i = 0; i < 6; i++) await F();
+            p.Cam.GlobalPosition = low;
+            p.Cam.LookAt(house.ToGlobal(new Vector3(0, floorTopLocal + 0.50f, -hd + 0.30f)));
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("interior-base");
+
+            // the same house from outside, so the lining can be checked for leaks through his walls
+            var outEye = house.ToGlobal(new Vector3(-hw - 2.6f, 1.9f, hd * 0.5f + 6.2f));
+            p.Position = new Vector3(outEye.X, TerrainNoise.HeightAtFar(outEye.X, outEye.Z) + WorldSettings.EyeHeight, outEye.Z);
+            for (int i = 0; i < 8; i++) await F();
+            p.Cam.GlobalPosition = outEye;
+            p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.5f, 0)));
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("house-outside");
+
             // pressed against a wall, looking along it so the wall reads as a wall
             p.Position = wallSpot;
             for (int i = 0; i < 8; i++) await F();
