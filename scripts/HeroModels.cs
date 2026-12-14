@@ -113,10 +113,14 @@ void fragment(){ ALBEDO = COLOR.rgb; }
                     var str = a.TrackGetPath(t).ToString();
                     int slash = str.LastIndexOf('/');
                     if (slash <= 0) continue;
-                    if (node.FindChild(str, true, false) != null) continue;
+                    var rootChk = info.Anim.GetNodeOrNull(info.Anim.RootNode);
+                    if (rootChk != null && rootChk.GetNodeOrNull(str) != null) continue;   // already resolves as a path
                     var tail = str.Substring(slash + 1);
-                    if (node.FindChild(tail, true, false) == null) continue;
-                    a.TrackSetPath(t, new NodePath(tail));
+                    var target = node.FindChild(tail, true, false) as Node;
+                    if (target == null) continue;
+                    var rootN = info.Anim.GetNodeOrNull(info.Anim.RootNode);
+                    if (rootN == null) continue;
+                    a.TrackSetPath(t, rootN.GetPathTo(target));   // full relative path, not the leaf name
                     fixedT++;
                 }
             }

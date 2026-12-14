@@ -61,7 +61,8 @@ public partial class RoleAnimal : Node3D
                     var str = a.TrackGetPath(t).ToString();
                     int slash = str.LastIndexOf('/');
                     if (slash <= 0) continue;
-                    if (node.FindChild(str, true, false) != null) continue;
+                    var rootChk = player.GetNodeOrNull(player.RootNode);
+                    if (rootChk != null && rootChk.GetNodeOrNull(str) != null) continue;   // already resolves as a path
                     var tail = str.Substring(slash + 1);
                     if (node.FindChild(tail, true, false) == null) continue;
                     a.TrackSetPath(t, new NodePath(tail));
