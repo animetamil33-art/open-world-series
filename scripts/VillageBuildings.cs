@@ -68,7 +68,7 @@ public static class VillageBuildings
             }
         }
         AddCollision(root, file, w, d, h);
-        if (HasDoor(file)) AddLining(root, w, d, h);
+        if (HasDoor(file)) AddLining(root, file, w, d, h);
         return root;
     }
 
@@ -76,16 +76,31 @@ public static class VillageBuildings
     // This lines the inside with flat panels in a warm plaster tone, closing the four sides and the ceiling,
     // with a real wooden floor above the highest ground under the house and a soft daylight fill. His meshes
     // and his vertex colours are not touched: this lining is our geometry, so its colour is ours to choose.
-    static void AddLining(Node3D root, float w, float d, float h)
+    static void AddLining(Node3D root, string file, float w, float d, float h)
     {
         // --owsnolining builds the same village at the same scale with no interior at all, so the outside
         // frame can be compared against a build that has nothing of ours in it.
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnolining") >= 0) return;
-        // the lining sits where his model sits: his model is offset so its own centre lands on the root,
-        // and that offset has to be carried, or at 1.35 the lining would stand off his walls
-        var lining = new HouseInterior { Name = "Lining", W = w, D = d, H = h, S = BuildScale };
-        if (root.GetChildren().OfType<Node3D>().FirstOrDefault() is Node3D modelNode) lining.Position = modelNode.Position;
+        var lining = new HouseInterior { Name = "Lining", W = w, D = d, H = h, S = BuildScale, Bounds = ModelBounds(root) };
         root.AddChild(lining);
+    }
+
+    /// <summary>His model's own bounding box in the building root's space, measured from the meshes themselves
+    /// after the uniform scale. Everything we add inside the house is clamped to this, so nothing of ours can
+    /// ever stand outside his building, whatever his panels do.</summary>
+    public static Aabb ModelBounds(Node3D root)
+    {
+        var model = root.GetChildren().OfType<Node3D>().FirstOrDefault(n => n.Name != "Solid" && n.Name != "DoorDrive" && n.Name != "Lining");
+        var box = new Aabb(); bool any = false;
+        if (model == null) return new Aabb(new Vector3(-2, 0, -2), new Vector3(4, 3, 4));
+        foreach (var mi in model.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+        {
+            if (mi.Mesh == null) continue;
+            var a = mi.Transform * mi.GetAabb();          // model-local
+            a = new Aabb(a.Position + model.Position, a.Size); // root space (model carries the scale and offset)
+            box = any ? box.Merge(a) : a; any = true;
+        }
+        return any ? box : new Aabb(new Vector3(-2, 0, -2), new Vector3(4, 3, 4));
     }
 
     /// <summary>Walls stop him, the doorway lets him through, and the solid pieces (well, stall, tower, mill tower)
@@ -158,6 +173,9 @@ public partial class HouseInterior : Node3D
     public float W = 4f, D = 4f, H = 3f;
     public float FloorTop;
     public float S = 1f;            // the building scale, so the lining keeps its proportions at any size
+    public Aabb Bounds = new(new Vector3(-2, 0, -2), new Vector3(4, 3, 4));   // his model's own box, root space
+    // the box every panel of ours must stay inside: his box shrunk by the margin
+    float _limX, _limY0, _limY1, _limZ;
 
     const float Inset = 0.26f;      // inside his wall panels, so none of his dark panels poke through the lining
     const float Thick = 0.06f;      // panel thickness
@@ -185,9 +203,17 @@ public partial class HouseInterior : Node3D
 
     public override void _Ready()
     {
-        float hw = W * 0.5f, hd = D * 0.5f;
+        const float Margin = 0.05f;
+        var centre = Bounds.GetCenter();
+        Position = new Vector3(centre.X, Position.Y, centre.Z);
+        _limX = Bounds.Size.X * 0.5f - Margin;
+        _limZ = Bounds.Size.Z * 0.5f - Margin;
+        _limY0 = Bounds.Position.Y - Position.Y + Margin;
+        _limY1 = Bounds.End.Y - Position.Y - Margin;
+
+        float hw = Mathf.Min(W * 0.5f, _limX - 0.02f), hd = Mathf.Min(D * 0.5f, _limZ - 0.02f);
         float inset = Inset * S, thick = Thick * S, head = Head * S, doorW = DoorW * S;
-        float hi = Mathf.Clamp(H * 0.62f, 2.0f * S, 2.45f * S);
+        float hi = Mathf.Min(Mathf.Clamp(H * 0.62f, 2.0f * S, 2.45f * S), _limY1 - 0.12f);
 
         // the floor must sit above every bit of ground under the house, sampled on the same height field the
         // terrain mesh and the player use, finely enough that no bump between samples can poke through
@@ -202,21 +228,25 @@ public partial class HouseInterior : Node3D
                 float z = GlobalPosition.Z + ((j / (float)N) - 0.5f) * D;
                 top = Mathf.Max(top, Ground(x, z));
             }
-        float lift = Mathf.Max(0f, top - GlobalPosition.Y) + 0.06f * S;
+        // as low as the ground under the house allows, but always inside his box
+        float lift = Mathf.Clamp(Mathf.Max(0f, top - GlobalPosition.Y) + 0.04f * S, _limY0 + 0.04f, _limY1 - 0.60f);
         float floorTop = lift;
         FloorTop = floorTop;
         float wallTop = hi + lift;
-        float bottom = -0.30f * S;
+        float bottom = Mathf.Max(-0.30f * S, _limY0 + 0.02f);
 
         // the floor stops at the lining walls, so it can never show past his footprint as a ledge
-        _floor = Panel("Floor", new Vector3(0, floorTop - 0.10f * S, 0), new Vector3(W - inset * 2f, 0.20f * S, D - inset * 2f), FloorMat);
-        _ceil = Panel("Ceiling", new Vector3(0, wallTop, 0), new Vector3(W - inset * 2f, thick, D - inset * 2f), CeilMat);
+        // every panel is built from the clamped half-extents, so it cannot reach outside his box even where
+        // his own footprint is smaller than the file's nominal size
+        float iw = hw * 2f - inset * 2f, idp = hd * 2f - inset * 2f;
+        _floor = Panel("Floor", new Vector3(0, floorTop - 0.10f * S, 0), new Vector3(iw, 0.20f * S, idp), FloorMat);
+        _ceil = Panel("Ceiling", new Vector3(0, wallTop, 0), new Vector3(iw, thick, idp), CeilMat);
 
         float wallH = wallTop - bottom;
         float midY = (wallTop + bottom) * 0.5f;
-        Wall(new Vector3(0, midY, -hd + inset), new Vector3(W - inset * 2f, wallH, thick));
-        Wall(new Vector3(-hw + inset, midY, 0), new Vector3(thick, wallH, D - inset * 2f));
-        Wall(new Vector3(hw - inset, midY, 0), new Vector3(thick, wallH, D - inset * 2f));
+        Wall(new Vector3(0, midY, -hd + inset), new Vector3(iw, wallH, thick));
+        Wall(new Vector3(-hw + inset, midY, 0), new Vector3(thick, wallH, idp));
+        Wall(new Vector3(hw - inset, midY, 0), new Vector3(thick, wallH, idp));
         float half = doorW * 0.5f;
         float sideW = Mathf.Max(0.05f, hw - inset - half);
         Wall(new Vector3(-(half + sideW * 0.5f), midY, hd - inset), new Vector3(sideW, wallH, thick));
@@ -224,12 +254,13 @@ public partial class HouseInterior : Node3D
         if (wallTop > head + 0.05f)
             Wall(new Vector3(0, (head + wallTop) * 0.5f, hd - inset), new Vector3(doorW, wallTop - head, thick));
 
-        // the skirt: ground up to the floor edge, on all four sides, with the doorway left open
-        float sy0 = -0.30f * S, sy1 = floorTop, sh = Mathf.Max(0.02f, sy1 - sy0), smid = (sy0 + sy1) * 0.5f;
+        // the skirt closes the gap between his wall panels and the ground from the outside, in his own dark
+        // exterior tone, so a lifted floor can never read as a plank in front of the house
+        float sy0 = bottom, sy1 = floorTop, sh = Mathf.Max(0.02f, sy1 - sy0), smid = (sy0 + sy1) * 0.5f;
         float so = 0.02f * S, st = Mathf.Max(0.02f, thick * 0.5f);
-        Panel("Skirt", new Vector3(0, smid, -hd + so), new Vector3(W - so * 2f, sh, st), SkirtMat);
-        Panel("Skirt", new Vector3(-hw + so, smid, 0), new Vector3(st, sh, D - so * 2f), SkirtMat);
-        Panel("Skirt", new Vector3(hw - so, smid, 0), new Vector3(st, sh, D - so * 2f), SkirtMat);
+        Panel("Skirt", new Vector3(0, smid, -hd + so), new Vector3(iw + so * 2f, sh, st), SkirtMat);
+        Panel("Skirt", new Vector3(-hw + so, smid, 0), new Vector3(st, sh, idp + so * 2f), SkirtMat);
+        Panel("Skirt", new Vector3(hw - so, smid, 0), new Vector3(st, sh, idp + so * 2f), SkirtMat);
         float sw = Mathf.Max(0.02f, hw - half - so);
         Panel("Skirt", new Vector3(-(half + sw * 0.5f), smid, hd - so), new Vector3(sw, sh, st), SkirtMat);
         Panel("Skirt", new Vector3(half + sw * 0.5f, smid, hd - so), new Vector3(sw, sh, st), SkirtMat);
@@ -243,6 +274,7 @@ public partial class HouseInterior : Node3D
         _fill.LightCullMask = 1u << 1;   // indoor light only: it can never light his meshes or his exterior faces
         AddChild(_fill);
         UpdateFill();
+        CallDeferred(nameof(Dump));
     }
 
     MeshInstance3D Panel(string name, Vector3 centre, Vector3 size, StandardMaterial3D mat)
@@ -258,7 +290,21 @@ public partial class HouseInterior : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(mi);
+        AssertInside(mi, centre, size);
         return mi;
+    }
+
+    /// <summary>Every panel must sit inside his model's box shrunk by the margin. This is a build-time rule,
+    /// not a habit: it prints a table line for each panel and a loud failure for any panel that breaks it.</summary>
+    void AssertInside(MeshInstance3D mi, Vector3 centre, Vector3 size)
+    {
+        float x0 = centre.X - size.X * 0.5f, x1 = centre.X + size.X * 0.5f;
+        float z0 = centre.Z - size.Z * 0.5f, z1 = centre.Z + size.Z * 0.5f;
+        float y0 = centre.Y - size.Y * 0.5f, y1 = centre.Y + size.Y * 0.5f;
+        float mx = Mathf.Max(Mathf.Max(-x0, x1), Mathf.Max(-z0, z1));      // worst horizontal reach
+        bool ok = x0 >= -_limX && x1 <= _limX && z0 >= -_limZ && z1 <= _limZ && y0 >= _limY0 && y1 <= _limY1;
+        GD.Print($"OWSLINCHK {mi.Name} x=[{x0:F2},{x1:F2}] y=[{y0:F2},{y1:F2}] z=[{z0:F2},{z1:F2}] limits x+-{_limX:F2} z+-{_limZ:F2} y[{_limY0:F2},{_limY1:F2}] {(ok ? "OK" : "OUTSIDE")}");
+        if (!ok) GD.PushError($"OWSLINCHK FAIL {mi.Name} in {GetParent()?.Name} reaches {mx:F2} m, limit {Mathf.Min(_limX, _limZ):F2} m");
     }
 
     void Wall(Vector3 centre, Vector3 size) => _walls.Add(Panel("Wall", centre, size, WallMat));
@@ -269,6 +315,22 @@ public partial class HouseInterior : Node3D
         if (_timer > 0f) return;
         _timer = 0.25f;
         UpdateFill();
+    }
+
+    /// <summary>Diagnostic: with --owsdump, print the world AABB of every lining panel next to his model's,
+    /// so a panel standing outside his building is named rather than guessed at.</summary>
+    void Dump()
+    {
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsdump") < 0) return;
+        var root = GetParent();
+        var model = root?.GetChildren().OfType<Node3D>().FirstOrDefault(n => n != this && n.Name != "Solid" && n.Name != "DoorDrive");
+        var mb = new Aabb(); bool any = false;
+        if (model != null)
+            foreach (var mi in model.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            { if (mi.Mesh == null) continue; var a = mi.GlobalTransform * mi.GetAabb(); mb = any ? mb.Merge(a) : a; any = true; }
+        GD.Print($"OWSLIN house={root?.Name} modelPos={(model != null ? model.GlobalPosition.ToString() : "?")} modelAABB={(any ? mb.ToString() : "none")}");
+        foreach (var mi in FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+        { if (mi.Mesh == null) continue; var a = mi.GlobalTransform * mi.GetAabb(); GD.Print($"OWSLIN {mi.Name} aabb={a}"); }
     }
 
     void UpdateFill()
