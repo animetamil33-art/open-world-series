@@ -14,6 +14,13 @@ public partial class VillageAnimal : Node3D
     public float Speed = 0.8f;
     public float? SafePatchRadius;
 
+    /// <summary>b133: every live animal, so the action button can find one in front of the player.</summary>
+    public static readonly System.Collections.Generic.List<VillageAnimal> All = new();
+    public float Hp = 8f, MaxHp = 8f;
+    public bool Dead;
+    public bool Fleeing => _fleeLeft > 0f;
+    public const float FleeSpeed = 4.6f, FleeRadius = 26f;
+    float _fleeLeft; Vector2 _fleeFrom;
     Node3D _body;
     public AnimationPlayer Anim;
     public string Species = "Cow";
@@ -30,7 +37,37 @@ public partial class VillageAnimal : Node3D
         VillageLogical = villageLogical;
         _rng = new System.Random(seed);
         _target = NextTarget();
+        MaxHp = Hp = Species switch { "Cow" => 12f, "Sheep" => 10f, "Goat" => 8f, _ => 5f };
+        if (!All.Contains(this)) All.Add(this);
         SnapToGround();
+    }
+
+    public override void _ExitTree() => All.Remove(this);
+
+    /// <summary>b133: take a hit. Returns true when the animal goes down.</summary>
+    public bool Hurt(float damage, Vector3 from)
+    {
+        if (Dead) return false;
+        Hp -= damage;
+        _fleeFrom = new Vector2(from.X, from.Z);
+        _fleeLeft = 6.5f;
+        if (Hp <= 0f) { Die(); return true; }
+        return false;
+    }
+
+    void Die()
+    {
+        Dead = true;
+        All.Remove(this);
+        _fleeLeft = 0f;
+        if (Anim != null) Anim.SpeedScale = 1f;
+        Play("Idle");
+        var body = _body ?? (Node3D)this;
+        var tw = CreateTween();
+        tw.TweenProperty(body, "rotation", new Vector3(-Mathf.Pi * 0.42f, 0f, 0f), 0.35f).SetTrans(Tween.TransitionType.Quad);
+        tw.Parallel().TweenProperty(this, "scale", new Vector3(1f, 0.35f, 1f), 0.45f).SetDelay(0.15f);
+        tw.TweenInterval(0.55f);
+        tw.TweenCallback(Callable.From(() => { if (GodotObject.IsInstanceValid(this)) QueueFree(); }));
     }
 
     void Play(string name)
@@ -62,6 +99,24 @@ public partial class VillageAnimal : Node3D
     {
         float dt = (float)delta;
         _t += dt;
+        if (_fleeLeft > 0f)
+        {
+            _fleeLeft -= dt;
+            if (Anim != null) Anim.SpeedScale = 1.9f;
+            var away = new Vector2(Position.X, Position.Z) - _fleeFrom;
+            if (away.LengthSquared() < 0.0004f) away = new Vector2(1f, 0f);
+            away = away.Normalized();
+            var here = new Vector2(Position.X, Position.Z);
+            var next = here + away * FleeSpeed * dt;
+            if ((next - Home).Length() > FleeRadius) away = (Home - here).Normalized();
+            next = here + away * FleeSpeed * dt;
+            Position = new Vector3(next.X, Position.Y, next.Y);
+            Rotation = new Vector3(0, Mathf.Atan2(away.X, away.Y), 0);
+            Play("Walk");
+            SnapToGround();
+            return;
+        }
+        if (Anim != null) Anim.SpeedScale = 1f;
         if (_pause > 0f) _pause -= dt;
         else
         {

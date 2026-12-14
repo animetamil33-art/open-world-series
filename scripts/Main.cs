@@ -25,9 +25,9 @@ public partial class Main : Node3D
     public bool Hurting;
     public System.Random Rng=new();
     public PickupField Pickups;public BuildSystem Build;public StructureField Structs;
-    public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick","pickaxe","apple","flower","mushroom","stew"};
+    public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick","pickaxe","apple","flower","mushroom","stew","meat"};
     public static bool IsItemId(string s)=>System.Array.IndexOf(ItemIds,s)>=0;
-    public int ItemCount(string item)=>item switch{"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"pickaxe"=>HasPickaxe?1:0,"stone"=>Stone,"stick"=>Stick,"apple"=>Apples,"flower"=>Flowers,"mushroom"=>Mushrooms,"stew"=>Stews,_=>0};
+    public int ItemCount(string item)=>item switch{"meat"=>Meats,"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"pickaxe"=>HasPickaxe?1:0,"stone"=>Stone,"stick"=>Stick,"apple"=>Apples,"flower"=>Flowers,"mushroom"=>Mushrooms,"stew"=>Stews,_=>0};
     public FarTerrainStreamer Streamer{get{try{return World?.Chunks?.MainChunk?.GetNode<FarTerrainStreamer>("TerrainFar");}catch{return null;}}}
     public bool HasHealth=>!Creative;
     public bool HandsTooHurt=>HasHealth&&Health<=WorldRules.HurtFloor;
@@ -44,7 +44,10 @@ public partial class Main : Node3D
     /// <summary>b77: cooking needs the campfire the player built, and two mushrooms.</summary>
     public bool NearCampfire=>Campfire!=null&&GodotObject.IsInstanceValid(Campfire)&&PlayerNode.Position.DistanceTo(Campfire.Position)<4.5f;
     public bool StewSelected=>Stews>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="stew";
+    public bool MeatSelected=>Meats>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="meat";
     public bool AppleSelected=>Apples>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="apple";
+    public int Meats;
+    public const float MeatHeal = 30f;
     public const float AppleHeal = 18f;
     /// <summary>b77: a cooked stew heals far more than a raw apple.</summary>
     public const float StewHeal = 45f;
@@ -135,6 +138,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage11")>=0){_world=new WorldStore.WorldEntry{id="probe-village11",name="probe",seed=7,generator=11,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage12")>=0){_world=new WorldStore.WorldEntry{id="probe-village12",name="probe",seed=7,generator=12,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage13")>=0){_world=new WorldStore.WorldEntry{id="probe-village13",name="probe",seed=7,generator=13,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunt")>=0){_world=new WorldStore.WorldEntry{id="probe-hunt",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0){_world=new WorldStore.WorldEntry{id="probe-ford",name="probe",seed=7,generator=10,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         WorldRules.TreeDensityFactor = WorldRules.TreeFactorFor(_world);
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -190,6 +194,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage11")>=0)AddChild(new VillageLifeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage12")>=0)AddChild(new VillageLifeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage13")>=0)AddChild(new VillageLifeProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunt")>=0)AddChild(new HuntProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0)AddChild(new FordProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscoast")>=0)AddChild(new CoastProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuildground")>=0)AddChild(new BuildGroundProbe{Game=this});
@@ -605,6 +610,8 @@ public partial class Main : Node3D
         if (State != GameState.Game || WaitingForSpawnTerrain || Ui.PauseRoot.Visible || Ui.SettingsRoot.Visible || Ui.GameExitDlg.Visible || Ui.BackpackRoot.Visible) return;
         double now=Time.GetTicksMsec()/1000.0;
         if (_strikeDue>=0||now<_strikeLock) return;
+        var animal = NearestAnimalInView(StrikeReach);
+        if (animal != null) { HitAnimal(animal); return; }
         var orchard = Structs?.AimedOrchard(PlayerNode.Cam, StrikeReach);
         if (orchard != null)
         {
@@ -613,6 +620,7 @@ public partial class Main : Node3D
         }
         if (AppleSelected) { EatApple(); return; }
         if (StewSelected) { EatStew(); return; }
+        if (MeatSelected) { EatMeat(); return; }
         var plant = Streamer?.NearestPlant(PlayerNode.Cam, StrikeReach);
         if (plant != null) { PickPlant(plant); return; }
         var pick = Pickups?.Aimed(PlayerNode.Cam);
@@ -726,6 +734,22 @@ public partial class Main : Node3D
 
     /// <summary>b72: eat one apple from the bag for a little health. Refuses when there is nothing
     /// to heal, so an apple is never wasted by a stray press.</summary>
+    /// <summary>b133: eat a piece of meat. More than an apple, less than a stew.</summary>
+    public void EatMeat()
+    {
+        if (Meats <= 0) { Ui.Say("No meat in the bag."); return; }
+        if (!HasHealth) { Ui.Say("Health is off in creative."); return; }
+        if (Health >= WorldRules.MaxHealth - 0.01f) { Ui.Say("Already at full health."); return; }
+        Meats--;
+        float before = Health;
+        Health = Mathf.Min(WorldRules.MaxHealth, Health + MeatHeal);
+        PlayerNode.Kick(-0.03f, 0f, 0.04f);
+        Fx.Burst(this, PlayerNode.Position + Vector3.Up * 1.4f, new Color("b5533f"), 8, 1.0f, 0.05f, 0.4f, Vector3.Up * 0.5f, 90f);
+        Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
+        Ui.Say($"Ate meat (+{Mathf.RoundToInt(Health - before)} health)");
+        RefreshHud();
+    }
+
     public void EatApple()
     {
         if (Apples <= 0) { Ui.Say("No apples in the bag."); return; }
@@ -742,6 +766,55 @@ public partial class Main : Node3D
     }
 
     /// <summary>The moment of contact. Only a target the tool actually touches takes damage.</summary>
+    /// <summary>b133: the animal in front of the camera, within reach. Animals carry no colliders, so this
+    /// is an angle test rather than a ray: anything within about 30 degrees of the reticle.</summary>
+    public VillageAnimal NearestAnimalInView(float reach)
+    {
+        var origin = PlayerNode.Cam.GlobalPosition;
+        var dir = -PlayerNode.Cam.GlobalBasis.Z.Normalized();
+        VillageAnimal best = null; float bestScore = -1f;
+        foreach (var a in VillageAnimal.All)
+        {
+            if (a == null || !GodotObject.IsInstanceValid(a) || a.Dead) continue;
+            var to = a.GlobalPosition + Vector3.Up * 0.5f - origin;
+            float d = to.Length();
+            if (d > reach + 0.8f || d < 0.001f) continue;
+            float dot = dir.Dot(to / d);
+            if (dot < 0.86f) continue;
+            float score = dot - d * 0.01f;
+            if (score > bestScore) { bestScore = score; best = a; }
+        }
+        return best;
+    }
+
+    /// <summary>b133: one hit on an animal. Bare hands hurt him the way bare-handed chopping does.</summary>
+    public void HitAnimal(VillageAnimal a)
+    {
+        bool axeHit = AxeEquipped;
+        if (!axeHit && HandsTooHurt) { Ui.Say("Too hurt to swing bare-handed. Rest, or use an axe."); return; }
+        float dmg = axeHit ? 5f : 2f;
+        var p = a.GlobalPosition + Vector3.Up * 0.6f;
+        var away = a.GlobalPosition - PlayerNode.Position; away.Y = 0;
+        away = away.LengthSquared() < 0.001f ? Vector3.Back : away.Normalized();
+        bool killed = a.Hurt(dmg, PlayerNode.Position);
+        PlayerNode.Kick(-0.04f, 0f, 0.08f);
+        if (axeHit) PlayerNode.SwingAxe();
+        Fx.Burst(this, p, new Color("d8d2c4"), axeHit ? 12 : 7, 2.6f, 0.06f, 0.4f, away + Vector3.Up * 0.4f, 90f);
+        Ui.Reticle.Hit();
+        if (!axeHit && HasHealth) { Health = Mathf.Max(0f, Health - WorldRules.HandHurt); Ui.HurtFlash(); Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth); }
+        if (killed)
+        {
+            Meats++;
+            bool slotted = false;
+            for (int i = 0; i < 9; i++) if (HotbarItems[i] == "meat") { slotted = true; break; }
+            if (!slotted) for (int i = 0; i < 9; i++) if (string.IsNullOrEmpty(HotbarItems[i])) { HotbarItems[i] = "meat"; break; }
+            Fx.Burst(this, p, new Color("a8452f"), 14, 3.2f, 0.07f, 0.5f, Vector3.Up * 0.6f, 110f);
+            Ui.Say($"The {a.Species.ToLower()} went down. +1 meat ({Meats} in bag)");
+        }
+        else Ui.Say($"{a.Species} hit. It runs.");
+        RefreshHud();
+    }
+
     public void Strike()
     {
         if (State != GameState.Game) return;
@@ -1439,11 +1512,13 @@ public partial class Main : Node3D
             rt.Target = aimedPlant != null || aimedPick != null || aimedRock != null || PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach) != null;
             var aimedDoor = aimedPick == null ? Build?.AimedDoor(PlayerNode.Cam, 3.0f) : null;
             if (aimedDoor != null) rt.Target = true;
+            var aimedAnimal = NearestAnimalInView(StrikeReach);
+            if (aimedAnimal != null) rt.Target = true;
             var aimedTree = PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach);
             var orchardTarget = Structs?.AimedOrchard(PlayerNode.Cam, StrikeReach);
             if (orchardTarget?.Left > 0) rt.Target = true;
             bool aimedFruit = orchardTarget?.Left > 0 || (aimedTree != null && aimedTree.Registry && aimedTree.ApplesLeft > 0);
-            Ui.ChopBtn.Text = orchardTarget != null ? (orchardTarget.Left > 0 ? "PICK" : "EMPTY") : (AppleSelected || StewSelected) ? "EAT" : (NearCampfire && Mushrooms >= 2) ? "COOK" : (NearCampfire && Flowers >= 3) ? "DYE" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedFruit ? "PICK" : "CHOP";
+            Ui.ChopBtn.Text = orchardTarget != null ? (orchardTarget.Left > 0 ? "PICK" : "EMPTY") : (AppleSelected || StewSelected || MeatSelected) ? "EAT" : (NearCampfire && Mushrooms >= 2) ? "COOK" : (NearCampfire && Flowers >= 3) ? "DYE" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedAnimal != null ? "HIT" : aimedFruit ? "PICK" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
             rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);
