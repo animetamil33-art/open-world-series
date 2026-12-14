@@ -292,6 +292,21 @@ public partial class WaterProbe : Node
             // actually exists here before aiming. The shot is refused if either check fails.
             bool wasFlying = p.Flying;
             p.Flying = true;
+            // the terrain has no colliders at all, so a raycast can only prove a prop is there. The tile
+            // test is the honest one: is a drawn terrain tile covering this point?
+            bool TileDrawn(float wx, float wz, float ground)
+            {
+                var tf = GetTree().Root.FindChild("TerrainFar", true, false) as Node;
+                if (tf == null) return false;
+                foreach (var ch in tf.GetChildren())
+                {
+                    if (ch is not MeshInstance3D mi || !GodotObject.IsInstanceValid(mi) || !mi.IsVisibleInTree()) continue;
+                    var box = mi.GlobalTransform * mi.GetAabb();
+                    if (wx >= box.Position.X && wx <= box.End.X && wz >= box.Position.Z && wz <= box.End.Z
+                        && ground >= box.Position.Y - 0.5f && ground <= box.End.Y + 0.5f) return true;
+                }
+                return false;
+            }
             bool ready = false;
             for (int attempt = 0; attempt < 3 && !ready; attempt++)
             {
@@ -304,9 +319,7 @@ public partial class WaterProbe : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                     p.Position = want; p.VelY = 0f;
                     float gx = want.X + (float)WorldOrigin.X, gz = want.Z + (float)WorldOrigin.Z;
-                    var qq = PhysicsRayQueryParameters3D.Create(want + new Vector3(0f, 60f, 0f), want - new Vector3(0f, 400f, 0f));
-                    var hh = p.GetWorld3D().DirectSpaceState.IntersectRay(qq);
-                    if (hh.Count > 0 && Mathf.Abs(((Vector3)hh["position"]).Y - Gen10Terrain.Height(gx, gz)) < 2.5f) { ready = true; break; }
+                    if (TileDrawn(gx, gz, Gen10Terrain.Height(gx, gz))) { ready = true; break; }
                 }
             }
             p.Cam.LookAt(aim);
@@ -317,11 +330,8 @@ public partial class WaterProbe : Node
             float camWx = p.Position.X + (float)WorldOrigin.X, camWz = p.Position.Z + (float)WorldOrigin.Z;
             float groundHere = Gen10Terrain.Height(camWx, camWz);
             float levelHere = Gen10Terrain.WaterLevel(camWx, camWz);
-            var q = PhysicsRayQueryParameters3D.Create(p.Position + new Vector3(0f, 60f, 0f), p.Position - new Vector3(0f, 400f, 0f));
-            var hit = p.GetWorld3D().DirectSpaceState.IntersectRay(q);
-            float hitY = hit.Count > 0 ? ((Vector3)hit["position"]).Y : float.NaN;
-            bool groundOk = hit.Count > 0 && Mathf.Abs(hitY - groundHere) < 2.5f;
-            GD.Print($"OWSSHOT {name} ready={ready} cam=({camWx:F1},{p.Position.Y:F2},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} rayY={(float.IsNaN(hitY) ? -999f : hitY):F2} groundOk={groundOk}");
+            bool groundOk = TileDrawn(camWx, camWz, groundHere);
+            GD.Print($"OWSSHOT {name} ready={ready} cam=({camWx:F1},{p.Position.Y:F2},{camWz:F1}) aimDist={camDist:F1}m aimOk={aimOk} ground={groundHere:F2} level={levelHere:F2} tileDrawn={groundOk}");
             p.Flying = wasFlying;
             if (!aimOk || !groundOk)
             {
