@@ -197,6 +197,7 @@ public partial class HouseInterior : Node3D
             LightColor = new Color("ffe9cf"), OmniRange = Mathf.Max(W, D) * 1.35f, OmniAttenuation = 0.9f,
             LightEnergy = 0.85f, ShadowEnabled = false, Visible = true,
         };
+        _fill.LightCullMask = 1u << 1;   // indoor light only: it can never light his meshes or his exterior faces
         AddChild(_fill);
         UpdateFill();
     }
@@ -207,6 +208,7 @@ public partial class HouseInterior : Node3D
         {
             Name = name,
             Mesh = new BoxMesh { Size = size, Material = mat },
+            Layers = 1u << 1,   // lining lives on layer 2, so the fill light can be told to touch it only
             Position = centre,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
