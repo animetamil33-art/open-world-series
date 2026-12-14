@@ -78,7 +78,14 @@ public static class VillageBuildings
     // and his vertex colours are not touched: this lining is our geometry, so its colour is ours to choose.
     static void AddLining(Node3D root, float w, float d, float h)
     {
-        root.AddChild(new HouseInterior { Name = "Lining", W = w, D = d, H = h, S = BuildScale });
+        // --owsnolining builds the same village at the same scale with no interior at all, so the outside
+        // frame can be compared against a build that has nothing of ours in it.
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnolining") >= 0) return;
+        // the lining sits where his model sits: his model is offset so its own centre lands on the root,
+        // and that offset has to be carried, or at 1.35 the lining would stand off his walls
+        var lining = new HouseInterior { Name = "Lining", W = w, D = d, H = h, S = BuildScale };
+        if (root.GetChildren().OfType<Node3D>().FirstOrDefault() is Node3D modelNode) lining.Position = modelNode.Position;
+        root.AddChild(lining);
     }
 
     /// <summary>Walls stop him, the doorway lets him through, and the solid pieces (well, stall, tower, mill tower)
@@ -165,6 +172,11 @@ public partial class HouseInterior : Node3D
     // reads as wood from above, whichever face the camera happens to catch
     static readonly StandardMaterial3D FloorMat = new() { AlbedoColor = new Color("7a5433"), Roughness = 0.9f };
 
+    // b139: his walls are a shell with gaps under the panels, so from outside a low camera could see the
+    // lifted floor as a plank in front of the house. The skirt closes those gaps just inside his footprint
+    // in his own dark exterior tone, so what shows through his gaps reads as his wall base, not our floor.
+    static readonly StandardMaterial3D SkirtMat = new() { AlbedoColor = new Color("2b3630"), Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+
     MeshInstance3D _floor, _ceil;
     readonly List<MeshInstance3D> _walls = new();
     OmniLight3D _fill;
@@ -211,6 +223,16 @@ public partial class HouseInterior : Node3D
         Wall(new Vector3(half + sideW * 0.5f, midY, hd - inset), new Vector3(sideW, wallH, thick));
         if (wallTop > head + 0.05f)
             Wall(new Vector3(0, (head + wallTop) * 0.5f, hd - inset), new Vector3(doorW, wallTop - head, thick));
+
+        // the skirt: ground up to the floor edge, on all four sides, with the doorway left open
+        float sy0 = -0.30f * S, sy1 = floorTop, sh = Mathf.Max(0.02f, sy1 - sy0), smid = (sy0 + sy1) * 0.5f;
+        float so = 0.02f * S, st = Mathf.Max(0.02f, thick * 0.5f);
+        Panel("Skirt", new Vector3(0, smid, -hd + so), new Vector3(W - so * 2f, sh, st), SkirtMat);
+        Panel("Skirt", new Vector3(-hw + so, smid, 0), new Vector3(st, sh, D - so * 2f), SkirtMat);
+        Panel("Skirt", new Vector3(hw - so, smid, 0), new Vector3(st, sh, D - so * 2f), SkirtMat);
+        float sw = Mathf.Max(0.02f, hw - half - so);
+        Panel("Skirt", new Vector3(-(half + sw * 0.5f), smid, hd - so), new Vector3(sw, sh, st), SkirtMat);
+        Panel("Skirt", new Vector3(half + sw * 0.5f, smid, hd - so), new Vector3(sw, sh, st), SkirtMat);
 
         _fill = new OmniLight3D
         {
