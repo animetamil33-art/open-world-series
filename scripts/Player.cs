@@ -56,9 +56,10 @@ public partial class Player : CharacterBody3D
         AddChild(Cam);
         // b136: the axe and the pickaxe in his hand are his own models, replacing the modelled tools entirely.
         AxeView=new Node3D{Name="AxeView",Visible=false};Cam.AddChild(AxeView);
-        _axeModel=HoldTool(AxeView,"axe",new Vector3(0.30f,-0.34f,-0.66f),-0.20f,out var ai,out var ap);AxeModelInfo=ai;AxePlayer=ap;_axeRest=_axeModel.Transform;
+        _axeModel=HoldTool(AxeView,"axe",new Vector3(0.30f,-0.34f,-0.66f),-0.20f,180f,out var ai,out var ap);AxeModelInfo=ai;AxePlayer=ap;_axeRest=_axeModel.Transform;
         PickView=new Node3D{Name="PickView",Visible=false};Cam.AddChild(PickView);
-        _pickModel=HoldTool(PickView,"pickaxe",new Vector3(0.26f,-0.26f,-0.60f),-0.26f,out var pi,out var pp);PickModelInfo=pi;PickPlayer=pp;_pickRest=_pickModel.Transform;
+        // his pickaxe head is a spike at each end, so it is the same held either way round and is left unturned
+        _pickModel=HoldTool(PickView,"pickaxe",new Vector3(0.26f,-0.26f,-0.60f),-0.26f,0f,out var pi,out var pp);PickModelInfo=pi;PickPlayer=pp;_pickRest=_pickModel.Transform;
         Body=new ExplorerModel{Name="ExplorerBody",Position=new Vector3(0,-WorldSettings.EyeHeight,0f),FirstPerson=true};AddChild(Body);
         Position = WorldSpawnManager.SpawnPoint;
         Yaw = WorldSpawnManager.SpawnYaw;
@@ -88,14 +89,19 @@ public partial class Player : CharacterBody3D
 
     /// <summary>Hold one of his models in the hand. The grip sits at the bottom of the frame and the model's own
     /// Chop or Mine animation rotates it from there; the view scale keeps it the size a tool reads in first person.</summary>
-    static Node3D HoldTool(Node3D view, string file, Vector3 viewPos, float gripDrop, out HeroModels.Info info, out AnimationPlayer player)
+    static Node3D HoldTool(Node3D view, string file, Vector3 viewPos, float gripDrop, float faceY, out HeroModels.Info info, out AnimationPlayer player)
     {
         view.Position = viewPos;
         view.RotationDegrees = new Vector3(8f, -14f, -18f);
         view.Scale = Vector3.One * ToolViewScale;
         var grip = new Node3D { Name = "Grip", Position = new Vector3(0, gripDrop, 0) };
         view.AddChild(grip);
-        var model = HeroModels.Spawn(grip, file, out info, overWorld: true);
+        // b136a: his axe models the blade on +Z, which is back towards the player in camera space, so the tool is
+        // turned about Y to put the cutting edge forward. The turn sits on its own node so the model's own swing
+        // animation keeps animating the model underneath it.
+        var facing = new Node3D { Name = "Facing", RotationDegrees = new Vector3(0, faceY, 0) };
+        grip.AddChild(facing);
+        var model = HeroModels.Spawn(facing, file, out info, overWorld: true);
         player = info.Anim;
         float longest = Mathf.Max(info.Size.X, Mathf.Max(info.Size.Y, info.Size.Z));
         GD.Print($"OWSHERO TOOL file={file} native={longest:F2}m viewScale={ToolViewScale:F2} inHand={longest * ToolViewScale:F2}m anims=[{string.Join(",", info.Animations)}]");

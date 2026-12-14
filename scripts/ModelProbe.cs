@@ -78,6 +78,29 @@ public partial class ModelProbe : Node
         return bestP;
     }
 
+
+    /// <summary>The pose of the swing where the tool is highest on screen: the top of a swing.</summary>
+    float TopPose(Player pl, Node3D view, Camera3D cam)
+    {
+        var mesh = view.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().FirstOrDefault();
+        if (mesh?.Mesh == null) return 0f;
+        float bestP = 0f, bestY = 1e9f;
+        for (float t = 0.05f; t <= 0.96f; t += 0.05f)
+        {
+            pl.PoseSwing(t);
+            var a = mesh.GlobalTransform * mesh.GetAabb();
+            float top = 1e9f;
+            for (int i = 0; i < 8; i++)
+            {
+                var pt = new Vector3(i % 2 == 0 ? a.Position.X : a.End.X, (i / 2) % 2 == 0 ? a.Position.Y : a.End.Y, (i / 4) == 0 ? a.Position.Z : a.End.Z);
+                top = Mathf.Min(top, cam.UnprojectPosition(pt).Y);
+            }
+            if (top < bestY) { bestY = top; bestP = t; }
+        }
+        pl.PoseSwing(bestP);
+        return bestP;
+    }
+
     public override async void _Ready()
     {
         await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
@@ -200,10 +223,18 @@ public partial class ModelProbe : Node
         Check(turned > 3f, $"his Chop animation actually turns the axe: it rotated {turned:F0} degrees from rest to mid-swing");
         if (Has("--owsshot"))
         {
-            p.PoseSwing(0.45f);   // the point of the swing where the blade faces the camera
-            GD.Print("OWSMODEL INFO axe frame at 0.45 of the swing");
+            // at rest, from the angle he sees it, on open ground
+            p.Cam.LookAt(new Vector3(p.Position.X, p.Position.Y - 1.0f, p.Position.Z - 6f));
+            p.PoseSwing(1f); p.UpdateAxe(1f);
+            for (int i = 0; i < 6; i++) await F();
+            await Shot("axe-rest");
+            // and at the top of a swing, at a tree
+            p.Cam.LookAt(look);
+            for (int i = 0; i < 4; i++) await F();
+            float top = TopPose(p, p.AxeView, p.Cam);
+            GD.Print($"OWSMODEL INFO axe top of swing at {top:F2}");
             for (int i = 0; i < 3; i++) await F();
-            await Shot("axe-chop");
+            await Shot("axe-swing");
         }
         p.PoseSwing(1f); p.UpdateAxe(1f);
         for (int i = 0; i < 3; i++) await F();
@@ -237,10 +268,15 @@ public partial class ModelProbe : Node
             Check(Game.Stone >= 1, $"mining a big stone with his pickaxe gives stone: stone={Game.Stone} hits={rock.Hits}");
             if (Has("--owsshot"))
             {
-                float at = BestPose(p, p.PickView, p.Cam, out float score);
-                GD.Print($"OWSMODEL INFO pickaxe frame at {at:F2} of the swing, score={score:F0}");
+                p.PoseSwing(1f); p.UpdateAxe(1f);
+                for (int i = 0; i < 6; i++) await F();
+                await Shot("pick-rest");
+                p.Cam.LookAt(rc);
+                for (int i = 0; i < 4; i++) await F();
+                float at = BestPose(p, p.PickView, p.Cam, out float sc);
+                GD.Print($"OWSMODEL INFO pickaxe swing frame at {at:F2}, score={sc:F0}");
                 for (int i = 0; i < 3; i++) await F();
-                await Shot("pick-mine");
+                await Shot("pick-swing");
             }
         }
 
