@@ -112,7 +112,12 @@ public partial class VillageCollisionProbe : Node
 
         // ---- 1. the doorway lets him through ----
         var house = houses[0];
-        float hw = 4.3f, hd = 4.1f;
+
+        HouseInterior hiEarly = null;
+        for (Node n = house; n != null && hiEarly == null; n = n.GetParent())
+            foreach (var c in n.FindChildren("*", "Node3D", true, false))
+                if (c is HouseInterior hh) { hiEarly = hh; break; }
+        float floorTopWorldEarly = hiEarly != null ? hiEarly.ToGlobal(new Vector3(0, hiEarly.FloorTop, 0)).Y : float.MinValue;        float hw = 4.3f, hd = 4.1f;
         if (house.GetChildren().OfType<Node3D>().FirstOrDefault() is { } modelRoot)
         {
             var box = new Aabb(); bool any = false;
@@ -292,7 +297,7 @@ public partial class VillageCollisionProbe : Node
             // from the middle of a house he walks at a wall and stops inside it
             p.SetProcess(true);   // the frames block turned his own processing off, and he needs it to walk
             var mid = house.ToGlobal(new Vector3(0, 0, 0.1f));
-            p.Position = new Vector3(mid.X, TerrainNoise.HeightAtFar(mid.X, mid.Z) + WorldSettings.EyeHeight, mid.Z);
+            p.Position = new Vector3(mid.X, Mathf.Max(TerrainNoise.HeightAtFar(mid.X, mid.Z), floorTopWorldEarly) + WorldSettings.EyeHeight + 0.35f, mid.Z);
             for (int i = 0; i < 6; i++) await P();
             var backDir = -house.GlobalTransform.Basis.Z; backDir.Y = 0; backDir = backDir.Normalized();
             p.Yaw = Mathf.Atan2(backDir.X, backDir.Z); p.MoveY = 1f;
@@ -313,7 +318,7 @@ public partial class VillageCollisionProbe : Node
             var dirs = new (string name, Vector3 dir)[] { ("interior-n", bz), ("interior-e", bx), ("interior-s", -bz), ("interior-w", -bx) };
             foreach (var d in dirs)
             {
-                p.Position = new Vector3(inEye.X, TerrainNoise.HeightAtFar(inEye.X, inEye.Z) + WorldSettings.EyeHeight, inEye.Z);
+                p.Position = new Vector3(inEye.X, Mathf.Max(TerrainNoise.HeightAtFar(inEye.X, inEye.Z), floorTopWorldEarly) + WorldSettings.EyeHeight + 0.35f, inEye.Z);
                 for (int i = 0; i < 6; i++) await F();
                 p.Cam.GlobalPosition = inEye;
                 p.Cam.LookAt(inEye + d.dir * 3f + Vector3.Up * 0.1f);
@@ -322,7 +327,7 @@ public partial class VillageCollisionProbe : Node
             }
 
             // straight down at the floor from the middle, to see whether the outside ground shows inside the room
-            p.Position = new Vector3(inEye.X, TerrainNoise.HeightAtFar(inEye.X, inEye.Z) + WorldSettings.EyeHeight, inEye.Z);
+            p.Position = new Vector3(inEye.X, Mathf.Max(TerrainNoise.HeightAtFar(inEye.X, inEye.Z), floorTopWorldEarly) + WorldSettings.EyeHeight + 0.35f, inEye.Z);
             for (int i = 0; i < 6; i++) await F();
             p.Cam.GlobalPosition = inEye;
             p.Cam.LookAt(inEye + new Vector3(0.25f, -3f, 0.6f));
@@ -350,7 +355,12 @@ public partial class VillageCollisionProbe : Node
                         if (c is MeshInstance3D mm && mm.Name.ToString() == "Floor") { fl = mm; break; }
                 var mat = fl?.Mesh?.GetSurfaceCount() > 0 ? fl.Mesh.SurfaceGetMaterial(0) as StandardMaterial3D : null;
                 float ftop = fl != null && fl.Mesh is BoxMesh bm ? (fl.GlobalTransform * new Vector3(0, bm.Size.Y * 0.5f, 0)).Y : -999f;
-                GD.Print($"OWSMAT floorNode={(fl != null)} albedo={(mat != null ? mat.AlbedoColor.ToHtml() : "none")} unshaded={(mat != null && mat.ShadingMode == BaseMaterial3D.ShadingModeEnum.Unshaded)} cull={(mat != null ? mat.CullMode.ToString() : "none")} vis={(fl != null && fl.Visible)} floorTopWorld={ftop:F3} camY={p.Cam.GlobalPosition.Y:F3}");
+                HouseInterior hi4 = null;
+                for (Node n = house; n != null && hi4 == null; n = n.GetParent())
+                    foreach (var c2 in n.FindChildren("*", "Node3D", true, false))
+                        if (c2 is HouseInterior hh) { hi4 = hh; break; }
+                var fill4 = hi4?.GetNodeOrNull<OmniLight3D>("Fill");
+                GD.Print($"OWSFLT2 {house.Name} camY={p.Cam.GlobalPosition.Y:F3} floorTopWorld={ftop:F3} camMinusFloor={(p.Cam.GlobalPosition.Y - ftop):F3} stepRise={(hi4 != null ? hi4.StepRise : -1f):F3} steps={(hi4 != null ? hi4.StepCount : -1)} fill={(fill4 != null)} energy={(fill4 != null ? fill4.LightEnergy : 0f):F2} range={(fill4 != null ? fill4.OmniRange : 0f):F2} fillVis={(fill4 != null && fill4.Visible)} albedo={(mat != null ? mat.AlbedoColor.ToHtml() : "none")}");
             }
             await Shot("interior-floor");
             // what his own model contains, named and measured, so the floor slab is identified rather than assumed
@@ -385,10 +395,11 @@ public partial class VillageCollisionProbe : Node
             await Shot("door-in");
 
             // a low angle across the floor, checking the base of the walls for any bright strip
-            var hiNode = house.GetNodeOrNull<HouseInterior>("HouseInterior");
+            HouseInterior hiNode = hiEarly;
             float floorTopLocal = hiNode != null ? hiNode.FloorTop : 0.3f;
+            float floorTopWorld = floorTopWorldEarly;   // same value, named for the code below
             var low = house.ToGlobal(new Vector3(0, floorTopLocal + 0.22f, hd - 0.45f));
-            p.Position = new Vector3(inEye.X, TerrainNoise.HeightAtFar(inEye.X, inEye.Z) + WorldSettings.EyeHeight, inEye.Z);
+            p.Position = new Vector3(inEye.X, Mathf.Max(TerrainNoise.HeightAtFar(inEye.X, inEye.Z), floorTopWorldEarly) + WorldSettings.EyeHeight + 0.35f, inEye.Z);
             for (int i = 0; i < 6; i++) await F();
             p.Cam.GlobalPosition = low;
             p.Cam.LookAt(house.ToGlobal(new Vector3(0, floorTopLocal + 0.50f, -hd + 0.30f)));
@@ -403,8 +414,26 @@ public partial class VillageCollisionProbe : Node
             for (int i = 0; i < 25; i++) await F();
             p.SetProcess(false);
             p.Body.Visible = true;
-            p.Cam.GlobalPosition = house.ToGlobal(new Vector3(hw * 1.05f, 1.80f, hd + 4.2f));
-            p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.00f, hd - 0.4f)));
+            {
+                var space = house.GetWorld3D().DirectSpaceState;
+                var tgt = house.ToGlobal(new Vector3(0, 1.0f, hd - 0.3f));
+                var tries = new (float x, float z)[]
+                {
+                    (0.4f, 4.0f), (-hw * 1.0f, 3.6f), (hw * 1.0f, 3.6f), (0.4f, 5.2f),
+                    (-hw * 1.2f, 5.0f), (hw * 1.2f, 5.0f), (0.4f, 6.4f), (-hw * 1.6f, 6.4f), (hw * 1.6f, 6.4f),
+                };
+                Vector3 eye = house.ToGlobal(new Vector3(0.4f, 1.8f, hd + 4.0f)); bool clear = false;
+                foreach (var tr in tries)
+                {
+                    var e = house.ToGlobal(new Vector3(tr.x, 1.8f, hd + tr.z));
+                    var rq = PhysicsRayQueryParameters3D.Create(e, tgt);
+                    rq.Exclude = new Godot.Collections.Array<Rid> { p.GetRid() };
+                    if (space.IntersectRay(rq).Count == 0) { eye = e; clear = true; GD.Print($"OWSVSTEP step-outside camera clear at x={tr.x:F2} z=+{tr.z:F2}"); break; }
+                }
+                if (!clear) GD.Print("OWSVSTEP step-outside no clear standoff found; using the nearest one");
+                p.Cam.GlobalPosition = eye;
+                p.Cam.LookAt(tgt);
+            }
             for (int i = 0; i < 8; i++) await F();
             await Shot("step-outside");
             p.Cam.GlobalPosition = house.ToGlobal(new Vector3(0.4f, 1.6f, hd + 2.2f));

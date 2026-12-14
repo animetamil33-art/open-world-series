@@ -167,16 +167,29 @@ public partial class VillageDoor : Node3D
         if (!any) { GD.Print($"OWSLEAF {leaf.Name} is a {leaf.GetType().Name} with no mesh anywhere"); return; }
         var c = box.GetCenter(); var sz = box.Size;
         int axis = (sz.X <= sz.Y && sz.X <= sz.Z) ? 0 : (sz.Y <= sz.Z ? 1 : 2);   // the leaf's thin axis
-        var origin = leaf.ToLocal(model.GlobalPosition);                          // which way is into the house
-        float dir = axis == 0 ? origin.X - c.X : axis == 1 ? origin.Y - c.Y : origin.Z - c.Z;
-        dir = dir < 0 ? -1f : 1f;
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsleafflip") >= 0) dir = -dir;
+
+        // b140: which face is the inside one, and where it is, comes from his own leaf triangles. A ray is cast
+        // from inside the room at the closed leaf; the hit point and the hit normal place the panel, so the
+        // facing is never guessed.
+        MeshInstance3D leafMesh = leaf as MeshInstance3D;
+        if (leafMesh?.Mesh == null)
+            foreach (var mi in leaf.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+                if (mi.Mesh != null) { leafMesh = mi; break; }
+        if (leafMesh?.Mesh == null) { GD.Print($"OWSLEAF {leaf.Name} has no mesh to measure"); return; }
+        var targetW = leaf.ToGlobal(c);
+        var fromW = model.GlobalPosition + Vector3.Up * 1.45f;
+        var dirW = (targetW - fromW).Normalized();
+        if (!HouseInterior.RayMeshAny(leafMesh, fromW, dirW, 14f, out var hitW, out var nW))
+        { GD.Print($"OWSLEAF {model.Name} ray missed the leaf from inside; no panel added"); return; }
+        if (nW.Dot(dirW) > 0f) nW = -nW;                       // face the room, whatever his winding is
+        var nLocal = (leaf.GlobalTransform.Basis.Inverse() * nW).Normalized();
+        axis = Mathf.Abs(nLocal.X) >= Mathf.Abs(nLocal.Y) && Mathf.Abs(nLocal.X) >= Mathf.Abs(nLocal.Z) ? 0
+             : (Mathf.Abs(nLocal.Y) >= Mathf.Abs(nLocal.Z) ? 1 : 2);
         float half = (axis == 0 ? sz.X : axis == 1 ? sz.Y : sz.Z) * 0.5f;
         var size = sz * 0.94f;
-        var pos = c;
-        if (axis == 0) { size.X = 0.02f; pos.X = c.X + dir * (half + 0.012f); }
-        else if (axis == 1) { size.Y = 0.02f; pos.Y = c.Y + dir * (half + 0.012f); }
-        else { size.Z = 0.02f; pos.Z = c.Z + dir * (half + 0.012f); }
+        var pos = leaf.ToLocal(hitW) + nLocal * 0.01f;
+        if (axis == 0) size.X = 0.02f; else if (axis == 1) size.Y = 0.02f; else size.Z = 0.02f;
+        GD.Print($"OWSLEAF {model.Name} hit=({hitW.X:F2},{hitW.Y:F2},{hitW.Z:F2}) n=({nW.X:F2},{nW.Y:F2},{nW.Z:F2}) axis={axis} half={half:F3}");
         leaf.AddChild(new MeshInstance3D
         {
             Name = "LeafFace",
@@ -184,7 +197,7 @@ public partial class VillageDoor : Node3D
             Position = pos,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
-        GD.Print($"OWSLEAF {model.Name} axis={axis} size=({size.X:F2},{size.Y:F2},{size.Z:F2}) off={dir * (half + 0.012f):F3}");
+        GD.Print($"OWSLEAF {model.Name} size=({size.X:F2},{size.Y:F2},{size.Z:F2}) localPos=({pos.X:F2},{pos.Y:F2},{pos.Z:F2})");
     }
 
     public override void _Process(double delta)
@@ -212,6 +225,8 @@ public partial class HouseInterior : Node3D
 {
     public float W = 4f, D = 4f, H = 3f;
     public float FloorTop;
+    public float StepRise;
+    public int StepCount;
     public float S = 1f;            // the building scale, so the lining keeps its proportions at any size
     public Aabb Bounds = new(new Vector3(-2, 0, -2), new Vector3(4, 3, 4));   // his model's own box, root space
     // the box every panel of ours must stay inside: his box shrunk by the margin
@@ -235,6 +250,8 @@ public partial class HouseInterior : Node3D
     // b139: his walls are a shell with gaps under the panels, so from outside a low camera could see the
     // lifted floor as a plank in front of the house. The skirt closes those gaps just inside his footprint
     // in his own dark exterior tone, so what shows through his gaps reads as his wall base, not our floor.
+    // our own stone for the doorstep: ours, outside his model, so its colour is ours to choose
+    static readonly StandardMaterial3D StepMat = new() { AlbedoColor = new Color("8d8b80"), Roughness = 1f };
     static readonly StandardMaterial3D SkirtMat = new() { AlbedoColor = new Color("2b3630"), Roughness = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
 
     MeshInstance3D _floor, _ceil;
@@ -255,7 +272,6 @@ public partial class HouseInterior : Node3D
 
         float hw = Mathf.Min(W * 0.5f, _limX - 0.02f), hd = Mathf.Min(D * 0.5f, _limZ - 0.02f);
         float inset = Inset * S, thick = Thick * S, head = Head * S, doorW = DoorW * S;
-        float hi = Mathf.Min(Mathf.Clamp(H * 0.62f, 2.0f * S, 2.45f * S), _limY1 - 0.12f);
 
         // the floor must sit above every bit of ground under the house, sampled on the same height field the
         // terrain mesh and the player use, finely enough that no bump between samples can poke through
@@ -294,10 +310,15 @@ public partial class HouseInterior : Node3D
             }
             GD.Print($"OWSSLBT {GetParent()?.Name} groundTop={(top - GlobalPosition.Y):F3} hisSlabTop={(slabTop == float.MinValue ? -999f : slabTop):F3} hisMesh={(his != null)}");
         }
-        float lift = Mathf.Clamp(Mathf.Max(0f, top - GlobalPosition.Y) + 0.04f * S, _limY0 + 0.04f, _limY1 - 0.60f);
-        GD.Print($"OWSSLBT {GetParent()?.Name} hisSlabTop={(slabTop == float.MinValue ? -999f : slabTop):F3} floorTopAfter={lift:F3} (diagnosis only, not fed into the floor)");
+        // b140: his own floor slab is the surface that was covering ours, so our floor sits on top of it:
+        // his slab + 0.01, never below the anti-poke ground rule, and always inside his box
+        float groundClear = Mathf.Max(0f, top - GlobalPosition.Y) + 0.01f;
+        float slabClear = slabTop == float.MinValue ? float.MinValue : slabTop + 0.01f;
+        float lift = Mathf.Clamp(Mathf.Max(slabClear, groundClear), _limY0 + 0.04f, _limY1 - 0.60f);
+        GD.Print($"OWSFLT {GetParent()?.Name} slab={(slabTop == float.MinValue ? -999f : slabTop):F3} ground={(top - GlobalPosition.Y):F3} floorTop={lift:F3}");
         float floorTop = lift;
         FloorTop = floorTop;
+        float hi = Mathf.Min(Mathf.Clamp(H * 0.62f, 2.0f * S, 2.45f * S), _limY1 - lift - 0.12f);
         float wallTop = hi + lift;
         float bottom = Mathf.Max(-0.30f * S, _limY0 + 0.02f);
 
@@ -341,6 +362,59 @@ public partial class HouseInterior : Node3D
             Position = new Vector3(0, floorTop - 0.10f * S, 0),
         });
         AddChild(floorBody);
+
+        // b140: the floor now sits on his slab, which leaves a rise of 0.25-0.36 m at the door. Two half steps
+        // keep each rise inside what the player has actually been proven to climb (0.20 m), the lower step sits
+        // on the ground at the door, and both are wider than the opening so they meet the doorway sides.
+        {
+            var doorOut = ToGlobal(new Vector3(0, 0, hd + 0.30f * S));
+            float gDoor = Ground(doorOut.X, doorOut.Z) - GlobalPosition.Y;
+            float rise = floorTop - gDoor;
+            // each step is kept to 0.12 m, inside anything this character has been shown to climb
+            int nStep = rise > 0.03f ? Mathf.Clamp(Mathf.CeilToInt(rise / 0.12f), 2, 8) : 0;
+            StepRise = rise; StepCount = nStep;
+            if (nStep > 0)
+            {
+                float stepH = rise / nStep, depth = 0.32f * S, wide = doorW + 0.30f * S;
+                float bottomRel = gDoor - 0.20f;
+                for (int i = 1; i <= nStep; i++)
+                {
+                    float topRel = gDoor + stepH * i;
+                    // the top step is also the threshold slab: it runs back through his wall to the lining floor,
+                    // so the doorway has no gap at floor level
+                    float zNear = i == nStep ? hd - 0.55f * S : hd + (nStep - i) * depth;
+                    float zFar = i == nStep ? hd + depth : zNear + depth;
+                    var sz = new Vector3(wide, topRel - bottomRel, zFar - zNear);
+                    var ctr = new Vector3(0, (topRel + bottomRel) * 0.5f, (zNear + zFar) * 0.5f);
+                    var mi = new MeshInstance3D
+                    {
+                        Name = "Doorstep",
+                        Mesh = new BoxMesh { Size = sz, Material = StepMat },
+                        Layers = 1u,
+                        Position = ctr,
+                        CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
+                    };
+                    AddChild(mi);
+                    GD.Print($"OWSVSTEP {GetParent()?.Name} step {i}/{nStep} top={topRel:F3} z=[{zNear:F2},{zFar:F2}] wide={wide:F2}");
+                }
+                // the steps are what he sees; the surface he walks up is one ramp under them, because a
+                // CharacterBody3D capsule cannot climb a vertical riser of any real height
+                float run = Mathf.Max(nStep * depth, rise / Mathf.Tan(Mathf.DegToRad(28f)));
+                float ang = Mathf.Atan2(rise, run);
+                float slabLen = Mathf.Sqrt(run * run + rise * rise) + 0.10f;
+                var rbody = new StaticBody3D { Name = "DoorstepRamp", CollisionLayer = 1, CollisionMask = 0 };
+                var shape = new BoxShape3D { Size = new Vector3(wide, 0.18f, slabLen) };
+                var rc = new CollisionShape3D
+                {
+                    Shape = shape,
+                    Transform = new Transform3D(new Basis(Vector3.Right, ang), new Vector3(0, (floorTop + gDoor) * 0.5f - 0.09f, hd + run * 0.5f)),
+                };
+                rbody.AddChild(rc);
+                AddChild(rbody);
+                GD.Print($"OWSVSTEP {GetParent()?.Name} rise={rise:F3} steps={nStep} each={stepH:F3} ground={gDoor:F3} rampRun={run:F3} rampDeg={(ang * 180f / Mathf.Pi):F1}");
+            }
+            else GD.Print($"OWSVSTEP {GetParent()?.Name} rise={rise:F3} steps=0 (no rise to take)");
+        }
         {
             float gMax = float.MinValue;
             for (int i = 0; i <= 8; i++)
@@ -405,6 +479,50 @@ public partial class HouseInterior : Node3D
         if (!any) return false;
         hit = mi.GlobalTransform * (o + d * best);
         return (worldFrom.Y - hit.Y) <= maxDrop + 0.001f;
+    }
+
+    /// <summary>Nearest hit of an arbitrary ray against a mesh's own triangles, with the triangle's normal.</summary>
+    public static bool RayMeshAny(MeshInstance3D mi, Vector3 worldFrom, Vector3 worldDir, float maxDist, out Vector3 hit, out Vector3 normal)
+    {
+        hit = Vector3.Zero; normal = Vector3.Up;
+        if (mi?.Mesh == null) return false;
+        var inv = mi.GlobalTransform.AffineInverse();
+        var o = inv * worldFrom;
+        var d = (inv.Basis * worldDir).Normalized();
+        float best = float.MaxValue; Vector3 bestN = Vector3.Up; bool any = false;
+        for (int si = 0; si < mi.Mesh.GetSurfaceCount(); si++)
+        {
+            var arr = mi.Mesh.SurfaceGetArrays(si);
+            if (arr == null || arr.Count == 0) continue;
+            var vs = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            if (vs == null) continue;
+            var idx = arr[(int)Mesh.ArrayType.Index].AsInt32Array();
+            bool hasIdx = idx != null && idx.Length > 0;
+            int n = hasIdx ? idx.Length : vs.Length;
+            for (int i = 0; i + 2 < n; i += 3)
+            {
+                Vector3 a = vs[hasIdx ? idx[i] : i];
+                Vector3 b = vs[hasIdx ? idx[i + 1] : i + 1];
+                Vector3 c = vs[hasIdx ? idx[i + 2] : i + 2];
+                var e1 = b - a; var e2 = c - a;
+                var pv = d.Cross(e2);
+                float det = e1.Dot(pv);
+                if (Mathf.Abs(det) < 1e-7f) continue;
+                float invDet = 1f / det;
+                var tv = o - a;
+                float u = tv.Dot(pv) * invDet;
+                if (u < -1e-4f || u > 1.0001f) continue;
+                var qv = tv.Cross(e1);
+                float vv = d.Dot(qv) * invDet;
+                if (vv < -1e-4f || u + vv > 1.0001f) continue;
+                float tt = e2.Dot(qv) * invDet;
+                if (tt > 1e-4f && tt < best) { best = tt; any = true; bestN = e1.Cross(e2).Normalized(); }
+            }
+        }
+        if (!any || best > maxDist) return false;
+        hit = mi.GlobalTransform * (o + d * best);
+        normal = (mi.GlobalTransform.Basis * bestN).Normalized();
+        return true;
     }
 
     MeshInstance3D Panel(string name, Vector3 centre, Vector3 size, StandardMaterial3D mat, bool buriedBase = false)
