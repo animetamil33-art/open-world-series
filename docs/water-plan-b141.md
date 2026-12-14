@@ -64,3 +64,11 @@ Phase 1 therefore has two possible readings and they are not the same work:
 - (b) assertion fix: relax the probe to accept extra vertices that lie on the edge. That would make the check
   pass without changing the mesh, so it must not be counted as fixing the seam.
 Plan: (a). (b) only if (a) proves to move the water surface.
+
+## Where the topology fix goes (found, not yet done)
+The entrance is built in StructureField.Entrances.cs: a connector from FindEntrance() is turned into a ribbon by
+TrailRibbon(st, centre, connector, 0, connector.Count-1, ...) and its first row is the join edge. The probe's
+join filter collects 7 vertices there where the trail end has 3, so the fix is to make the entrance's first row
+emit the trail end's own three vertices (same count, same positions, same order) instead of a denser cross-section.
+Then the probe's `join.Length == 3` and the 0.001 m2 position test both hold, and no other water or terrain value
+changes.
