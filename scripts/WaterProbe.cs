@@ -360,6 +360,49 @@ public partial class WaterProbe : Node
             }
             using var im = Game.GetViewport().GetTexture().GetImage();
             im.SavePng("/downloads/b147-" + name + ".png");
+            // b148: name the mesh that owns each sampled point, so a colour is never argued about without the
+            // material that painted it. Highest geometry at the point wins, since that is nearest the camera.
+            void Owner(string label, float wx, float wz)
+            {
+                float gh = Gen10Terrain.Height(wx, wz), lvl2 = Gen10Terrain.WaterLevel(wx, wz);
+                float probeY = Mathf.Max(gh, lvl2) + 0.05f;
+                string bestName = "none", bestMat = "none"; float bestY = -1e9f;
+                void Walk2(Node n)
+                {
+                    if (n is MeshInstance3D mi && GodotObject.IsInstanceValid(mi) && mi.IsVisibleInTree() && mi.Mesh is ArrayMesh am2 && am2.GetSurfaceCount() > 0)
+                    {
+                        var box = mi.GlobalTransform * mi.GetAabb();
+                        if (wx >= box.Position.X - 1f && wx <= box.End.X + 1f && wz >= box.Position.Z - 1f && wz <= box.End.Z + 1f)
+                        {
+                            var vs = (Vector3[])am2.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex];
+                            var gt2 = mi.GlobalTransform;
+                            for (int i = 0; i < vs.Length; i += 2)
+                            {
+                                var w = gt2 * vs[i];
+                                float dx = w.X - wx, dz = w.Z - wz;
+                                if (dx * dx + dz * dz > 4f || w.Y > probeY + 0.6f || w.Y <= bestY) continue;
+                                bestY = w.Y;
+                                string chain = mi.Name;
+                                for (var q3 = mi.GetParent(); q3 != null && q3 != GetTree().Root && chain.Length < 70; q3 = q3.GetParent()) chain = q3.Name + "/" + chain;
+                                bestName = chain;
+                                var code = (mi.MaterialOverride as ShaderMaterial)?.Shader?.Code ?? "";
+                                bestMat = code.Contains("snowAmt") ? "TerrainShader"
+                                        : code.Contains("debug_green") ? "OceanShader"
+                                        : code.Contains("debug_red") ? "CarveShader"
+                                        : mi.MaterialOverride is StandardMaterial3D st2 ? $"Standard#{st2.AlbedoColor.ToHtml(false)}"
+                                        : mi.MaterialOverride == null ? "vertexColour" : "ShaderMaterial";
+                            }
+                        }
+                    }
+                    foreach (var ch in n.GetChildren()) Walk2(ch);
+                }
+                foreach (var ch in GetTree().Root.GetChildren()) Walk2(ch);
+                GD.Print($"OWSOWNER {name}/{label} at=({wx:F0},{wz:F0}) ground={gh:F2} level={lvl2:F2} owner={bestName} mat={bestMat} y={bestY:F2}");
+            }
+            var dir2 = (aim - p.Position).Normalized();
+            Owner("target", lx, lz);
+            Owner("ahead10", lx + dir2.X * 10f, lz + dir2.Z * 10f);
+            Owner("behind5", lx - dir2.X * 5f, lz - dir2.Z * 5f);
         }
         bool all = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsphase2all") >= 0;
         if (bestRiver < 9f) await Look(riverX, riverZ, 11f, 4.0f, "river");
