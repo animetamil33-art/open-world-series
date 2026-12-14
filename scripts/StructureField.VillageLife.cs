@@ -15,7 +15,7 @@ public partial class StructureField
         return true;
     }
 
-    Node3D VillageLife(Vector2 centre, ClusterKind kind, List<Vector2> huts, ulong key)
+    Node3D VillageLife(Vector2 centre, ClusterKind kind, List<Vector2> huts, ulong key, Vector2? stall = null)
     {
         var root=new Node3D {Name="VillageLife"};
         root.SetMeta("life_kind",(int)kind); root.SetMeta("life_huts",huts.ToArray());
@@ -90,6 +90,15 @@ public partial class StructureField
             while(usedRoles.Contains(ri))ri=(ri+1)%8;
             usedRoles.Add(ri);
             var role=RoleVillager.Roles[ri];
+            // b138: the merchant stands at his stall. The last villager of a village that has a stall is the
+            // merchant, and his loop is a short square in front of the counter instead of a wander.
+            if(stall.HasValue && i==2 && !usedRoles.Contains(System.Array.IndexOf(RoleVillager.Roles,"merchant")))
+            {
+                ri=System.Array.IndexOf(RoleVillager.Roles,"merchant");
+                role="merchant";
+                var s=stall.Value;var radial=s.LengthSquared()<.01f?Vector2.Right:s.Normalized();var across=new Vector2(-radial.Y,radial.X);
+                route=new[]{s-across*0.85f+radial*1.70f,s+across*0.85f+radial*1.70f,s+across*0.85f+radial*2.30f,s-across*0.85f+radial*2.30f};   // behind the counter, not inside it
+            }
             var built=RoleVillager.Build(role);
             if(built==null)continue;
             var villager=new RoleVillager{Name=$"Role_{role}",Origin=centre,Route=route,Player=player,Role=role,

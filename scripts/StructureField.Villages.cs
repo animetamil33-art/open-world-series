@@ -118,11 +118,11 @@ public partial class StructureField
         // on open ground because of the blades. Each one takes the first dry, level bearing it can find.
         float a0 = ((h >> 8) & 255UL) / 255f * Mathf.Tau;
         float a1 = a0 + 2.2f, a2 = a0 + 4.1f;
-        Extras(root, cx, cz, "market_stall", 4.8f, a0);
+        var stall = Extras(root, cx, cz, "market_stall", 4.8f, a0);
         Extras(root, cx, cz, "watchtower", 15.5f, a1);
         Extras(root, cx, cz, "windmill", 21.5f, a2);
         if (spots.Count > 0) root.AddChild(Path(cx, cz, spots, h));
-        root.AddChild(VillageLife(new Vector2(cx, cz), kind, spots, h));
+        root.AddChild(VillageLife(new Vector2(cx, cz), kind, spots, h, stall));
         return root;
     }
 
@@ -137,7 +137,7 @@ public partial class StructureField
     }
 
     /// <summary>b138: put one of his buildings out on the first dry, level bearing from the centre.</summary>
-    void Extras(Node3D root, float cx, float cz, string file, float radius, float angle)
+    Vector2? Extras(Node3D root, float cx, float cz, string file, float radius, float angle)
     {
         for (int t = 0; t < 6; t++)
         {
@@ -158,8 +158,9 @@ public partial class StructureField
             var holder = new Node3D { Position = new Vector3(ex - cx, lo - Sink, ez - cz), Rotation = new Vector3(0, -a + Mathf.Pi, 0) };
             holder.AddChild(VillageBuildings.Build(file, out _));
             root.AddChild(holder);
-            return;
+            return new Vector2(ex - cx, ez - cz);
         }
+        return null;
     }
 
     static ArrayMesh _lanternFrame;

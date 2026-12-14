@@ -1,0 +1,303 @@
+using Godot;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace OpenWorldSeries;
+
+/// <summary>b138: a village made of his buildings has to be walkable. Walls stop him, doorways let him through, the
+/// well does not swallow him, the mill blades do not block the path, nothing stands inside a wall, and he can walk
+/// from outside a village to the middle of it without leaving the ground.</summary>
+public partial class VillageCollisionProbe : Node
+{
+    public Main Game;
+    int passes, errors;
+    async Task F() => await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+    async Task P() => await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+    void Check(bool ok, string fact) { if (ok) passes++; else errors++; GD.Print($"OWSVCOL {(ok ? "PASS" : "FAIL")} {fact}"); }
+    static bool Has(string a) => System.Array.IndexOf(OS.GetCmdlineUserArgs(), a) >= 0;
+    async Task Shot(string name)
+    {
+        await F();
+        using var img = GetViewport().GetTexture().GetImage();
+        img.SavePng($"/downloads/b138-{name}.png");
+        GD.Print($"OWSVCOL SHOT {name}");
+    }
+
+    Player P_ => Game.PlayerNode;
+
+    /// <summary>Depth-first search by node name, so runtime-built nodes with no owner are still found.</summary>
+    static Node3D FindDeep(Node root, string name)
+    {
+        foreach (var c in root.GetChildren())
+        {
+            if (c is Node3D n && n.Name == name) return n;
+            var d = FindDeep(c, name);
+            if (d != null) return d;
+        }
+        return null;
+    }
+
+    /// <summary>Walk at a world point for a fixed number of frames, so the end point is where the world stopped him.</summary>
+    async Task<Vector3> WalkInto(Vector3 target, int frames)
+    {
+        var p = P_;
+        for (int i = 0; i < frames; i++)
+        {
+            float dx = target.X - p.Position.X, dz = target.Z - p.Position.Z;
+            if (Mathf.Sqrt(dx * dx + dz * dz) < 0.4f) break;
+            p.Yaw = Mathf.Atan2(dx, dz); p.MoveY = 1f; p.MoveX = 0f;
+            await P();
+        }
+        p.MoveY = 0f;
+        return p.Position;
+    }
+
+    /// <summary>Walk at a world point until he stops making progress or gets there.</summary>
+    async Task<Vector3> WalkAt(Vector3 target, int frames)
+    {
+        var p = P_;
+        float last = 1e9f;
+        for (int i = 0; i < frames; i++)
+        {
+            float dx = target.X - p.Position.X, dz = target.Z - p.Position.Z;
+            float d = Mathf.Sqrt(dx * dx + dz * dz);
+            if (d < 0.35f) break;
+            p.Yaw = Mathf.Atan2(dx, dz);          // MoveY=+1 walks along (sinYaw, cosYaw)
+            p.MoveY = 1f; p.MoveX = 0f;
+            await P();
+            if (Mathf.Abs(last - p.Position.DistanceTo(target)) < 0.004f && i > 12) break;   // stuck
+            last = p.Position.DistanceTo(target);
+        }
+        p.MoveY = 0f;
+        return p.Position;
+    }
+
+    public override async void _Ready()
+    {
+        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        Game.SetState(GameState.Game); Game.DropSpawnCover(); Game.CurrentWorld.clockRunning = false; Game.GameMinutes = 700;
+        var p = P_;
+
+        // find a square near the origin that actually carries a village in this world
+        float vx = 0, vz = 0; bool spot = false;
+        for (int i = -3; i <= 3 && !spot; i++)
+            for (int j = -3; j <= 3 && !spot; j++)
+                if (StructureField.ClusterSpot(i, j, out vx, out vz, out _, out _, out _, out _)) spot = true;
+        Check(spot, $"a village square exists near the origin: ({vx:F0},{vz:F0})");
+        Vector3 L(float x, float z, float y) => new(x - (float)WorldOrigin.X, y, z - (float)WorldOrigin.Z);
+        p.Position = L(vx, vz, Gen10Terrain.HeightD(vx, vz) + WorldSettings.EyeHeight);
+        for (int i = 0; i < 60; i++) { Game.Structs.Tick(p.Position, 1); if (i % 8 == 0) await F(); }
+        var allVillages = new System.Collections.Generic.List<Node3D>();
+        void CollectVillages(Node root)
+        {
+            foreach (var c in root.GetChildren())
+            {
+                if (c is Node3D n && n.Name == "Village") allVillages.Add(n);
+                CollectVillages(c);
+            }
+        }
+        CollectVillages(Game.Structs);
+        var village = allVillages.OrderBy(v => v.GlobalPosition.DistanceSquaredTo(p.Position)).FirstOrDefault();
+        GD.Print($"OWSVCOL INFO structs children={Game.Structs.GetChildCount()} villages={allVillages.Count} names=[{string.Join(",", Game.Structs.GetChildren().Select(c => c.Name.ToString()))}]");
+        Check(village != null, "a village streamed in at the chosen square");
+        if (village == null) { GD.Print("OWSVCOL SUMMARY passes=0 errors=1"); GetTree().Quit(1); return; }
+
+        Node3D Find(string name) => FindDeep(village, name);
+        var houses = new[] { "cottage", "family_house", "inn", "bakery", "blacksmith" }
+                     .Select(Find).Where(n => n != null).ToList();
+        var well = Find("well"); var mill = Find("windmill"); var tower = Find("watchtower"); var stall = Find("market_stall");
+        Check(houses.Count >= 2, $"his houses stand in the village: {houses.Count} of cottage, family_house, inn, bakery, blacksmith");
+        Check(well != null && mill != null && tower != null && stall != null, $"well={well != null} windmill={mill != null} watchtower={tower != null} stall={stall != null}");
+        Check(VillageBuildings.HasDoor("cottage") && houses.All(h => h.FindChild("Door", true, false) != null), "every house carries his door");
+
+        // ---- 1. the doorway lets him through ----
+        var house = houses[0];
+        float hw = 4.3f, hd = 4.1f;
+        if (house.GetChildren().OfType<Node3D>().FirstOrDefault() is { } modelRoot)
+        {
+            var box = new Aabb(); bool any = false;
+            foreach (var m in modelRoot.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            { if (m.Mesh == null) continue; var a = m.GetAabb(); box = any ? box.Merge(a) : a; any = true; }
+            if (any) { hw = box.Size.X * modelRoot.Scale.X; hd = box.Size.Z * modelRoot.Scale.Z; }
+        }
+        var doorFace = house.ToGlobal(new Vector3(0, 0, hd * 0.5f));
+        var outward = (doorFace - house.GlobalPosition); outward.Y = 0; outward = outward.Normalized();
+        var start = doorFace + outward * 3.2f;
+        p.Position = new Vector3(start.X, TerrainNoise.HeightAtFar(start.X, start.Z) + WorldSettings.EyeHeight, start.Z);
+        for (int i = 0; i < 8; i++) await P();
+        await WalkInto(house.GlobalPosition, 220);
+        var local = house.ToLocal(p.Position);
+        bool inside = Mathf.Abs(local.X) < hw * 0.5f - 0.3f && Mathf.Abs(local.Z) < hd * 0.5f - 0.3f;
+        GD.Print($"OWSVCOL INFO doorway walk ended local=({local.X:F2},{local.Z:F2}) house half=({hw * 0.5f:F2},{hd * 0.5f:F2})");
+        Check(inside, $"he walks in through the doorway and ends up inside the house: local=({local.X:F2},{local.Z:F2})");
+        var insideSpot = p.Position;
+
+        // ---- 2. a wall stops him ----
+        var wallFace = house.ToGlobal(new Vector3(hw * 0.5f, 0, 0));
+        var wallOut = (wallFace - house.GlobalPosition); wallOut.Y = 0; wallOut = wallOut.Normalized();
+        var wallStart = wallFace + wallOut * 4.5f;
+        p.Position = new Vector3(wallStart.X, TerrainNoise.HeightAtFar(wallStart.X, wallStart.Z) + WorldSettings.EyeHeight, wallStart.Z);
+        for (int i = 0; i < 8; i++) await P();
+        await WalkInto(house.GlobalPosition, 220);
+        var wallLocal = house.ToLocal(p.Position);
+        GD.Print($"OWSVCOL INFO wall walk ended local=({wallLocal.X:F2},{wallLocal.Z:F2}) wall at {hw * 0.5f:F2}");
+        float wallGap = Mathf.Abs(wallLocal.X) - hw * 0.5f;
+        Check(wallGap > 0.05f && wallGap < 1.2f,
+              $"the wall stops him pressed against it: he ended {wallGap:F2} m outside a wall at {hw * 0.5f:F2} m from the middle");
+        var wallSpot = p.Position;
+
+        // ---- 3. the well does not swallow him ----
+        var wc = well.GlobalPosition;
+        var wStart = wc + new Vector3(4.5f, 0, 4.5f);
+        p.Position = new Vector3(wStart.X, TerrainNoise.HeightAtFar(wStart.X, wStart.Z) + WorldSettings.EyeHeight, wStart.Z);
+        for (int i = 0; i < 8; i++) await P();
+        await WalkInto(wc, 220);
+        float wellDist = new Vector2(p.Position.X - wc.X, p.Position.Z - wc.Z).Length();
+        GD.Print($"OWSVCOL INFO well walk ended {wellDist:F2} m from the middle of the well");
+        Check(wellDist > 1.0f && wellDist < 2.2f, $"the well stops him at its rim: {wellDist:F2} m from its middle, never inside it");
+
+        // ---- 4. the mill blades do not block the path ----
+        var mc = mill.GlobalPosition;
+        var side = new Vector3(mc.X + 3.6f, 0, mc.Z - 9f);
+        var sideEnd = new Vector3(mc.X + 3.6f, 0, mc.Z + 9f);
+        p.Position = new Vector3(side.X, TerrainNoise.HeightAtFar(side.X, side.Z) + WorldSettings.EyeHeight, side.Z);
+        for (int i = 0; i < 8; i++) await P();
+        float travelled0 = p.Position.DistanceTo(side);
+        await WalkAt(sideEnd, 220);
+        float travelled = p.Position.DistanceTo(side);
+        GD.Print($"OWSVCOL INFO mill path walked {travelled:F1} m of 18 m, ending {new Vector2(p.Position.X - mc.X, p.Position.Z - mc.Z).Length():F1} m from the mill");
+        Check(travelled > 12f, $"the blades do not block the path past the mill: he walked {travelled:F1} m");
+
+        // ---- 5. nothing stands inside a wall ----
+        int actorsInside = 0, actors = 0;
+        var footprints = new System.Collections.Generic.List<(Node3D Node, float HalfX, float HalfZ)>();
+        foreach (var b in houses.Concat(new[] { well, mill, tower, stall }.Where(n => n != null)))
+        {
+            var m = b.GetChildren().OfType<Node3D>().FirstOrDefault(n => n.FindChildren("*", "MeshInstance3D", true, false).Count > 0);
+            if (m == null) continue;
+            var box = new Aabb(); bool any = false;
+            foreach (var mi in m.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+            { if (mi.Mesh == null) continue; var a = mi.GetAabb(); box = any ? box.Merge(a) : a; any = true; }
+            if (any) footprints.Add((b, box.Size.X * 0.5f * m.Scale.X, box.Size.Z * 0.5f * m.Scale.Z));
+        }
+        foreach (var actor in village.FindChildren("*", "", true, false).OfType<Node3D>())
+        {
+            if (actor is not (RoleVillager or VillageAnimal)) continue;
+            actors++;
+            foreach (var f in footprints)
+            {
+                var lp = f.Node.ToLocal(actor.GlobalPosition);
+                if (Mathf.Abs(lp.X) < f.HalfX && Mathf.Abs(lp.Z) < f.HalfZ) { actorsInside++; GD.Print($"OWSVCOL INFO inside {f.Node.Name} at local ({lp.X:F2},{lp.Z:F2}) half=({f.HalfX:F2},{f.HalfZ:F2})"); break; }
+            }
+        }
+        Check(actorsInside == 0, $"no villager or animal stands inside a building: {actorsInside} of {actors}");
+
+        // ---- 6. outside to the middle, on the ground the whole way ----
+        var centreNode = village.FindChild("well", true, false) as Node3D ?? house;
+        var cc = centreNode.GlobalPosition;
+        var approach = cc + new Vector3(20f, 0, 20f);
+        p.Position = new Vector3(approach.X, TerrainNoise.HeightAtFar(approach.X, approach.Z) + WorldSettings.EyeHeight, approach.Z);
+        for (int i = 0; i < 8; i++) await P();
+        bool airborne = false;
+        for (int i = 0; i < 400; i++)
+        {
+            float dx = cc.X - p.Position.X, dz = cc.Z - p.Position.Z;
+            if (Mathf.Sqrt(dx * dx + dz * dz) < 2.4f) break;
+            p.Yaw = Mathf.Atan2(dx, dz); p.MoveY = 1f;
+            await P();
+            if (!p.Grounded) airborne = true;
+        }
+        p.MoveY = 0f;
+        float ended = new Vector2(p.Position.X - cc.X, p.Position.Z - cc.Z).Length();
+        GD.Print($"OWSVCOL INFO walk-through ended {ended:F2} m from the middle, airborne={airborne}");
+        Check(ended < 3.2f && !airborne, $"he walks from outside the village to its middle without leaving the ground: {ended:F2} m from the middle");
+
+        // ---- frames ----
+        if (Has("--owsshot"))
+        {
+            p.SetProcess(false);
+            // village from above
+            var top = new Vector3(cc.X, TerrainNoise.HeightAtFar(cc.X, cc.Z) + 26f, cc.Z + 22f);
+            p.Position = top;
+            for (int i = 0; i < 8; i++) await F();
+            p.Cam.LookAt(new Vector3(cc.X, TerrainNoise.HeightAtFar(cc.X, cc.Z) + 2f, cc.Z));
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("village-above");
+
+            // the centre from the ground, with his well
+            var centreEye = cc + new Vector3(4.2f, 0, 4.2f);
+            p.Position = new Vector3(centreEye.X, TerrainNoise.HeightAtFar(centreEye.X, centreEye.Z) + WorldSettings.EyeHeight, centreEye.Z);
+            for (int i = 0; i < 8; i++) await F();
+            p.Cam.LookAt(cc + Vector3.Up * 0.9f);
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("village-centre");
+
+            // the windmill with its blades, standing in front of the blade side, far enough back to fit the whole mill
+            Node3D blades = null;
+            foreach (var n in mill.FindChildren("*", "", true, false).OfType<Node3D>())
+                if (n.Name.ToString().Contains("Blade")) { blades = n; break; }
+            var aim = blades != null ? blades.GlobalPosition : mill.GlobalPosition + Vector3.Up * 4.62f;
+            GD.Print($"OWSVCOL INFO windmill bladesNode={(blades != null)} aim={aim}");
+            var bladeDir = mill.GlobalTransform.Basis.Z; bladeDir.Y = 0;
+            bladeDir = bladeDir.LengthSquared() < 0.01f ? Vector3.Back : bladeDir.Normalized();
+            var millEye = aim + bladeDir * 12f;
+            p.Position = new Vector3(millEye.X, TerrainNoise.HeightAtFar(millEye.X, millEye.Z) + WorldSettings.EyeHeight, millEye.Z);
+            for (int i = 0; i < 8; i++) await F();
+            p.Cam.LookAt(aim);
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("windmill");
+
+            // the stall with the merchant at it
+            var sc = stall.GlobalPosition;
+            RoleVillager merchant = null;
+        foreach (var n in village.FindChildren("*", "", true, false).OfType<RoleVillager>())
+            if (n.Role == "merchant") { merchant = n; break; }
+            GD.Print($"OWSVCOL INFO merchant={(merchant != null)} distance={(merchant != null ? merchant.GlobalPosition.DistanceTo(sc) : -1f):F2} m from the stall");
+            Check(merchant != null && merchant.GlobalPosition.DistanceTo(sc) < 3.2f,
+                  $"the merchant stands at his stall: {(merchant == null ? "no merchant" : $"{merchant.GlobalPosition.DistanceTo(sc):F2} m away")}");
+            var stallEye = sc + new Vector3(3.4f, 0, 3.4f);
+            p.Position = new Vector3(stallEye.X, TerrainNoise.HeightAtFar(stallEye.X, stallEye.Z) + WorldSettings.EyeHeight, stallEye.Z);
+            for (int i = 0; i < 8; i++) await F();
+            p.Cam.LookAt(sc + Vector3.Up * 1.1f);
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("stall");
+
+            // him standing in the doorway with the door open, seen from outside so both he and the open leaf are in frame.
+            // his own camera normally culls layer 2 (head and hair), so widen it for these third-person frames
+            var drive = FindDeep(house, "DoorDrive") as VillageDoor;
+            drive?.SetProcess(false);
+            uint oldCull = p.Cam.CullMask;
+            p.Cam.CullMask = 0xFFFFFFFF;
+            drive?.Pose(0.9f);
+            var inDoor = house.ToGlobal(new Vector3(0, 0, hd * 0.5f - 0.35f));
+            p.Position = new Vector3(inDoor.X, TerrainNoise.HeightAtFar(inDoor.X, inDoor.Z) + WorldSettings.EyeHeight, inDoor.Z);
+            for (int i = 0; i < 10; i++) await F();
+            GD.Print($"OWSVCOL INFO house at {house.GlobalPosition} depth={hd:F2} him at {p.Position}");
+            p.Cam.GlobalPosition = house.ToGlobal(new Vector3(1.35f, 1.6f, hd * 0.5f + 3.0f));
+            p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.15f, hd * 0.5f - 0.2f)));
+            for (int i = 0; i < 10; i++) await F();
+            await Shot("doorway");
+
+            // the same doorway with the door shut behind him, seen from inside the house
+            drive?.Pose(0f);
+            p.Position = new Vector3(inDoor.X, TerrainNoise.HeightAtFar(inDoor.X, inDoor.Z) + WorldSettings.EyeHeight, inDoor.Z);
+            for (int i = 0; i < 6; i++) await F();
+            p.Cam.GlobalPosition = house.ToGlobal(new Vector3(1.15f, 1.7f, -hd * 0.5f + 1.2f));
+            p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.1f, hd * 0.5f)));
+            for (int i = 0; i < 10; i++) await F();
+            await Shot("door-closed");
+            p.Cam.CullMask = oldCull;
+
+            // pressed against a wall, looking along it so the wall reads as a wall
+            p.Position = wallSpot;
+            for (int i = 0; i < 8; i++) await F();
+            var tangent = house.GlobalTransform.Basis.Z;
+            p.Cam.LookAt(p.Position + tangent * 5f + Vector3.Up * -0.9f);
+            for (int i = 0; i < 8; i++) await F();
+            await Shot("wall");
+        }
+
+        GD.Print($"OWSVCOL SUMMARY passes={passes} errors={errors}");
+        GetTree().Quit(errors == 0 ? 0 : 1);
+    }
+}
