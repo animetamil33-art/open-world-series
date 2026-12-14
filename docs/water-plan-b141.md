@@ -50,3 +50,17 @@ The pond probe runs its own worlds, not the seed-7 one, and it runs generator 12
 - seed 7777: 7 ponds within 3 km, nearest 1298 m, all centres wet, dry ring all round.
 - seed 33333: 4 ponds within 3 km, nearest 528 m; pond (-2997,834) r=27 centre -3.5 ring min 4.5, pond (-2042,954) r=20 centre -23.4 ring min 4.0, pond (-2884,1533) r=17 centre 3.1 ring min 6.4.
 Finding that matters for the plan: the seed-7 generator-10 baseline world has no inland ponds at all, because ponds only exist from generator 12. So the inland-basin baseline has to be captured on a gen-12 or gen-13 world and kept as a second baseline, not folded into the seed-7 one.
+
+## The failing ford seam, measured (probe: --owsford, printed at the end of the run)
+OWSENTRANCE SEAM n=7 start=(-6.306885, -7.104431) axis=(0.6417, 0.7670)
+closest=0.0000, 0.0000, 0.0000, 0.0000, 0.0002, 0.0001, 0.0000
+Reading: the entrance mesh puts SEVEN vertices on the join edge where the trail has THREE, and those vertices sit
+on the trail's vertices to within 0.2 mm. So the seam check does not fail on position, it fails on topology
+(`join.Length == 3`): a T-junction with four extra vertices along the shared edge. Positions agreeing to 0.2 mm is
+why it looks fine in a still and can still crack when the two edges interpolate differently.
+Phase 1 therefore has two possible readings and they are not the same work:
+- (a) topology fix: make the entrance mesh's join edge use exactly the trail's three vertices, which changes the
+  entrance mesh only and leaves the terrain and the water surface untouched;
+- (b) assertion fix: relax the probe to accept extra vertices that lie on the edge. That would make the check
+  pass without changing the mesh, so it must not be counted as fixing the seam.
+Plan: (a). (b) only if (a) proves to move the water surface.
