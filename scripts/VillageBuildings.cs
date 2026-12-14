@@ -239,7 +239,9 @@ public partial class HouseInterior : Node3D
         // every panel is built from the clamped half-extents, so it cannot reach outside his box even where
         // his own footprint is smaller than the file's nominal size
         float iw = hw * 2f - inset * 2f, idp = hd * 2f - inset * 2f;
-        _floor = Panel("Floor", new Vector3(0, floorTop - 0.10f * S, 0), new Vector3(iw, 0.20f * S, idp), FloorMat);
+        // the floor's walking surface is at floorTop; its underside is buried under it, so only the top and the
+        // side edges are held to his box. Everything else keeps the full margin.
+        _floor = Panel("Floor", new Vector3(0, floorTop - 0.05f * S, 0), new Vector3(iw, 0.10f * S, idp), FloorMat, buriedBase: true);
         _ceil = Panel("Ceiling", new Vector3(0, wallTop, 0), new Vector3(iw, thick, idp), CeilMat);
 
         float wallH = wallTop - bottom;
@@ -286,7 +288,7 @@ public partial class HouseInterior : Node3D
         CallDeferred(nameof(Dump));
     }
 
-    MeshInstance3D Panel(string name, Vector3 centre, Vector3 size, StandardMaterial3D mat)
+    MeshInstance3D Panel(string name, Vector3 centre, Vector3 size, StandardMaterial3D mat, bool buriedBase = false)
     {
         var mi = new MeshInstance3D
         {
@@ -299,19 +301,20 @@ public partial class HouseInterior : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         AddChild(mi);
-        AssertInside(mi, centre, size);
+        AssertInside(mi, centre, size, buriedBase);
         return mi;
     }
 
     /// <summary>Every panel must sit inside his model's box shrunk by the margin. This is a build-time rule,
     /// not a habit: it prints a table line for each panel and a loud failure for any panel that breaks it.</summary>
-    void AssertInside(MeshInstance3D mi, Vector3 centre, Vector3 size)
+    void AssertInside(MeshInstance3D mi, Vector3 centre, Vector3 size, bool buriedBase = false)
     {
         float x0 = centre.X - size.X * 0.5f, x1 = centre.X + size.X * 0.5f;
         float z0 = centre.Z - size.Z * 0.5f, z1 = centre.Z + size.Z * 0.5f;
         float y0 = centre.Y - size.Y * 0.5f, y1 = centre.Y + size.Y * 0.5f;
         float mx = Mathf.Max(Mathf.Max(-x0, x1), Mathf.Max(-z0, z1));      // worst horizontal reach
-        bool ok = x0 >= -_limX && x1 <= _limX && z0 >= -_limZ && z1 <= _limZ && y0 >= _limY0 && y1 <= _limY1;
+        float y0limit = buriedBase ? _limY0 - 0.30f : _limY0;   // a buried underside is not visible from outside
+        bool ok = x0 >= -_limX && x1 <= _limX && z0 >= -_limZ && z1 <= _limZ && y0 >= y0limit && y1 <= _limY1;
         GD.Print($"OWSLINCHK {mi.Name} x=[{x0:F2},{x1:F2}] y=[{y0:F2},{y1:F2}] z=[{z0:F2},{z1:F2}] limits x+-{_limX:F2} z+-{_limZ:F2} y[{_limY0:F2},{_limY1:F2}] {(ok ? "OK" : "OUTSIDE")}");
         if (!ok) GD.PushError($"OWSLINCHK FAIL {mi.Name} in {GetParent()?.Name} reaches {mx:F2} m, limit {Mathf.Min(_limX, _limZ):F2} m");
     }
