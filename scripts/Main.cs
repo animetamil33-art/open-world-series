@@ -196,6 +196,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsdensity")>=0)AddChild(new DensityProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspersist")>=0)AddChild(new WorldPersistProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsboot")>=0)AddChild(new BootProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslist")>=0)AddChild(new WorldListProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrebase")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbsave")>=0||System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsrbload")>=0)AddChild(new RebaseProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbiomes")>=0)AddChild(new BiomeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetarget")>=0)AddChild(new TreeTargetProbe{Game=this});
@@ -1120,6 +1121,8 @@ public partial class Main : Node3D
             card.DetailsButton.Pressed+=()=>{Ui.WorldDetails.DialogText=$"{w.name}\nSeed: {w.seed}\n{info}\n\nSaved on this device. No data is changed here.";Ui.WorldDetails.PopupCentered(new Vector2I(420,210));};
             Ui.WorldsList.AddChild(card);
             if(!WorldPreview.HasPreview(w)) AddChild(new WorldPreviewRenderer{World=w,Target=card.PreviewImage});
+            // list-bottom-spacer: keep the last card clear of the fixed BACK / NEW WORLD row.
+            Ui.WorldsList.AddChild(new Control{Name="BottomSpacer",CustomMinimumSize=new Vector2(0,18),MouseFilter=Control.MouseFilterEnum.Ignore});
         }
     }
     private string _renameWorldId;
