@@ -359,8 +359,8 @@ public partial class VillageCollisionProbe : Node
             for (int i = 0; i < 25; i++) await F();
             p.SetProcess(false);
             p.Body.Visible = true;
-            p.Cam.GlobalPosition = house.ToGlobal(new Vector3(0.5f, 1.7f, hd + 6.0f));
-            p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.2f, hd)));
+            p.Cam.GlobalPosition = house.ToGlobal(new Vector3(hw * 1.05f, 1.80f, hd + 4.2f));
+            p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.00f, hd - 0.4f)));
             for (int i = 0; i < 8; i++) await F();
             await Shot("step-outside");
             p.Cam.GlobalPosition = house.ToGlobal(new Vector3(0.4f, 1.6f, hd + 2.2f));
@@ -369,11 +369,19 @@ public partial class VillageCollisionProbe : Node
             await Shot("step-doorway");
             p.Body.Visible = false;
             var walls = new (Vector3 local, Vector3 dir)[] { (new Vector3(0, 0, -hd), bz), (new Vector3(hw, 0, 0), bx), (new Vector3(0, 0, hd), -bz), (new Vector3(-hw, 0, 0), -bx) };
+            // the door wall is skipped: looking at it from inside shows the leaf, not a wall base
             var uphill = walls[0].local; float bestG = float.MinValue;
-            foreach (var w in walls) { var wp = house.ToGlobal(w.local); float g = TerrainNoise.HeightAtFar(wp.X, wp.Z); if (g > bestG) { bestG = g; uphill = w.local; } }
-            var upEye = house.ToGlobal(new Vector3(0, floorTopLocal + 0.32f, 0));
+            for (int wi = 0; wi < walls.Length; wi++)
+            {
+                if (wi == 2) continue;
+                var wp = house.ToGlobal(walls[wi].local);
+                float g = TerrainNoise.HeightAtFar(wp.X, wp.Z);
+                if (g > bestG) { bestG = g; uphill = walls[wi].local; }
+            }
+            GD.Print($"OWSVCOL INFO uphill wall local {uphill} ground {bestG:F2}");
+            var upEye = house.ToGlobal(new Vector3(0, floorTopLocal + 0.45f, 0));
             p.Cam.GlobalPosition = upEye;
-            p.Cam.LookAt(house.ToGlobal(new Vector3(uphill.X * 0.90f, floorTopLocal + 0.08f, uphill.Z * 0.90f)));
+            p.Cam.LookAt(house.ToGlobal(new Vector3(uphill.X * 0.88f, floorTopLocal + 0.05f, uphill.Z * 0.88f)));
             for (int i = 0; i < 8; i++) await F();
             await Shot("step-uphill");
             p.Body.Visible = true;

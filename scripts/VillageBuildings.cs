@@ -226,8 +226,8 @@ public partial class HouseInterior : Node3D
 
     // CullMode Front: only the inward face of each panel is drawn, so nothing of the lining can ever be
     // seen from outside the house, however his own panels sit.
-    static readonly StandardMaterial3D WallMat = new() { AlbedoColor = new Color("b59a7d"), Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Front };
-    static readonly StandardMaterial3D CeilMat = new() { AlbedoColor = new Color("97806a"), Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Front };
+    static readonly StandardMaterial3D WallMat = new() { AlbedoColor = new Color("b59a7d"), Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Front  };
+    static readonly StandardMaterial3D CeilMat = new() { AlbedoColor = new Color("97806a"), Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Front  };
     // the floor is clipped inside the lining walls, so it cannot leak; it stays double-sided so it always
     // reads as wood from above, whichever face the camera happens to catch
     static readonly StandardMaterial3D FloorMat = new() { AlbedoColor = new Color("7a5433"), Roughness = 0.9f };
@@ -317,6 +317,14 @@ public partial class HouseInterior : Node3D
             Position = new Vector3(0, floorTop - 0.10f * S, 0),
         });
         AddChild(floorBody);
+        {
+            float gMax = float.MinValue;
+            for (int i = 0; i <= 8; i++)
+                for (int j = 0; j <= 8; j++)
+                    gMax = Mathf.Max(gMax, Ground(GlobalPosition.X + ((i / 8f) - 0.5f) * W, GlobalPosition.Z + ((j / 8f) - 0.5f) * D));
+            var fw = _floor.ToGlobal(_floor.Position);
+            GD.Print($"OWSFLR {GetParent()?.Name} floorTop={floorTop:F3} groundMax={gMax:F3} floorWorldY={fw.Y:F3} base={GlobalPosition.Y:F3} clear={(floorTop - (gMax - GlobalPosition.Y)):F3} visible={_floor.Visible} layers={_floor.Layers} fillY={_fill.Position.Y:F2}");
+        }
 
         _fill = new OmniLight3D
         {
