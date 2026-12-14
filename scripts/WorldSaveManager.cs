@@ -34,6 +34,7 @@ public static class WorldSaveManager
         public int? stick { get; set; }
         public int? health { get; set; }
         public float? hunger { get; set; }
+        public int? cookedMeats { get; set; }
         public List<string> picked { get; set; }
         public List<string> structures { get; set; } // optional: placed house pieces as "type,ix,iz,r"; older saves omit it
         public bool? axe { get; set; }

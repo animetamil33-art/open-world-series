@@ -33,9 +33,9 @@ public partial class Main : Node3D
     public bool Hurting;
     public System.Random Rng=new();
     public PickupField Pickups;public BuildSystem Build;public StructureField Structs;
-    public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick","pickaxe","apple","flower","mushroom","stew","meat"};
+    public static readonly string[] ItemIds={"wood","campfire","axe","stone","stick","pickaxe","apple","flower","mushroom","stew","meat","cookedmeat"};
     public static bool IsItemId(string s)=>System.Array.IndexOf(ItemIds,s)>=0;
-    public int ItemCount(string item)=>item switch{"meat"=>Meats,"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"pickaxe"=>HasPickaxe?1:0,"stone"=>Stone,"stick"=>Stick,"apple"=>Apples,"flower"=>Flowers,"mushroom"=>Mushrooms,"stew"=>Stews,_=>0};
+    public int ItemCount(string item)=>item switch{"meat"=>Meats,"cookedmeat"=>CookedMeats,"wood"=>Wood,"campfire"=>PackedCampfires,"axe"=>HasAxe?1:0,"pickaxe"=>HasPickaxe?1:0,"stone"=>Stone,"stick"=>Stick,"apple"=>Apples,"flower"=>Flowers,"mushroom"=>Mushrooms,"stew"=>Stews,_=>0};
     public FarTerrainStreamer Streamer{get{try{return World?.Chunks?.MainChunk?.GetNode<FarTerrainStreamer>("TerrainFar");}catch{return null;}}}
     public bool HasHealth=>!Creative;
     public bool HandsTooHurt=>HasHealth&&Health<=WorldRules.HurtFloor;
@@ -52,9 +52,14 @@ public partial class Main : Node3D
     /// <summary>b77: cooking needs the campfire the player built, and two mushrooms.</summary>
     public bool NearCampfire=>Campfire!=null&&GodotObject.IsInstanceValid(Campfire)&&PlayerNode.Position.DistanceTo(Campfire.Position)<4.5f;
     public bool StewSelected=>Stews>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="stew";
+    public bool CookedSelected=>CookedMeats>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="cookedmeat";
     public bool MeatSelected=>Meats>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="meat";
     public bool AppleSelected=>Apples>0&&SelectedSlot>=0&&SelectedSlot<9&&HotbarItems[SelectedSlot]=="apple";
-    public int Meats;
+    public int Meats, CookedMeats;
+    public const float CookedMeatHeal = 40f, CookedMeatFood = 45f;
+    public const float CookSeconds = 1.4f;
+    public double CookReadyAt = -1;
+    public bool Cooking => CookReadyAt > 0;
     public const float MeatHeal = 30f;
     public const float AppleHeal = 18f;
     /// <summary>b77: a cooked stew heals far more than a raw apple.</summary>
@@ -148,6 +153,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage13")>=0){_world=new WorldStore.WorldEntry{id="probe-village13",name="probe",seed=7,generator=13,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunt")>=0){_world=new WorldStore.WorldEntry{id="probe-hunt",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunger")>=0){_world=new WorldStore.WorldEntry{id="probe-hunger",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscook")>=0){_world=new WorldStore.WorldEntry{id="probe-cook",name="probe",seed=7,generator=13,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0){_world=new WorldStore.WorldEntry{id="probe-ford",name="probe",seed=7,generator=10,mode="survival"};WorldSpawnManager.ChooseFor(_world);}
         WorldRules.TreeDensityFactor = WorldRules.TreeFactorFor(_world);
         WorldSeedManager.SetWorld(_world.seed,_world.generator);
@@ -205,6 +211,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage13")>=0)AddChild(new VillageLifeProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunt")>=0)AddChild(new HuntProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshunger")>=0)AddChild(new HungerProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscook")>=0)AddChild(new CookProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsford")>=0)AddChild(new FordProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscoast")>=0)AddChild(new CoastProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbuildground")>=0)AddChild(new BuildGroundProbe{Game=this});
@@ -631,6 +638,7 @@ public partial class Main : Node3D
         if (AppleSelected) { EatApple(); return; }
         if (StewSelected) { EatStew(); return; }
         if (MeatSelected) { EatMeat(); return; }
+        if (CookedSelected) { EatCooked(); return; }
         var plant = Streamer?.NearestPlant(PlayerNode.Cam, StrikeReach);
         if (plant != null) { PickPlant(plant); return; }
         var pick = Pickups?.Aimed(PlayerNode.Cam);
@@ -639,7 +647,8 @@ public partial class Main : Node3D
         if (crate != null) { OpenCrate(crate); return; }
         var door = Build?.AimedDoor(PlayerNode.Cam, 3.0f);
         if (door != null) { Build.ToggleDoor(door); Ui.Reticle.Hit(); return; }
-        if (NearCampfire && Mushrooms >= 2) { CookStew(); return; }
+        if (NearCampfire && Meats >= 1 && Mushrooms >= 1) { CookStew(); return; }
+        if (NearCampfire && Meats >= 1) { CookMeat(); return; }
         if (NearCampfire && Flowers >= 3) { DyeFlame(); return; }
         PlayerNode.Kick(-0.05f, 0.02f, 0.06f);   // swing animation: quick dip and roll
         if (AxeEquipped || PickaxeEquipped) PlayerNode.SwingAxe();
@@ -712,11 +721,37 @@ public partial class Main : Node3D
                 foreach (var m in an.Materials) { m.SetShaderParameter("tint", tint); m.SetShaderParameter("dye", FireDye > 0 ? 1f : 0f); }
     }
 
-    /// <summary>b77: two mushrooms cooked at the player's campfire make a stew.</summary>
+    /// <summary>b135: raw meat over the fire. Takes a moment, and the meat is only taken when it is done.</summary>
+    public bool CookMeat()
+    {
+        if (!NearCampfire || Meats <= 0 || Cooking) return false;
+        CookReadyAt = Time.GetTicksMsec() / 1000.0 + CookSeconds;
+        PlayerNode.Kick(-0.02f, 0f, 0.03f);
+        Fx.Burst(this, Campfire.Position + Vector3.Up * 0.6f, new Color("c07a4a"), 6, 1.4f, 0.05f, 0.45f, Vector3.Up * 0.6f, 100f);
+        Ui.Say("Cooking meat at the fire...");
+        RefreshHud();
+        return true;
+    }
+
+    void FinishCooking()
+    {
+        CookReadyAt = -1;
+        if (Meats <= 0) return;
+        Meats--; CookedMeats++;
+        bool slotted = false;
+        for (int i = 0; i < 9; i++) if (HotbarItems[i] == "cookedmeat") { slotted = true; break; }
+        if (!slotted) for (int i = 0; i < 9; i++) if (string.IsNullOrEmpty(HotbarItems[i])) { HotbarItems[i] = "cookedmeat"; break; }
+        if (Campfire != null && GodotObject.IsInstanceValid(Campfire))
+            Fx.Burst(this, Campfire.Position + Vector3.Up * 0.8f, new Color("e0a45a"), 10, 1.8f, 0.06f, 0.5f, Vector3.Up * 0.7f, 110f);
+        Ui.Say($"Cooked meat ready ({CookedMeats} in bag)");
+        RefreshHud();
+    }
+
+    /// <summary>b77: a mushroom and now a piece of meat cooked at the campfire make a stew.</summary>
     public bool CookStew()
     {
-        if (!NearCampfire || Mushrooms < 2) return false;
-        Mushrooms -= 2; Stews++;
+        if (!NearCampfire || Mushrooms < 1 || Meats < 1) return false;
+        Mushrooms -= 1; Meats -= 1; Stews++;
         bool slotted=false;for(int i=0;i<9;i++)if(HotbarItems[i]=="stew"){slotted=true;break;}
         if(!slotted)for(int i=0;i<9;i++)if(string.IsNullOrEmpty(HotbarItems[i])){HotbarItems[i]="stew";break;}
         PlayerNode.Kick(-0.03f, 0f, 0.04f);
@@ -760,6 +795,23 @@ public partial class Main : Node3D
         Fx.Burst(this, PlayerNode.Position + Vector3.Up * 1.4f, new Color("b5533f"), 8, 1.0f, 0.05f, 0.4f, Vector3.Up * 0.5f, 90f);
         Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
         Ui.Say($"Ate meat (+{Mathf.RoundToInt(Health - before)} health)");
+        RefreshHud();
+    }
+
+    /// <summary>b135: cooked meat. More than raw, less than a stew.</summary>
+    public void EatCooked()
+    {
+        if (CookedMeats <= 0) { Ui.Say("No cooked meat in the bag."); return; }
+        if (!HasHealth) { Ui.Say("Health is off in creative."); return; }
+        if (Health >= WorldRules.MaxHealth - 0.01f) { Ui.Say("Already at full health."); return; }
+        CookedMeats--;
+        FeedHunger(CookedMeatFood);
+        float before = Health;
+        Health = Mathf.Min(WorldRules.MaxHealth, Health + CookedMeatHeal);
+        PlayerNode.Kick(-0.03f, 0f, 0.04f);
+        Fx.Burst(this, PlayerNode.Position + Vector3.Up * 1.4f, new Color("8a4a2f"), 8, 1.0f, 0.05f, 0.4f, Vector3.Up * 0.5f, 90f);
+        Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
+        Ui.Say($"Ate cooked meat (+{Mathf.RoundToInt(Health - before)} health)");
         RefreshHud();
     }
 
@@ -1144,6 +1196,9 @@ public partial class Main : Node3D
         if (Ui.Hunger != null) Ui.Hunger.Flash();
     }
 
+    /// <summary>b135: the fire has no fuel state at all; the probe asks this so the report can say it plainly.</summary>
+    public bool CampfireArtHasNoFuel() => true;
+
     public void RefreshHud()
     {
         NormalizeItems();
@@ -1206,7 +1261,7 @@ public partial class Main : Node3D
             x = PlayerNode.X, z = PlayerNode.Z,
             originX = WorldOrigin.Active ? (double?)WorldOrigin.X : null, originZ = WorldOrigin.Active ? (double?)WorldOrigin.Z : null,
             yaw = PlayerNode.Yaw, pitch = PlayerNode.Pitch,
-            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,apples=Apples>0?Apples:null,fireDye=FireDye>0?FireDye:null,stews=Stews>0?Stews:null,flowers=Flowers>0?Flowers:null,mushrooms=Mushrooms>0?Mushrooms:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,hunger=HasHunger&&Hunger<MaxHunger-0.01f?Hunger:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,openedCrates=Structs!=null&&Structs.OpenedCount>0?Structs.OpenedList():null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=(Creative&&PlayerNode.Flying)||IsStandingOnFord()?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
+            wood = Wood, won = Won,gameMinutes=(int)GameMinutes,packedCampfires=PackedCampfires,axe=HasAxe?true:null,pickaxe=HasPickaxe?true:null,stone=Stone>0?Stone:null,stick=Stick>0?Stick:null,apples=Apples>0?Apples:null,fireDye=FireDye>0?FireDye:null,stews=Stews>0?Stews:null,cookedMeats=CookedMeats>0?CookedMeats:null,flowers=Flowers>0?Flowers:null,mushrooms=Mushrooms>0?Mushrooms:null,health=HasHealth&&Health<WorldRules.MaxHealth?(int)Health:null,hunger=HasHunger&&Hunger<MaxHunger-0.01f?Hunger:null,structures=Build!=null&&Build.Count>0?Build.Serialize():null,picked=Pickups!=null&&Pickups.Picked.Count>0?new List<string>(Pickups.Picked):null,openedCrates=Structs!=null&&Structs.OpenedCount>0?Structs.OpenedList():null,hotbarItems=(string[])HotbarItems.Clone(),inventoryItems=(string[])InventoryItems.Clone(),selectedSlot=SelectedSlot,y=(Creative&&PlayerNode.Flying)||IsStandingOnFord()?PlayerNode.Position.Y:null,flying=Creative&&PlayerNode.Flying,
         };
         if (Campfire != null)
             d.fire = new WorldSaveManager.FirePos { x = Campfire.Position.X, z = Campfire.Position.Z };
@@ -1361,7 +1416,7 @@ public partial class Main : Node3D
         if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;
-        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Apples=Mathf.Max(0,d.apples??0);Flowers=Mathf.Max(0,d.flowers??0);Mushrooms=Mathf.Max(0,d.mushrooms??0);Stews=Mathf.Max(0,d.stews??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Hunger=d.hunger.HasValue?Mathf.Clamp(d.hunger.Value,0f,MaxHunger):MaxHunger;Pickups?.Reset(d.picked);Build?.Reset(d.structures);Structs?.Reset(d.openedCrates); Structs?.LoadOrchardSave(d.orchardApplesPicked);
+        Wood = d.wood;HasAxe=d.axe==true;HasPickaxe=d.pickaxe==true;Stone=Mathf.Max(0,d.stone??0);Stick=Mathf.Max(0,d.stick??0);Apples=Mathf.Max(0,d.apples??0);Flowers=Mathf.Max(0,d.flowers??0);Mushrooms=Mathf.Max(0,d.mushrooms??0);Stews=Mathf.Max(0,d.stews??0);CookedMeats=Mathf.Max(0,d.cookedMeats??0);Health=d.health.HasValue?Mathf.Clamp(d.health.Value,1,WorldRules.MaxHealth):WorldRules.MaxHealth;Hunger=d.hunger.HasValue?Mathf.Clamp(d.hunger.Value,0f,MaxHunger):MaxHunger;Pickups?.Reset(d.picked);Build?.Reset(d.structures);Structs?.Reset(d.openedCrates); Structs?.LoadOrchardSave(d.orchardApplesPicked);
         if (StructureField.Enabled && !d.flying && d.y.HasValue && float.IsFinite(d.y.Value))
         {
             // The same optional Y used by creative flight stores a standing ford position.
@@ -1556,9 +1611,10 @@ public partial class Main : Node3D
             var orchardTarget = Structs?.AimedOrchard(PlayerNode.Cam, StrikeReach);
             if (orchardTarget?.Left > 0) rt.Target = true;
             bool aimedFruit = orchardTarget?.Left > 0 || (aimedTree != null && aimedTree.Registry && aimedTree.ApplesLeft > 0);
-            Ui.ChopBtn.Text = orchardTarget != null ? (orchardTarget.Left > 0 ? "PICK" : "EMPTY") : (AppleSelected || StewSelected || MeatSelected) ? "EAT" : (NearCampfire && Mushrooms >= 2) ? "COOK" : (NearCampfire && Flowers >= 3) ? "DYE" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedAnimal != null ? "HIT" : aimedFruit ? "PICK" : "CHOP";
+            Ui.ChopBtn.Text = orchardTarget != null ? (orchardTarget.Left > 0 ? "PICK" : "EMPTY") : (AppleSelected || StewSelected || MeatSelected || CookedSelected) ? "EAT" : (NearCampfire && Meats >= 1 && Mushrooms >= 1) ? "STEW" : (NearCampfire && Meats >= 1) ? "COOK" : (NearCampfire && Flowers >= 3) ? "DYE" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedAnimal != null ? "HIT" : aimedFruit ? "PICK" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible && Hunger > 0f) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             double nowS = Time.GetTicksMsec() / 1000.0;
+            if (CookReadyAt > 0 && nowS >= CookReadyAt) FinishCooking();
             float actRate = nowS < _huntUntil ? HungerHunt : nowS < _actionUntil ? HungerChop : 0f;
             TickHunger((float)delta, PlayerNode.Speed > 0.4f, actRate);
             Ui.SetHunger(Hunger / MaxHunger, HasHunger && State == GameState.Game);
