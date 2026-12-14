@@ -8,13 +8,15 @@ namespace OpenWorldSeries;
 public partial class BiomeMixProbe : Node
 {
     public Main Game;
+    static int ArgGen(){ foreach(var a in OS.GetCmdlineUserArgs()) if(a.StartsWith("--owsgen=")) return int.Parse(a.Substring(9)); return 10; }
 
     public override void _Ready()
     {
         foreach (var (seed, sx, sz) in new[] { (424242, -96f, -2842f), (7777, 2330f, -3156f), (33333, -2551f, 551f) })
         {
             var origin = new Vector2(sx, sz);   // spawn reported by the game's own create flow
-            WorldSeedManager.SetWorld(seed, 10);
+            int gen = ArgGen();
+            WorldSeedManager.SetWorld(seed, gen);
 
             const float step = 10f, length = 3000f;
             var segs = new List<(string biome, float from, float to)>();
@@ -32,7 +34,7 @@ public partial class BiomeMixProbe : Node
                 if (b != cur) { if (cur != null) segs.Add((cur, segStart, d)); cur = b; segStart = d; }
             }
             segs.Add((cur, segStart, length));
-            GD.Print($"OWSMIX seed={seed} spawn=({origin.X:F0},{origin.Y:F0}) steps={steps} segments={segs.Count} hMin={hMin:F1} hMax={hMax:F1} slopeMax={slopeMax:F2} waterSteps={wet}");
+            GD.Print($"OWSMIX gen={gen} seed={seed} spawnHeight={Gen10Terrain.Height(origin.X,origin.Y):F1} spawn=({origin.X:F0},{origin.Y:F0}) steps={steps} segments={segs.Count} hMin={hMin:F1} hMax={hMax:F1} slopeMax={slopeMax:F2} waterSteps={wet}");
             foreach (var s in segs.Take(14)) GD.Print($"OWSMIX seed={seed} seg {s.biome} {s.from:F0}m..{s.to:F0}m");
             var firstChange = segs.Count > 1 ? segs[1].from : -1f;
             GD.Print($"OWSMIX seed={seed} firstChangeAt={firstChange:F0}m walkSecondsAt7mps={(firstChange / 7f):F0}s");
