@@ -1,4 +1,5 @@
 using Godot;
+using System.Threading.Tasks;
 
 namespace OpenWorldSeries;
 
@@ -193,6 +194,50 @@ public partial class WaterProbe : Node
         await Settle();
         await Frames(6);
         Shot("water-shore");
+
+        // b147 phase 2: one frame per water type, plus a grazing shot along a shoreline.
+        {
+            float Extent(float lx, float lz)
+            {
+                int wet = 0, n = 0;
+                for (float dz = -12f; dz <= 12f; dz += 6f)
+                    for (float dx = -12f; dx <= 12f; dx += 6f)
+                    { n++; if (Gen10Terrain.WetD(lx + dx, lz + dz)) wet++; }
+                return wet / (float)n;
+            }
+            float bestLake = -1f, bestRiver = 9f, lakeX = 0, lakeZ = 0, riverX = 0, riverZ = 0, coastX = 0, coastZ = 0;
+            bool haveCoast = false;
+            for (float dz = -420f; dz <= 420f; dz += 10f)
+                for (float dx = -420f; dx <= 420f; dx += 10f)
+                {
+                    float lx = best.X + dx, lz = best.Y + dz;
+                    if (!Gen10Terrain.WetD(lx, lz)) continue;
+                    float e = Extent(lx, lz);
+                    if (e >= 0.85f && e > bestLake) { bestLake = e; lakeX = lx; lakeZ = lz; }
+                    if (e <= 0.30f && e < bestRiver) { bestRiver = e; riverX = lx; riverZ = lz; }
+                    float lvl = Gen10Terrain.WaterLevel(lx, lz);
+                    if (!haveCoast && lvl < WorldSettings.WaterY + 0.9f) { haveCoast = true; coastX = lx; coastZ = lz; }
+                }
+            GD.Print($"OWSWATER2 sites lake=({lakeX:F0},{lakeZ:F0}) extent={bestLake:F2} river=({riverX:F0},{riverZ:F0}) extent={bestRiver:F2} coast=({coastX:F0},{coastZ:F0}) found={haveCoast}");
+            async Task Look(float lx, float lz, float dist, float height, string name)
+            {
+                float lvl = Gen10Terrain.WaterLevel(lx, lz);
+                var dir = new Vector2(0.8f, 0.6f).Normalized();
+                p.Position = Local(lx + dir.X * dist, lvl + height, lz + dir.Y * dist);
+                p.Cam.LookAt(Local(lx, lvl, lz));
+                Game.DropSpawnCover();
+                await Settle();
+                await Frames(6);
+                using var im = Game.GetViewport().GetTexture().GetImage();
+                im.SavePng("/downloads/b147-" + name + ".png");
+                GD.Print($"OWSWATER2 {name} cam=({p.Position.X:F1},{p.Position.Y:F1},{p.Position.Z:F1}) target=({lx:F0},{lvl:F2},{lz:F0})");
+            }
+            if (bestRiver < 9f) await Look(riverX, riverZ, 11f, 4.0f, "river");
+            if (bestLake > 0f) await Look(lakeX, lakeZ, 16f, 6.0f, "lake");
+            if (bestLake > 0f) await Look(lakeX, lakeZ, 7f, 1.7f, "pond");
+            if (haveCoast) await Look(coastX, coastZ, 13f, 5.0f, "coast");
+            if (bestRiver < 9f) await Look(riverX, riverZ, 9f, 1.6f, "shore-grazing");
+        }
 
         bool ok = found && wetCells > 40 && maxDepth > 0.3 && maxDepth < Gen10Terrain.BedDepth + 0.15 && isolated * 20 < wetCells && waterNodes > 0;
         GD.Print($"OWSWATER PASS checks water={found} wetCells={wetCells} depthBounded={maxDepth < Gen10Terrain.BedDepth + 0.15} connected={isolated * 20 < wetCells} meshes={waterNodes > 0} ok={ok}");
