@@ -327,7 +327,22 @@ public partial class VillageCollisionProbe : Node
             p.Cam.GlobalPosition = inEye;
             p.Cam.LookAt(inEye + new Vector3(0.25f, -3f, 0.6f));
             for (int i = 0; i < 8; i++) await F();
+            {
+                HouseInterior hi3 = null;
+                foreach (var n in house.FindChildren("*", "HouseInterior", true, false)) { hi3 = n as HouseInterior; break; }
+                var fill = hi3?.GetNodeOrNull<OmniLight3D>("Fill");
+                float ftw = hi3 != null ? hi3.ToGlobal(new Vector3(0, hi3.FloorTop, 0)).Y : -999f;
+                GD.Print($"OWSFLRCAM {house.Name} lin={(hi3 != null)} camY={p.Cam.GlobalPosition.Y:F3} floorTopWorld={ftw:F3} camMinusFloor={(p.Cam.GlobalPosition.Y - ftw):F3} camCull={p.Cam.CullMask} fill={(fill != null)} energy={(fill != null ? fill.LightEnergy : 0f):F2} range={(fill != null ? fill.OmniRange : 0f):F2} fillVis={(fill != null && fill.Visible)}");
+            }
             await Shot("interior-floor");
+            // lining only: his own meshes are layer 1, our panels are layer 3, so his slabs can be hidden alone
+            var hidden = new System.Collections.Generic.List<MeshInstance3D>();
+            foreach (var n in house.FindChildren("*", "MeshInstance3D", true, false))
+                if (n is MeshInstance3D m && m.Layers == 1u) { m.Visible = false; hidden.Add(m); }
+            for (int i = 0; i < 6; i++) await F();
+            await Shot("interior-floor-nohis");
+            foreach (var m in hidden) m.Visible = true;
+            for (int i = 0; i < 4; i++) await F();
 
             p.Body.Visible = true;
 
