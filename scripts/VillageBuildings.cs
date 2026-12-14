@@ -174,9 +174,9 @@ public partial class VillageDoor : Node3D
         float half = (axis == 0 ? sz.X : axis == 1 ? sz.Y : sz.Z) * 0.5f;
         var size = sz * 0.94f;
         var pos = c;
-        if (axis == 0) { size.X = 0.02f; pos.X = c.X + sign * (half + 0.01f); }
-        else if (axis == 1) { size.Y = 0.02f; pos.Y = c.Y + sign * (half + 0.01f); }
-        else { size.Z = 0.02f; pos.Z = c.Z + sign * (half + 0.01f); }
+        if (axis == 0) { size.X = 0.02f; pos.X = c.X + sign * (half + 0.06f); }
+        else if (axis == 1) { size.Y = 0.02f; pos.Y = c.Y + sign * (half + 0.06f); }
+        else { size.Z = 0.02f; pos.Z = c.Z + sign * (half + 0.06f); }
 
         // cross-check only: the ray from inside the room should land on that same face, within 5 cm
         MeshInstance3D leafMesh = leaf as MeshInstance3D;
@@ -195,24 +195,6 @@ public partial class VillageDoor : Node3D
                 GD.Print($"OWSLEAF {model.Name} ray-vs-box gap={gap:F3} {(gap > 0.05f ? "DISAGREE" : "agree")} hit=({hitW.X:F2},{hitW.Y:F2},{hitW.Z:F2}) face=({faceW.X:F2},{faceW.Y:F2},{faceW.Z:F2})");
             }
             else GD.Print($"OWSLEAF {model.Name} ray missed (box placement stands)");
-        }
-        // diagnostic: a second panel on the opposite face, so a frame shows which side of his leaf is the room
-        {
-            var pos2 = c;
-            if (axis == 0) pos2.X = c.X - sign * (half + 0.05f);
-            else if (axis == 1) pos2.Y = c.Y - sign * (half + 0.05f);
-            else pos2.Z = c.Z - sign * (half + 0.05f);
-            leaf.AddChild(new MeshInstance3D
-            {
-                Name = "LeafFaceB",
-                Mesh = new BoxMesh { Size = size, Material = VillageBuildings.LeafFaceMat },
-                Layers = 1u | (1u << 1),
-                Position = pos2,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            });
-            if (axis == 0) pos.X = c.X + sign * (half + 0.05f);
-            else if (axis == 1) pos.Y = c.Y + sign * (half + 0.05f);
-            else pos.Z = c.Z + sign * (half + 0.05f);
         }
         leaf.AddChild(new MeshInstance3D
         {

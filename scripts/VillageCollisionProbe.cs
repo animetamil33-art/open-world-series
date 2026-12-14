@@ -310,6 +310,34 @@ public partial class VillageCollisionProbe : Node
                 else GD.Print($"OWSLEAFSCREEN {house.Name} Door node is {(leafNode == null ? "missing" : leafNode.GetType().Name)}");
             }
             await Shot("door-closed");
+            {
+                var root = house.GetParent();
+                foreach (var n in root.FindChildren("*", "MeshInstance3D", true, false))
+                {
+                    if (n is not MeshInstance3D m3 || m3.Mesh == null) continue;
+                    var a = m3.GlobalTransform * m3.GetAabb();
+                    float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        var corner = a.Position + new Vector3(((k & 1) != 0) ? a.Size.X : 0f, ((k & 2) != 0) ? a.Size.Y : 0f, ((k & 4) != 0) ? a.Size.Z : 0f);
+                        var sp3 = p.Cam.UnprojectPosition(corner);
+                        x0 = Mathf.Min(x0, sp3.X); x1 = Mathf.Max(x1, sp3.X); y0 = Mathf.Min(y0, sp3.Y); y1 = Mathf.Max(y1, sp3.Y);
+                    }
+                    if (x1 < 560f || x0 > 810f || y1 < 80f || y0 > 490f) continue;
+                    var mm = m3.Mesh.GetSurfaceCount() > 0 ? m3.Mesh.SurfaceGetMaterial(0) as StandardMaterial3D : null;
+                    GD.Print($"OWSOCC {m3.Name} rect x=[{x0:F0},{x1:F0}] y=[{y0:F0},{y1:F0}] layers={m3.Layers} mat={(mm == null ? "none/other" : mm.AlbedoColor.ToHtml())} unshaded={(mm != null && mm.ShadingMode == BaseMaterial3D.ShadingModeEnum.Unshaded)} transp={(mm != null ? mm.Transparency.ToString() : "-")} prio={(mm != null ? mm.RenderPriority : 0)} shadow={m3.CastShadow}");
+                }
+                var img = GetViewport().GetTexture().GetImage();
+                int skyish = 0, tot = 0;
+                for (int yy = 300; yy < 620; yy += 2)
+                    for (int xx = 400; xx < 900; xx += 2)
+                    {
+                        tot++;
+                        var px = img.GetPixel(xx, yy);
+                        if (px.B > px.R + 0.12f && px.B > 0.50f) skyish++;
+                    }
+                GD.Print($"OWSSKY door-closed skyish={skyish} of {tot} sampled (x400-900 y300-620)");
+            }
             p.Cam.CullMask = oldCull;
 
             // from the middle of a house he walks at a wall and stops inside it
