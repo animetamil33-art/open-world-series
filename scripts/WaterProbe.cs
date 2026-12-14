@@ -360,6 +360,7 @@ public partial class WaterProbe : Node
                     {
                         string chain = mi.Name;
                         for (var q2 = mi.GetParent(); q2 != null && q2 != GetTree().Root && chain.Length < 90; q2 = q2.GetParent()) chain = q2.Name + "/" + chain;
+                        if (chain.Contains("Player/") || chain.StartsWith("Player")) return;
                         float wx = c.X + (float)WorldOrigin.X, wz = c.Z + (float)WorldOrigin.Z;
                         rows.Add((d, chain, c.Y, sz.Length(), Gen10Terrain.WetD(wx, wz)));
                     }
@@ -372,6 +373,14 @@ public partial class WaterProbe : Node
             GD.Print($"OWSFLOAT near={rows.Count} wet={wetCount} radius=150m");
             for (int i = 0; i < Mathf.Min(18, rows.Count); i++)
                 GD.Print($"OWSFLOAT d={rows[i].d:F1}m wet={rows[i].wet} y={rows[i].y:F2} size={rows[i].size:F2} {rows[i].chain}");
+            var groups = new System.Collections.Generic.Dictionary<string, int>();
+            foreach (var r in rows)
+            {
+                var parts = r.chain.Split('/');
+                string g = parts.Length >= 2 ? parts[0] + "/" + parts[1] : parts[0];
+                groups[g] = groups.TryGetValue(g, out var v) ? v + 1 : 1;
+            }
+            foreach (var kv in groups) if (kv.Value >= 3) GD.Print($"OWSFLOAT group {kv.Key} count={kv.Value}");
         }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsdiag") >= 0 && bestRiver < 9f)
         {
