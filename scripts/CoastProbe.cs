@@ -140,10 +140,32 @@ public partial class CoastProbe : Node
                         if (mi.MaterialOverride is ShaderMaterial sm)
                         {
                             mat = sm.Shader?.ResourcePath is { Length: > 0 } rp ? rp : "ShaderMaterial(inline)";
-                            foreach (var u in new[] { "shallow", "coastal_color", "albedo" })
+                            foreach (var u in new[] { "shallow", "mid", "deep", "coastal_color", "albedo" })
                             {
                                 var v = sm.GetShaderParameter(u);
                                 if (v.VariantType == Variant.Type.Color) { var c = v.AsColor(); col += $" {u}=#{c.ToHtml(false)}"; }
+                                else if (v.VariantType == Variant.Type.Vector3)
+                                {
+                                    var w3 = v.AsVector3();
+                                    var c3 = new Color(w3.X, w3.Y, w3.Z);
+                                    col += $" {u}=#{c3.ToHtml(false)}(linear)";
+                                }
+                            }
+                            // the sheet's own geometry at this point: nearest vertex in XZ and its height there
+                            if (mi.Mesh is ArrayMesh am && am.GetSurfaceCount() > 0)
+                            {
+                                var arr = am.SurfaceGetArrays(0);
+                                var verts = (Vector3[])arr[(int)Mesh.ArrayType.Vertex];
+                                var uvs = (Vector2[])arr[(int)Mesh.ArrayType.TexUV];
+                                float best = 1e9f; int bi = -1;
+                                for (int i = 0; i < verts.Length; i++)
+                                {
+                                    float dx = verts[i].X - (float)(x - WorldOrigin.X), dz = verts[i].Z - (float)(z - WorldOrigin.Z);
+                                    float d2 = dx * dx + dz * dz;
+                                    if (d2 < best) { best = d2; bi = i; }
+                                }
+                                if (bi >= 0)
+                                    col += $" nearestVertex=({verts[bi].X + (float)WorldOrigin.X:F1},{verts[bi].Y:F2},{verts[bi].Z + (float)WorldOrigin.Z:F1}) distXZ={Mathf.Sqrt(best):F1}m uvY={(uvs.Length > bi ? uvs[bi].Y : -1f):F3} verts={verts.Length}";
                             }
                         }
                         else if (mi.MaterialOverride is StandardMaterial3D st) { mat = "StandardMaterial3D"; col = $" albedo=#{st.AlbedoColor.ToHtml(false)}"; }
