@@ -223,8 +223,8 @@ public partial class WaterProbe : Node
         }
         float bestLake = -1f, bestRiver = 9f, lakeX = 0, lakeZ = 0, riverX = 0, riverZ = 0, coastX = 0, coastZ = 0;
         bool haveCoast = false;
-        for (float dz = -600f; dz <= 600f; dz += 25f)
-            for (float dx = -600f; dx <= 600f; dx += 25f)
+        for (float dz = -1700f; dz <= 1700f; dz += 40f)
+            for (float dx = -1700f; dx <= 1700f; dx += 40f)
             {
                 if (!Gen10Terrain.WetD(dx, dz)) continue;
                 float e = Extent(dx, dz);

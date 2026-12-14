@@ -43,7 +43,11 @@ void fragment(){
  vec3 wn=normalize(vec3((-cos(ph1)*k1.x-cos(ph2)*k2.x-cos(ph3)*k3.x*0.7)*amp, 1.0, (-cos(ph1)*k1.y-cos(ph2)*k2.y-cos(ph3)*k3.y*0.7)*amp));
  if(!FRONT_FACING) wn=-wn;
  NORMAL=normalize((VIEW_MATRIX*vec4(wn,0.0)).xyz);
- float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),6.0);c=mix(c,vec3(0.86,0.94,0.97),f*0.55);
+ // b147: the fresnel is gated by distance as well as angle, so only water far from the camera takes the
+ // sky tint. Near water keeps its own colour instead of going milky across the whole frame.
+ float f=pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),6.0);
+ float far=smoothstep(45.0,260.0,length(VERTEX));
+ c=mix(c,vec3(0.86,0.94,0.97),f*0.30*far);
  float band=1.0-smoothstep(0.03,0.22,d);
  float wash=0.55+0.45*sin(wp.x*0.55+wp.y*0.41-TIME*1.3);
  c=mix(c,vec3(1.0,1.0,1.0),band*(0.62+0.38*wash));
