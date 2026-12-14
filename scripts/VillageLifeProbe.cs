@@ -40,7 +40,7 @@ public partial class VillageLifeProbe : Node
         if (animals.Length > 0 && animals[0].Anim != null)
         {
             var a0 = animals[0];
-            var bone = a0.FindChildren("*", "Node3D", true, false).OfType<Node3D>().FirstOrDefault(n => n.Name.ToString().StartsWith("Head"))
+            var bone = a0.FindChildren("*", "Node3D", true, false).OfType<Node3D>().FirstOrDefault(n => n.Name.ToString().StartsWith("LegFL"))
                        ?? a0.FindChildren("*", "Node3D", true, false).OfType<Node3D>().FirstOrDefault(n => n.Name.ToString().StartsWith("Leg"));
             if (bone != null)
             {
@@ -49,7 +49,13 @@ public partial class VillageLifeProbe : Node
                 var wa = a0.Anim.GetAnimation("Walk");
                 GD.Print($"OWSANIMPROOF {a0.Name} animPath={a0.Anim.GetPath()} root={a0.Anim.RootNode} bonePath={bone.GetPath()} track0={(wa != null && wa.GetTrackCount() > 0 ? wa.TrackGetPath(0).ToString() : "none")} tracks={wa?.GetTrackCount()}");
                 a0.Anim.Play("Walk");
-                GD.Print($"OWSANIMPROOF {a0.Name} afterPlay current={a0.Anim.CurrentAnimation} playing={a0.Anim.IsPlaying()}");
+                a0.Anim.Seek(0.10, true);
+                var s1 = bone.Rotation;
+                a0.Anim.Seek(0.55, true);
+                var s2 = bone.Rotation;
+                a0.Anim.Seek(0.95, true);
+                var s3 = bone.Rotation;
+                GD.Print($"OWSANIMPROOF {a0.Name} seekA={s1} seekB={s2} seekC={s3} deltaAB={s1.DistanceTo(s2):F4} deltaAC={s1.DistanceTo(s3):F4}");
                 a0.Anim.Seek(0.0, true);
                 for (int i = 0; i < 25; i++) await F();
                 var mid = bone.Rotation;
@@ -59,6 +65,33 @@ public partial class VillageLifeProbe : Node
                 a0.SetProcess(true);
             }
             else GD.Print($"OWSANIMPROOF {a0.Name} no leg node found");
+        }
+        // frames: a hen and a goat mid-stride, with the clip seeked to a walking pose
+        {
+            var cam = new Camera3D { Fov = 45f };
+            AddChild(cam);
+            cam.MakeCurrent();
+            foreach (var want in new[] { "Hen", "Goat", "Cow" })
+            {
+                var a = animals.FirstOrDefault(x => x.Name.ToString().StartsWith(want));
+                if (a == null || a.Anim == null) continue;
+                a.SetProcess(false);
+                a.Anim.Play("Walk");
+                a.Anim.Seek(0.55, true);
+                var at = a.GlobalPosition;
+                var dir = new Vector3(0.7f, 0f, 0.7f).Normalized();
+                cam.GlobalPosition = at + dir * 2.6f + Vector3.Up * 1.15f;
+                cam.LookAt(at + Vector3.Up * 0.55f);
+                for (int i = 0; i < 8; i++) await F();
+                a.Anim.Seek(0.55, true);
+                for (int i = 0; i < 2; i++) await F();
+                var img = GetViewport().GetTexture().GetImage();
+                var path = $"/downloads/b142-{want.ToLower()}-walk.png";
+                img.SavePng(path);
+                GD.Print($"OWSANIMFRAME {want} saved={path} size={img.GetWidth()}x{img.GetHeight()}");
+                a.SetProcess(true);
+            }
+            cam.QueueFree();
         }
         var kind=(StructureField.ClusterKind)(int)root.GetMeta("life_kind");
         var huts=root.GetMeta("life_huts").AsVector2Array().ToList();

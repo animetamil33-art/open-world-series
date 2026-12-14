@@ -101,7 +101,6 @@ void fragment(){ ALBEDO = COLOR.rgb; }
             // his tracks are baked with the file's root name ("cottage/Door"), but the instance is renamed when it is
             // added (cottage2, well3 ...), so every path misses. Resolve from the model root and strip the leading
             // segment wherever the full path is missing and the tail exists. His files are untouched.
-            info.Anim.RootNode = info.Anim.GetPathTo(node);
             int fixedT = 0, totalT = 0;
             foreach (var an in info.Anim.GetAnimationList())
             {

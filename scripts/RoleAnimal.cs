@@ -42,35 +42,10 @@ public partial class RoleAnimal : Node3D
         if (scene == null) return Placeholder(species, file);
         var node = scene.Instantiate<Node3D>();
         var player = node.GetNodeOrNull<AnimationPlayer>("AnimationPlayer") ?? FindAnim(node);
-        if (player != null)
-        {
-            // his tracks are written "hen/WingL" from the model root, but the player sits inside the model, so its
-            // default root ("..") resolves to the inner node and every track path misses. Point it at the model root.
-            player.RootNode = player.GetPathTo(node);
-            // his tracks are written "hen/WingL": the file's own root name is baked into the path, but on import the
-            // parts sit directly under the model root, so every path misses. Strip the leading root segment where
-            // the full path does not exist and the tail does. His files are untouched; only the runtime is repointed.
-            int fixedTracks = 0, totalTracks = 0;
-            foreach (var an in player.GetAnimationList())
-            {
-                var a = player.GetAnimation(an);
-                if (a == null) continue;
-                for (int t = 0; t < a.GetTrackCount(); t++)
-                {
-                    totalTracks++;
-                    var str = a.TrackGetPath(t).ToString();
-                    int slash = str.LastIndexOf('/');
-                    if (slash <= 0) continue;
-                    var rootChk = player.GetNodeOrNull(player.RootNode);
-                    if (rootChk != null && rootChk.GetNodeOrNull(str) != null) continue;   // already resolves as a path
-                    var tail = str.Substring(slash + 1);
-                    if (node.FindChild(tail, true, false) == null) continue;
-                    a.TrackSetPath(t, new NodePath(tail));
-                    fixedTracks++;
-                }
-            }
-            GD.Print($"OWSANIMROOT {file} node={node.Name} rootNode={player.RootNode} tracksFixed={fixedTracks}/{totalTracks}");
-        }
+        // Godot renames an instantiated root when a sibling already has that name (cow_white becomes cow_white2),
+        // and his untouched animation tracks are written from the file's own root name. Inside our Role_<species>
+        // wrapper that name is free, so put it back and every track resolves exactly as he wrote it.
+        node.Name = file;
         var box = new Aabb(); bool any = false;
         foreach (var mi in node.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
         {
@@ -102,6 +77,33 @@ void fragment(){ ALBEDO = COLOR.rgb; }
         var wrapper = new Node3D { Name = $"Role_{species}" };
         wrapper.AddChild(node);
         if (player != null) { player.GetParent().RemoveChild(player); wrapper.AddChild(player); }
+        if (player != null)
+        {
+            // his tracks are written root/part ("cow_brown/LegFL") but the imported file nests the root once more,
+            // so the real path is root/root/part. Repoint each track at the node's actual path from the player's
+            // root, after the reparent so the path is computed against the tree the player really lives in.
+            var rootN = player.GetNodeOrNull(player.RootNode);
+            int fixedT = 0, totalT = 0;
+            if (rootN != null)
+                foreach (var an in player.GetAnimationList())
+                {
+                    var a = player.GetAnimation(an);
+                    if (a == null) continue;
+                    for (int t = 0; t < a.GetTrackCount(); t++)
+                    {
+                        totalT++;
+                        var str = a.TrackGetPath(t).ToString();
+                        if (rootN.GetNodeOrNull(str) != null) continue;
+                        int slash = str.LastIndexOf('/');
+                        var leaf = slash > 0 ? str.Substring(slash + 1) : str;
+                        var target = node.FindChild(leaf, true, false) as Node;
+                        if (target == null) continue;
+                        a.TrackSetPath(t, rootN.GetPathTo(target));
+                        fixedT++;
+                    }
+                }
+            GD.Print($"OWSANIMTREE {file} rootNode={player.RootNode} tracks={fixedT}/{totalT}");
+        }
         anim = player;
         return wrapper;
     }
