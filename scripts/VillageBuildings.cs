@@ -323,7 +323,7 @@ public partial class HouseInterior : Node3D
                 for (int j = 0; j <= 8; j++)
                     gMax = Mathf.Max(gMax, Ground(GlobalPosition.X + ((i / 8f) - 0.5f) * W, GlobalPosition.Z + ((j / 8f) - 0.5f) * D));
             var fw = _floor.ToGlobal(_floor.Position);
-            GD.Print($"OWSFLR {GetParent()?.Name} floorTop={floorTop:F3} groundMax={gMax:F3} floorWorldY={fw.Y:F3} base={GlobalPosition.Y:F3} clear={(floorTop - (gMax - GlobalPosition.Y)):F3} visible={_floor.Visible} layers={_floor.Layers} fillY={_fill.Position.Y:F2}");
+            GD.Print($"OWSFLR {GetParent()?.Name} floorTop={floorTop:F3} groundMax={gMax:F3} floorWorldY={fw.Y:F3} base={GlobalPosition.Y:F3} clear={(floorTop - (gMax - GlobalPosition.Y)):F3} visible={_floor.Visible} layers={_floor.Layers} fillY={Mathf.Min(1.7f * S, wallTop - 0.35f * S):F2}");
         }
 
         _fill = new OmniLight3D
