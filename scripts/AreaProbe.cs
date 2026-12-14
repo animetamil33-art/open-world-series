@@ -19,7 +19,7 @@ public partial class AreaProbe : Node
             WorldSeedManager.SetWorld(seed, gen);
             WorldOrigin.Reset();
             int water = 0, beach = 0, beachDry = 0, n = 0; var counts = new Dictionary<string,int>(); var hs = new List<float>();
-            float hMin = 999f, hMax = -999f, slopeMax = 0f;
+            float hMin = 999f, hMax = -999f, slopeMax = 0f, coastSlopeMax = 0f;
             const float step = 40f; const int half = 50;
             for (int i = -half; i < half; i++)
                 for (int j = -half; j < half; j++)
@@ -35,7 +35,7 @@ public partial class AreaProbe : Node
                     hs.Add(h); hMin = Mathf.Min(hMin, h); hMax = Mathf.Max(hMax, h); slopeMax = Mathf.Max(slopeMax, slope);
                     n++;
                 }
-            GD.Print($"OWSAREA gen={gen} seed={seed} samples={n} waterPct={(100f*water/n):F1} beachPct={(100f*beach/n):F1} beachDryPct={(100f*beachDry/n):F1} hMin={hMin:F1} hMax={hMax:F1} slopeMax={slopeMax:F2} biomes={counts.Count}");
+            GD.Print($"OWSAREA gen={gen} seed={seed} samples={n} waterPct={(100f*water/n):F1} beachPct={(100f*beach/n):F1} beachDryPct={(100f*beachDry/n):F1} hMin={hMin:F1} hMax={hMax:F1} slopeMax={slopeMax:F2} coastSlopeMax={coastSlopeMax:F2} biomes={counts.Count}");
             hs.Sort(); string pc = ""; foreach (int q in new[]{5,10,20,25,30,40,50,70}) pc += $" p{q}={hs[hs.Count*q/100]:F1}";
             GD.Print($"OWSPCT gen={gen} seed={seed}{pc}");
             foreach (var kv in counts) if (kv.Value * 100f / n >= 1f) GD.Print($"OWSAREA gen={gen} seed={seed} {kv.Key}={(100f*kv.Value/n):F1}%");

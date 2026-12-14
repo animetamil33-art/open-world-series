@@ -63,12 +63,16 @@ public static class Gen10Terrain
     public static double Mask(double x, double z)
     {
         double lvl = Level(x, z);
-        double land = S((lvl - 1.4) / 3.0);
-        // b131: a pond is water even where the coast gate would exclude a channel
+        // b132: from gen 13 a channel survives the beach band and dies only where the ground is
+        // under the sea plane, so a river can reach the sea instead of stopping short of it
+        bool mouth = WorldSeedManager.GeneratorVersion >= Gen13Mouth;
+        double land = mouth ? S((lvl - WorldSettings.WaterY - 0.1) / 1.2) : S((lvl - 1.4) / 3.0);
         double pond = PondCover(x, z);
         if (land <= 0) return pond;
-        double big = Channel(x, z, 1150, 2201, 20.0);
-        double small = Channel(x, z, 410, 2207, 12.0) * 0.85;
+        // and the channel opens out as it nears the sea, so it ends as a mouth and not a pipe
+        double open = mouth ? 1.0 + 0.5 * S((0.9 - (lvl - WorldSettings.WaterY)) / 0.9) : 1.0;
+        double big = Channel(x, z, 1150, 2201, 20.0 * open);
+        double small = Channel(x, z, 410, 2207, 12.0 * open) * 0.85;
         double lake = S((N(x, z, 380.0, 2213) - 0.760) / 0.012) * S((14 - lvl) / 5);
         double ch = Math.Max(Math.Max(big, small), lake) * land;
         return Math.Max(ch, pond);
@@ -94,7 +98,10 @@ public static class Gen10Terrain
     {
         double cover = PondAt(x, z, out double surface);
         if (cover > 0) return surface;
-        return Level(x, z) - DryBelow - BankDrop;
+        double lvl = Level(x, z) - DryBelow - BankDrop;
+        // b132: the surface stops at the sea plane, so river and sea meet at one height
+        if (WorldSeedManager.GeneratorVersion >= Gen13Mouth) lvl = Math.Max(lvl, WorldSettings.WaterY);
+        return lvl;
     }
 
     public static float WaterLevel(float x, float z) => (float)SurfaceLevel(x + WorldOrigin.X, z + WorldOrigin.Z);
@@ -162,6 +169,7 @@ public static class Gen10Terrain
     public const double Gen12PondChance = 0.5;
     public const double Gen12PondMinR = 15.0;
     public const double Gen12PondMaxR = 34.0;
+    public const int Gen13Mouth = 13;
     public const double Gen12PondRimDrop = 0.6;
     public const double Gen12PondDeep = 1.8;
     public const double Gen12PondDryAbove = 2.5;
