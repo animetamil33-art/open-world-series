@@ -291,6 +291,24 @@ public partial class VillageCollisionProbe : Node
             p.Cam.GlobalPosition = house.ToGlobal(new Vector3(1.15f, 1.7f, -hd * 0.5f + 1.2f));
             p.Cam.LookAt(house.ToGlobal(new Vector3(0, 1.1f, hd * 0.5f)));
             for (int i = 0; i < 10; i++) await F();
+            {
+                // where his Door node actually is on screen in this frame, so the black region can be matched
+                // to a node instead of assumed to be one
+                var leafNode = house.FindChild("Door", true, false) as Node3D;
+                if (leafNode is MeshInstance3D lm && lm.Mesh != null)
+                {
+                    var bb = lm.GetAabb();
+                    float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        var corner = bb.Position + new Vector3(((k & 1) != 0) ? bb.Size.X : 0f, ((k & 2) != 0) ? bb.Size.Y : 0f, ((k & 4) != 0) ? bb.Size.Z : 0f);
+                        var sp2 = p.Cam.UnprojectPosition(lm.GlobalTransform * corner);
+                        x0 = Mathf.Min(x0, sp2.X); x1 = Mathf.Max(x1, sp2.X); y0 = Mathf.Min(y0, sp2.Y); y1 = Mathf.Max(y1, sp2.Y);
+                    }
+                    GD.Print($"OWSLEAFSCREEN {house.Name} doorRect x=[{x0:F0},{x1:F0}] y=[{y0:F0},{y1:F0}] in {p.Cam.GlobalPosition}");
+                }
+                else GD.Print($"OWSLEAFSCREEN {house.Name} Door node is {(leafNode == null ? "missing" : leafNode.GetType().Name)}");
+            }
             await Shot("door-closed");
             p.Cam.CullMask = oldCull;
 
