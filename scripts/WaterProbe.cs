@@ -343,6 +343,36 @@ public partial class WaterProbe : Node
         }
         bool all = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsphase2all") >= 0;
         if (bestRiver < 9f) await Look(riverX, riverZ, 11f, 4.0f, "river");
+        // b147: what is actually sitting in and around the river near the shot. Small meshes only, nearest
+        // first, each with whether the ground under it is a wet cell.
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsfloats") >= 0)
+        {
+            var cam = p.Position;
+            var rows = new System.Collections.Generic.List<(float d, string chain, float y, float size, bool wet)>();
+            void Scan(Node n)
+            {
+                if (n is MeshInstance3D mi && GodotObject.IsInstanceValid(mi) && mi.IsVisibleInTree() && !mi.Name.ToString().StartsWith("Far_"))
+                {
+                    var c = mi.GlobalPosition;
+                    var sz = mi.GetAabb().Size;
+                    float d = cam.DistanceTo(c);
+                    if (d < 150f && sz.Length() < 14f && sz.Length() > 0.2f)
+                    {
+                        string chain = mi.Name;
+                        for (var q2 = mi.GetParent(); q2 != null && q2 != GetTree().Root && chain.Length < 90; q2 = q2.GetParent()) chain = q2.Name + "/" + chain;
+                        float wx = c.X + (float)WorldOrigin.X, wz = c.Z + (float)WorldOrigin.Z;
+                        rows.Add((d, chain, c.Y, sz.Length(), Gen10Terrain.WetD(wx, wz)));
+                    }
+                }
+                foreach (var ch in n.GetChildren()) Scan(ch);
+            }
+            foreach (var ch in GetTree().Root.GetChildren()) Scan(ch);
+            rows.Sort((a, b) => a.d.CompareTo(b.d));
+            int wetCount = rows.FindAll(r => r.wet).Count;
+            GD.Print($"OWSFLOAT near={rows.Count} wet={wetCount} radius=150m");
+            for (int i = 0; i < Mathf.Min(18, rows.Count); i++)
+                GD.Print($"OWSFLOAT d={rows[i].d:F1}m wet={rows[i].wet} y={rows[i].y:F2} size={rows[i].size:F2} {rows[i].chain}");
+        }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsdiag") >= 0 && bestRiver < 9f)
         {
             WaterSurface.SetDebugRed(true);
