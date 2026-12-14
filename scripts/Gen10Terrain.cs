@@ -145,7 +145,66 @@ public static class Gen10Terrain
         return b + Gen11LandLift * t * keep;
     }
 
-    public static float HeightD(double x, double z)
+    // ---- Generator 12: ponds. Water you find on land, away from the sea. ----
+    public const double Gen12PondCell = 640.0;
+    public const double Gen12PondChance = 0.5;
+    public const double Gen12PondMinR = 15.0;
+    public const double Gen12PondMaxR = 34.0;
+    public const double Gen12PondBottom = -2.2;
+    public const double Gen12PondDryAbove = 2.5;
+    public const double Gen12PondLowLand = 9.0;
+
+    public static double Hash01(long a, long b, long salt)
+    {
+        unchecked
+        {
+            ulong h = (ulong)(a * 374761393L + b * 668265263L + salt * 1442695040888963407L);
+            h ^= h >> 33; h *= 0xff51afd7ed558ccdUL; h ^= h >> 33;
+            return (h & 0xFFFFFFUL) / (double)0x1000000UL;
+        }
+    }
+
+    /// <summary>The pond site this cell would place, if any. Shared by the height field and the probes.</summary>
+    public static bool PondSite(long cx, long cz, out double px, out double pz, out double r)
+    {
+        long seed = WorldSeedManager.Current;
+        px = pz = r = 0;
+        if (Hash01(cx, cz, seed + 7) > Gen12PondChance) return false;
+        px = (cx + 0.15 + 0.7 * Hash01(cx, cz, seed + 11)) * Gen12PondCell;
+        pz = (cz + 0.15 + 0.7 * Hash01(cx, cz, seed + 13)) * Gen12PondCell;
+        r = Gen12PondMinR + (Gen12PondMaxR - Gen12PondMinR) * Hash01(cx, cz, seed + 17);
+        return true;
+    }
+
+    static float ApplyPonds(float h, double x, double z)
+    {
+        if (WorldSeedManager.GeneratorVersion < 12) return h;
+        double sea = WorldSettings.WaterY;
+        double cellX = Math.Floor(x / Gen12PondCell), cellZ = Math.Floor(z / Gen12PondCell);
+        float result = h;
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                long cx = (long)cellX + dx, cz = (long)cellZ + dz;
+                if (!PondSite(cx, cz, out double px, out double pz, out double r)) continue;
+                double ddx = x - px, ddz = z - pz;
+                double d = Math.Sqrt(ddx * ddx + ddz * ddz);
+                if (d >= r) continue;
+                float site = HeightNoPond(px, pz);
+                if (site < sea + Gen12PondDryAbove || site > sea + Gen12PondLowLand) continue;
+                double t = 1.0 - d / r;
+                double sm = t * t * (3.0 - 2.0 * t);
+                double carved = result - (result - Gen12PondBottom) * sm;
+                if (carved < result) result = (float)carved;
+            }
+        return result;
+    }
+
+    public static float HeightD(double x, double z) => ApplyPonds(HeightNoPond(x, z), x, z);
+
+    public static float HeightNoPondPublic(double x, double z) => HeightNoPond(x, z);
+
+    static float HeightNoPond(double x, double z)
     {
         double baseHeight = Base(x, z);
         if (WorldSeedManager.GeneratorVersion >= 11) baseHeight = LiftLow(baseHeight);
