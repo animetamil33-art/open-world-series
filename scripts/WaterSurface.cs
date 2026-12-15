@@ -103,6 +103,7 @@ void fragment(){
     // draw call, no per-frame CPU work, and the width grows with view distance in the vertex shader so the
     // band still reads at the coast instead of thinning to a hairline.
     private static int _foamQuads;
+    private static bool _surfaceReported;
     private static ShaderMaterial _foamRiver, _foamLake, _foamSea;
 
     public static int FoamQuads => _foamQuads;
@@ -164,6 +165,16 @@ void fragment(){
         if (fs == null || !hasFoam) return am;
         am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fs.CommitToArrays());
         am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, FoamMat(kind));
+        if (!_surfaceReported)
+        {
+            _surfaceReported = true;
+            for (int i = 0; i < am.GetSurfaceCount(); i++)
+            {
+                var code = (am.SurfaceGetMaterial(i) as ShaderMaterial)?.Shader?.Code ?? "";
+                string which = code.Contains("debug_red") ? "water" : code.Contains("base_width") ? "foam" : "unknown";
+                GD.Print($"OWSURFACES kind={kind} surface={i} of={am.GetSurfaceCount()} material={which}");
+            }
+        }
         return am;
     }
 
