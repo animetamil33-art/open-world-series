@@ -39,13 +39,14 @@ public static class MapImport
         if (Active || _tried) return;
         _tried = true;
         string path = null;
+        _scaleGiven = false; _waterGiven = false;
         foreach (var a in OS.GetCmdlineUserArgs())
         {
             if (a.StartsWith("--owsmap=")) path = a.Substring("--owsmap=".Length);
-            else if (a.StartsWith("--owsmapscale=") && float.TryParse(a.Substring(14), out var s)) MetresPerPixel = s;
+            else if (a.StartsWith("--owsmapscale=") && float.TryParse(a.Substring(14), out var s)) { MetresPerPixel = s; _scaleGiven = true; }
             else if (a.StartsWith("--owsmapmin=") && float.TryParse(a.Substring(12), out var mn)) MinMetres = mn;
             else if (a.StartsWith("--owsmapmax=") && float.TryParse(a.Substring(12), out var mx)) MaxMetres = mx;
-            else if (a.StartsWith("--owsmapwater=") && float.TryParse(a.Substring(14), out var wy)) WaterY = wy;
+            else if (a.StartsWith("--owsmapwater=") && float.TryParse(a.Substring(14), out var wy)) { WaterY = wy; _waterGiven = true; }
             else if (a.StartsWith("--owsmaporigin="))
             {
                 var parts = a.Substring(14).Split(',');
@@ -58,6 +59,10 @@ public static class MapImport
     }
 
     private static bool _tried;
+    private static bool _scaleGiven, _waterGiven;
+    /// <summary>Default edge-to-edge span when nobody says otherwise: the world that is visible today, the
+    /// 378 m block plus the far ring, rounded up to 768 m.</summary>
+    public const float DefaultSpanMetres = 768f;
 
     public static bool Load(string path)
     {
@@ -80,6 +85,20 @@ public static class MapImport
         if (hi - lo < 1e-5f) { GD.Print($"OWSMAP flat image, refusing path={path}"); Active = false; return false; }
         Source = path;
         Active = true;
+        if (!_scaleGiven && Width > 1)
+        {
+            MetresPerPixel = DefaultSpanMetres / (Width - 1);
+            GD.Print($"OWSMAP span not given: chose {DefaultSpanMetres:F0}x{(HeightPx - 1) * MetresPerPixel:F0}m edge to edge " +
+                     $"(the world that is visible today) at {MetresPerPixel:F2} m per pixel");
+        }
+        if (!_waterGiven)
+        {
+            WaterY = PercentileHeight(0.25f, out float share);
+            GD.Print($"OWSMAP water not given: chose {WaterY:F2} m from the 25th percentile of the map's heights, " +
+                     $"which puts water in the hollows and floods {share * 100f:F1}% of the map");
+            if (share < 0.02f)
+                GD.Print("OWSMAP WARNING the map has almost no ground below that level: it is flat or has no hollows, so there is no water to stand");
+        }
         float spanX = (Width - 1) * MetresPerPixel, spanZ = (HeightPx - 1) * MetresPerPixel;
         if (spanX < 42f || spanZ < 42f)
             GD.Print($"OWSMAP WARNING smaller than one 42 m tile ({spanX:F0}x{spanZ:F0}m): the world will be a postage stamp");
@@ -106,6 +125,25 @@ public static class MapImport
         float c = _h[z1 * Width + x0], d = _h[z1 * Width + x1];
         float v = (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
         return MinMetres + v * (MaxMetres - MinMetres);
+    }
+
+    /// <summary>The height at a given percentile of the map's own distribution, plus the share of the map below it.</summary>
+    private static float PercentileHeight(float p, out float shareBelow)
+    {
+        var hist = new int[256];
+        foreach (var v in _h) hist[Mathf.Clamp((int)(v * 255f), 0, 255)]++;
+        int total = _h.Length, target = (int)(total * p), acc = 0;
+        for (int b = 0; b < 256; b++)
+        {
+            acc += hist[b];
+            if (acc >= target)
+            {
+                shareBelow = total > 0 ? acc / (float)total : 0f;
+                return MinMetres + (b / 255f) * (MaxMetres - MinMetres);
+            }
+        }
+        shareBelow = 1f;
+        return MaxMetres;
     }
 
     /// <summary>Depth of water over the imported bed at a world position (negative on land).</summary>
