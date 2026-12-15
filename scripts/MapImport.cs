@@ -117,14 +117,29 @@ public static class MapImportCheck
 /// screen, not just the height function.</summary>
 public partial class MapImportShot : Node
 {
+    public OpenWorldSeries.Main Game;
     private int _frames;
     public override void _Process(double delta)
     {
         _frames++;
+        if (_frames == 2 && Game != null)
+        {
+            // the same door the water probe uses: leave the menu, drop the spawn cover, hold the player still
+            Game.SetState(OpenWorldSeries.GameState.Game);
+            Game.PlayerNode.SetProcess(false);
+            Game.DropSpawnCover();
+        }
         if (_frames < 240) return;
+        var p = Game.PlayerNode;
+        float h = OpenWorldSeries.Gen10Terrain.Height(p.X, p.Z);
+        float lvl = OpenWorldSeries.Gen10Terrain.WaterLevel(p.X, p.Z);
+        bool wet = OpenWorldSeries.Gen10Terrain.Signed(p.X, p.Z) > 0.03;
+        var cam = GetViewport().GetCamera3D();
+        GD.Print($"OWSMAPSHOT player=({p.X:F1},{p.GlobalPosition.Y:F1},{p.Z:F1}) ground={h:F2} water={lvl:F2} wet={wet} " +
+                 $"cam={(cam != null ? cam.GlobalPosition.ToString() : "none")} map={MapImport.Source} frames={_frames}");
         using var im = GetViewport().GetTexture().GetImage();
         im.SavePng("/downloads/b151-map-import.png");
-        GD.Print($"OWSMAPSHOT saved /downloads/b151-map-import.png frames={_frames}");
+        GD.Print("OWSMAPSHOT saved /downloads/b151-map-import.png");
         GetTree().Quit();
     }
 }

@@ -123,10 +123,16 @@ public partial class Main : Node3D
         // which case nothing procedural changes and the height field comes from the image instead.
         MapImport.InitFromCmdline();
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapcheck") >= 0) { MapImportCheck.Run(); GetTree().Quit(); return; }
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapshot") >= 0) AddChild(new MapImportShot());
         // worlds: pick the current world and its seed BEFORE generating terrain or trees
         _worldIdx = WorldStore.EnsureReady();
         _world = WorldStore.Current(_worldIdx);
+        // --owsmapshot enters the world directly, the way the probes do, so an imported map can be photographed
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapshot") >= 0)
+        {
+            _world = new WorldStore.WorldEntry{id="probe-map", name="probe", seed=7, generator=13, mode="creative"};
+            WorldSpawnManager.ChooseFor(_world);
+            AddChild(new MapImportShot{Game=this});
+        }
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsgen8walk")>=0){_world=new WorldStore.WorldEntry{id="probe-gen8",name="probe",seed=7,generator=8,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsapples")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspick")>=0){_world=new WorldStore.WorldEntry{id="probe-gen9",name="probe",seed=7,generator=9,mode="creative"};WorldSpawnManager.ChooseFor(_world);}
