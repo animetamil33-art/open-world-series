@@ -194,6 +194,11 @@ public partial class MapImportShot : Node
         {
             // the same door the water probe uses: leave the menu, drop the spawn cover, hold the player still
             Game.SetState(OpenWorldSeries.GameState.Game);
+            var sp = OpenWorldSeries.WorldSpawnManager.SpawnPoint;
+            GD.Print($"OWSMAPSHOT spawnPoint=({sp.X:F1},{sp.Y:F1},{sp.Z:F1}) playerBefore=({Game.PlayerNode.X:F1},{Game.PlayerNode.Z:F1})");
+            // an imported world's spawn is a logical point on the map; put the player there rather than at the
+            // scene origin, which is what the player node starts at when the world was chosen before it existed
+            Game.PlayerNode.Position = sp;
             Game.PlayerNode.SetProcess(false);
             Game.DropSpawnCover();
         }
@@ -426,6 +431,31 @@ public static class MapAsset
                  $"asset={AssetPath} scale={entry.mapScale:F2}m/px water={entry.mapWater:F2} added={added} worlds={idx.worlds.Count}");
         // leave the process as it was: this world is entered only when the player picks it
         MapImport.Deactivate();
+    }
+}
+
+/// <summary>--owslabels: what the terrain does at the points his labelled map names.</summary>
+public static class MapLabels
+{
+    private static readonly (string name, float x, float z)[] Points =
+    {
+        ("Snow peak", -442f, -572f), ("Volcano", 488f, -442f), ("Lake", -442f, 153f),
+        ("Village", 42f, 302f), ("Redwood forest", 414f, 116f), ("Swamp", 433f, 488f),
+        ("Beach", -51f, 823f),
+    };
+
+    public static void Run()
+    {
+        MapImport.InitFromCmdline();
+        if (!MapImport.Active) { GD.Print("OWSLABEL no map active"); return; }
+        foreach (var (name, x, z) in Points)
+        {
+            float h = OpenWorldSeries.Gen10Terrain.Height(x, z);
+            double depth = OpenWorldSeries.Gen10Terrain.Signed(x, z);
+            var biome = OpenWorldSeries.BiomeGenerator.BiomeAt(x, z, h, 0f);
+            GD.Print($"OWSLABEL {name} world=({x:F0},{z:F0}) height={h:F2}m water={MapImport.WaterY:F2}m " +
+                     $"wet={(depth > 0.03f)} depth={depth:F2} biome={biome}");
+        }
     }
 }
 

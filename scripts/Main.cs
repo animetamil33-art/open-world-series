@@ -123,6 +123,7 @@ public partial class Main : Node3D
         // which case nothing procedural changes and the height field comes from the image instead.
         MapImport.InitFromCmdline();
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapcheck") >= 0) { MapImportCheck.Run(); GetTree().Quit(); return; }
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslabels") >= 0) { MapLabels.Run(); GetTree().Quit(); return; }
         foreach (var a in OS.GetCmdlineUserArgs())
             if (a.StartsWith("--owsmaplife=")) { MapLifecycle.Run(a.Substring("--owsmaplife=".Length)); GetTree().Quit(); return; }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsworldcheck") >= 0) { WorldCheck.Run(); GetTree().Quit(); return; }

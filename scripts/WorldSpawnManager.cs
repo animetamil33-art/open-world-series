@@ -10,13 +10,33 @@ public static class WorldSpawnManager
  public static float SpawnYaw=>_yaw;
  public static void Configure(WorldStore.WorldEntry w)
  {
+  // an imported world is placed on its own map, whichever path gets here: the map knows where the dry land is
+  if (MapImport.Active) { _point = MapSpawn(); _yaw = 0f; return; }
   float x=w.spawnVersion>0?w.spawnX:0,z=w.spawnVersion>0?w.spawnZ:0;
   // Generator 7: the spawn is a LOGICAL point; the scene position is local to the origin.
   float lx=x-(float)WorldOrigin.X,lz=z-(float)WorldOrigin.Z;
   _point=new Vector3(lx,TerrainNoise.HeightAtFar(lx,lz)+WorldSettings.EyeHeight,lz);_yaw=w.spawnVersion>0?w.spawnYaw:0;
  }
+ /// <summary>Dry land near the map centre: 38 percent of his map is sea and the exact centre may be water.</summary>
+ public static Vector3 MapSpawn()
+ {
+  float bx = 0f, bz = 0f; bool found = false;
+  for (float r = 0f; r <= 600f && !found; r += 25f)
+   for (int a = 0; a < 16 && !found; a++)
+   {
+    float ang = a * Mathf.Pi / 8f;
+    float x = Mathf.Cos(ang) * r, z = Mathf.Sin(ang) * r;
+    if (Gen10Terrain.Height(x, z) > MapImport.WaterY + 2f) { bx = x; bz = z; found = true; }
+   }
+  float gh = Gen10Terrain.Height(bx, bz);
+  GD.Print($"OWSMAPSPAWN spawn=({bx:F0},{bz:F0}) ground={gh:F2}m water={MapImport.WaterY:F2}m " +
+           $"distanceFromCentre={Mathf.Sqrt(bx * bx + bz * bz):F0}m dry={gh > MapImport.WaterY + 1f} found={found}");
+  return new Vector3(bx, gh + WorldSettings.EyeHeight, bz);
+ }
+
  public static void ChooseFor(WorldStore.WorldEntry w)
  {
+  if (MapImport.Active) { _point = MapSpawn(); _yaw = 0f; return; }
   int prior=WorldSeedManager.Current,pv=WorldSeedManager.GeneratorVersion;
   double ox=WorldOrigin.X,oz=WorldOrigin.Z;
   WorldSeedManager.SetWorld(w.seed,w.generator);
