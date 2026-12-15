@@ -1,0 +1,3367 @@
+{
+ "tile": 200.0,
+ "tiles": [
+  {
+   "file": "tile_-6_-6.owst",
+   "gx": -6,
+   "gz": -6,
+   "min": [
+    -1200.0,
+    69.42,
+    -1200.0
+   ],
+   "max": [
+    -998.44,
+    112.21,
+    -998.44
+   ],
+   "tris": 3720,
+   "verts": 2100,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 72108
+  },
+  {
+   "file": "tile_-6_-5.owst",
+   "gx": -6,
+   "gz": -5,
+   "min": [
+    -1200.0,
+    63.18,
+    -1003.12
+   ],
+   "max": [
+    -998.44,
+    132.08,
+    -801.56
+   ],
+   "tris": 4085,
+   "verts": 2368,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 79972
+  },
+  {
+   "file": "tile_-6_-4.owst",
+   "gx": -6,
+   "gz": -4,
+   "min": [
+    -1200.0,
+    64.68,
+    -801.56
+   ],
+   "max": [
+    -998.44,
+    129.79,
+    -600.0
+   ],
+   "tris": 3847,
+   "verts": 2211,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 75075
+  },
+  {
+   "file": "tile_-6_-3.owst",
+   "gx": -6,
+   "gz": -3,
+   "min": [
+    -1200.0,
+    62.28,
+    -600.0
+   ],
+   "max": [
+    -998.2,
+    125.36,
+    -398.44
+   ],
+   "tris": 5499,
+   "verts": 4565,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 125501
+  },
+  {
+   "file": "tile_-6_-2.owst",
+   "gx": -6,
+   "gz": -2,
+   "min": [
+    -1200.0,
+    61.61,
+    -403.12
+   ],
+   "max": [
+    -995.91,
+    128.19,
+    -201.56
+   ],
+   "tris": 4443,
+   "verts": 3017,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 92757
+  },
+  {
+   "file": "tile_-6_-1.owst",
+   "gx": -6,
+   "gz": -1,
+   "min": [
+    -1200.0,
+    46.66,
+    -201.56
+   ],
+   "max": [
+    -998.44,
+    115.1,
+    0.0
+   ],
+   "tris": 4391,
+   "verts": 2875,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 90235
+  },
+  {
+   "file": "tile_-6_0.owst",
+   "gx": -6,
+   "gz": 0,
+   "min": [
+    -1200.0,
+    46.58,
+    0.0
+   ],
+   "max": [
+    -998.44,
+    114.53,
+    201.56
+   ],
+   "tris": 3757,
+   "verts": 2163,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 73371
+  },
+  {
+   "file": "tile_-6_1.owst",
+   "gx": -6,
+   "gz": 1,
+   "min": [
+    -1200.0,
+    76.68,
+    196.88
+   ],
+   "max": [
+    -998.44,
+    131.08,
+    398.44
+   ],
+   "tris": 3708,
+   "verts": 2053,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 71353
+  },
+  {
+   "file": "tile_-6_2.owst",
+   "gx": -6,
+   "gz": 2,
+   "min": [
+    -1200.0,
+    67.65,
+    398.44
+   ],
+   "max": [
+    -998.44,
+    123.94,
+    600.0
+   ],
+   "tris": 4103,
+   "verts": 2271,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain"
+   ],
+   "bytes": 78875
+  },
+  {
+   "file": "tile_-6_3.owst",
+   "gx": -6,
+   "gz": 3,
+   "min": [
+    -1200.0,
+    65.64,
+    600.0
+   ],
+   "max": [
+    -998.44,
+    137.96,
+    801.56
+   ],
+   "tris": 4077,
+   "verts": 2419,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 80539
+  },
+  {
+   "file": "tile_-6_4.owst",
+   "gx": -6,
+   "gz": 4,
+   "min": [
+    -1200.0,
+    75.65,
+    796.88
+   ],
+   "max": [
+    -998.44,
+    148.33,
+    998.44
+   ],
+   "tris": 3652,
+   "verts": 2001,
+   "nodes": [
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 69953
+  },
+  {
+   "file": "tile_-6_5.owst",
+   "gx": -6,
+   "gz": 5,
+   "min": [
+    -1200.0,
+    90.12,
+    998.44
+   ],
+   "max": [
+    -998.44,
+    136.5,
+    1200.0
+   ],
+   "tris": 3655,
+   "verts": 1935,
+   "nodes": [
+    "Terrain"
+   ],
+   "bytes": 69079
+  },
+  {
+   "file": "tile_-5_-6.owst",
+   "gx": -5,
+   "gz": -6,
+   "min": [
+    -1003.12,
+    59.35,
+    -1200.0
+   ],
+   "max": [
+    -801.56,
+    122.45,
+    -998.44
+   ],
+   "tris": 3801,
+   "verts": 2164,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 73912
+  },
+  {
+   "file": "tile_-5_-5.owst",
+   "gx": -5,
+   "gz": -5,
+   "min": [
+    -1003.12,
+    2.45,
+    -1003.12
+   ],
+   "max": [
+    -801.56,
+    76.09,
+    -799.03
+   ],
+   "tris": 6407,
+   "verts": 5606,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 149930
+  },
+  {
+   "file": "tile_-5_-4.owst",
+   "gx": -5,
+   "gz": -4,
+   "min": [
+    -1003.12,
+    2.45,
+    -801.56
+   ],
+   "max": [
+    -801.17,
+    78.98,
+    -598.89
+   ],
+   "tris": 6684,
+   "verts": 5751,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 155139
+  },
+  {
+   "file": "tile_-5_-3.owst",
+   "gx": -5,
+   "gz": -3,
+   "min": [
+    -1003.12,
+    11.01,
+    -600.81
+   ],
+   "max": [
+    -798.31,
+    76.82,
+    -398.14
+   ],
+   "tris": 21331,
+   "verts": 23391,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 560223
+  },
+  {
+   "file": "tile_-5_-2.owst",
+   "gx": -5,
+   "gz": -2,
+   "min": [
+    -1003.12,
+    11.48,
+    -403.12
+   ],
+   "max": [
+    -798.99,
+    76.35,
+    -194.33
+   ],
+   "tris": 7487,
+   "verts": 7150,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 183014
+  },
+  {
+   "file": "tile_-5_-1.owst",
+   "gx": -5,
+   "gz": -1,
+   "min": [
+    -1003.12,
+    6.81,
+    -206.24
+   ],
+   "max": [
+    -799.52,
+    66.54,
+    0.0
+   ],
+   "tris": 5863,
+   "verts": 4613,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 130545
+  },
+  {
+   "file": "tile_-5_0.owst",
+   "gx": -5,
+   "gz": 0,
+   "min": [
+    -1003.12,
+    0.77,
+    0.0
+   ],
+   "max": [
+    -798.49,
+    77.27,
+    201.56
+   ],
+   "tris": 3962,
+   "verts": 2269,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 77209
+  },
+  {
+   "file": "tile_-5_1.owst",
+   "gx": -5,
+   "gz": 1,
+   "min": [
+    -1003.12,
+    -8.45,
+    196.88
+   ],
+   "max": [
+    -801.56,
+    84.94,
+    398.44
+   ],
+   "tris": 4440,
+   "verts": 2564,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain"
+   ],
+   "bytes": 86728
+  },
+  {
+   "file": "tile_-5_2.owst",
+   "gx": -5,
+   "gz": 2,
+   "min": [
+    -1003.12,
+    -8.39,
+    398.44
+   ],
+   "max": [
+    -801.56,
+    77.56,
+    600.0
+   ],
+   "tris": 4175,
+   "verts": 2419,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 81715
+  },
+  {
+   "file": "tile_-5_3.owst",
+   "gx": -5,
+   "gz": 3,
+   "min": [
+    -1003.12,
+    7.88,
+    600.0
+   ],
+   "max": [
+    -798.83,
+    77.56,
+    801.56
+   ],
+   "tris": 6459,
+   "verts": 5066,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 143534
+  },
+  {
+   "file": "tile_-5_4.owst",
+   "gx": -5,
+   "gz": 4,
+   "min": [
+    -1003.12,
+    15.25,
+    796.88
+   ],
+   "max": [
+    -801.56,
+    95.82,
+    998.44
+   ],
+   "tris": 5293,
+   "verts": 4071,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 116607
+  },
+  {
+   "file": "tile_-5_5.owst",
+   "gx": -5,
+   "gz": 5,
+   "min": [
+    -1003.12,
+    66.3,
+    998.44
+   ],
+   "max": [
+    -801.56,
+    110.15,
+    1200.0
+   ],
+   "tris": 3655,
+   "verts": 1935,
+   "nodes": [
+    "Terrain"
+   ],
+   "bytes": 69079
+  },
+  {
+   "file": "tile_-4_-6.owst",
+   "gx": -4,
+   "gz": -6,
+   "min": [
+    -801.56,
+    64.24,
+    -1200.0
+   ],
+   "max": [
+    -600.0,
+    128.58,
+    -998.44
+   ],
+   "tris": 3823,
+   "verts": 2099,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 73331
+  },
+  {
+   "file": "tile_-4_-5.owst",
+   "gx": -4,
+   "gz": -5,
+   "min": [
+    -801.56,
+    2.24,
+    -1003.12
+   ],
+   "max": [
+    -600.0,
+    74.42,
+    -801.56
+   ],
+   "tris": 4551,
+   "verts": 2883,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 92259
+  },
+  {
+   "file": "tile_-4_-4.owst",
+   "gx": -4,
+   "gz": -4,
+   "min": [
+    -801.56,
+    -3.93,
+    -801.56
+   ],
+   "max": [
+    -598.78,
+    22.41,
+    -597.68
+   ],
+   "tris": 4975,
+   "verts": 3371,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 103691
+  },
+  {
+   "file": "tile_-4_-3.owst",
+   "gx": -4,
+   "gz": -3,
+   "min": [
+    -801.56,
+    -2.91,
+    -601.88
+   ],
+   "max": [
+    -598.67,
+    25.95,
+    -398.44
+   ],
+   "tris": 6359,
+   "verts": 4830,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 139266
+  },
+  {
+   "file": "tile_-4_-2.owst",
+   "gx": -4,
+   "gz": -2,
+   "min": [
+    -801.56,
+    2.32,
+    -403.12
+   ],
+   "max": [
+    -597.98,
+    32.0,
+    -191.69
+   ],
+   "tris": 22643,
+   "verts": 22280,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 561576
+  },
+  {
+   "file": "tile_-4_-1.owst",
+   "gx": -4,
+   "gz": -1,
+   "min": [
+    -801.56,
+    -0.09,
+    -207.45
+   ],
+   "max": [
+    -595.19,
+    23.07,
+    2.12
+   ],
+   "tris": 13414,
+   "verts": 13018,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 330422
+  },
+  {
+   "file": "tile_-4_0.owst",
+   "gx": -4,
+   "gz": 0,
+   "min": [
+    -801.56,
+    -14.89,
+    -1.65
+   ],
+   "max": [
+    -598.43,
+    19.41,
+    201.56
+   ],
+   "tris": 6653,
+   "verts": 5096,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 146252
+  },
+  {
+   "file": "tile_-4_1.owst",
+   "gx": -4,
+   "gz": 1,
+   "min": [
+    -801.56,
+    -31.58,
+    196.88
+   ],
+   "max": [
+    -600.0,
+    4.58,
+    398.44
+   ],
+   "tris": 3655,
+   "verts": 1935,
+   "nodes": [
+    "Terrain"
+   ],
+   "bytes": 69079
+  },
+  {
+   "file": "tile_-4_2.owst",
+   "gx": -4,
+   "gz": 2,
+   "min": [
+    -801.56,
+    -31.66,
+    398.44
+   ],
+   "max": [
+    -600.0,
+    7.94,
+    600.0
+   ],
+   "tris": 3698,
+   "verts": 1936,
+   "nodes": [
+    "Terrain"
+   ],
+   "bytes": 69608
+  },
+  {
+   "file": "tile_-4_3.owst",
+   "gx": -4,
+   "gz": 3,
+   "min": [
+    -801.6,
+    -6.37,
+    600.0
+   ],
+   "max": [
+    -600.0,
+    30.22,
+    801.56
+   ],
+   "tris": 5416,
+   "verts": 3727,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 113611
+  },
+  {
+   "file": "tile_-4_4.owst",
+   "gx": -4,
+   "gz": 4,
+   "min": [
+    -801.56,
+    14.73,
+    796.88
+   ],
+   "max": [
+    -599.5,
+    77.85,
+    1000.32
+   ],
+   "tris": 4888,
+   "verts": 3485,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 104129
+  },
+  {
+   "file": "tile_-4_5.owst",
+   "gx": -4,
+   "gz": 5,
+   "min": [
+    -801.56,
+    64.93,
+    998.44
+   ],
+   "max": [
+    -600.0,
+    129.04,
+    1200.0
+   ],
+   "tris": 4407,
+   "verts": 2682,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 87918
+  },
+  {
+   "file": "tile_-3_-6.owst",
+   "gx": -3,
+   "gz": -6,
+   "min": [
+    -600.0,
+    59.76,
+    -1200.0
+   ],
+   "max": [
+    -398.44,
+    101.16,
+    -998.44
+   ],
+   "tris": 3957,
+   "verts": 2331,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 77955
+  },
+  {
+   "file": "tile_-3_-5.owst",
+   "gx": -3,
+   "gz": -5,
+   "min": [
+    -600.0,
+    3.13,
+    -1003.12
+   ],
+   "max": [
+    -398.44,
+    77.81,
+    -798.68
+   ],
+   "tris": 6322,
+   "verts": 5433,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 146661
+  },
+  {
+   "file": "tile_-3_-4.owst",
+   "gx": -3,
+   "gz": -4,
+   "min": [
+    -601.05,
+    -10.67,
+    -801.56
+   ],
+   "max": [
+    -398.44,
+    21.17,
+    -599.06
+   ],
+   "tris": 4507,
+   "verts": 2928,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 92316
+  },
+  {
+   "file": "tile_-3_-3.owst",
+   "gx": -3,
+   "gz": -3,
+   "min": [
+    -601.59,
+    -3.53,
+    -601.4
+   ],
+   "max": [
+    -398.44,
+    21.6,
+    -398.44
+   ],
+   "tris": 4966,
+   "verts": 3528,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 105624
+  },
+  {
+   "file": "tile_-3_-2.owst",
+   "gx": -3,
+   "gz": -2,
+   "min": [
+    -601.62,
+    3.97,
+    -403.12
+   ],
+   "max": [
+    -398.44,
+    28.78,
+    -197.98
+   ],
+   "tris": 20207,
+   "verts": 19820,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 500312
+  },
+  {
+   "file": "tile_-3_-1.owst",
+   "gx": -3,
+   "gz": -1,
+   "min": [
+    -603.42,
+    2.2,
+    -202.82
+   ],
+   "max": [
+    -398.44,
+    28.34,
+    2.34
+   ],
+   "tris": 21611,
+   "verts": 22680,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 554392
+  },
+  {
+   "file": "tile_-3_0.owst",
+   "gx": -3,
+   "gz": 0,
+   "min": [
+    -602.04,
+    -4.78,
+    -2.06
+   ],
+   "max": [
+    -398.44,
+    30.04,
+    201.77
+   ],
+   "tris": 31859,
+   "verts": 32174,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 800790
+  },
+  {
+   "file": "tile_-3_1.owst",
+   "gx": -3,
+   "gz": 1,
+   "min": [
+    -600.0,
+    -23.92,
+    196.88
+   ],
+   "max": [
+    -398.44,
+    29.36,
+    401.58
+   ],
+   "tris": 21769,
+   "verts": 20484,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 527688
+  },
+  {
+   "file": "tile_-3_2.owst",
+   "gx": -3,
+   "gz": 2,
+   "min": [
+    -600.0,
+    -23.91,
+    398.33
+   ],
+   "max": [
+    -398.44,
+    27.25,
+    600.0
+   ],
+   "tris": 9436,
+   "verts": 7889,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 215957
+  },
+  {
+   "file": "tile_-3_3.owst",
+   "gx": -3,
+   "gz": 3,
+   "min": [
+    -600.0,
+    -13.07,
+    600.0
+   ],
+   "max": [
+    -398.44,
+    18.72,
+    801.56
+   ],
+   "tris": 3741,
+   "verts": 2031,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain"
+   ],
+   "bytes": 71411
+  },
+  {
+   "file": "tile_-3_4.owst",
+   "gx": -3,
+   "gz": 4,
+   "min": [
+    -601.44,
+    11.78,
+    796.88
+   ],
+   "max": [
+    -398.44,
+    76.51,
+    1000.08
+   ],
+   "tris": 4880,
+   "verts": 3507,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 104319
+  },
+  {
+   "file": "tile_-3_5.owst",
+   "gx": -3,
+   "gz": 5,
+   "min": [
+    -600.0,
+    54.88,
+    998.44
+   ],
+   "max": [
+    -398.44,
+    122.93,
+    1200.0
+   ],
+   "tris": 3818,
+   "verts": 2206,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 74662
+  },
+  {
+   "file": "tile_-2_-6.owst",
+   "gx": -2,
+   "gz": -6,
+   "min": [
+    -403.12,
+    62.08,
+    -1200.0
+   ],
+   "max": [
+    -199.07,
+    95.02,
+    -998.44
+   ],
+   "tris": 3911,
+   "verts": 2382,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 78066
+  },
+  {
+   "file": "tile_-2_-5.owst",
+   "gx": -2,
+   "gz": -5,
+   "min": [
+    -403.12,
+    2.69,
+    -1003.12
+   ],
+   "max": [
+    -198.83,
+    74.43,
+    -798.91
+   ],
+   "tris": 7492,
+   "verts": 6588,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 175716
+  },
+  {
+   "file": "tile_-2_-4.owst",
+   "gx": -2,
+   "gz": -4,
+   "min": [
+    -403.12,
+    -12.35,
+    -801.56
+   ],
+   "max": [
+    -198.39,
+    34.35,
+    -598.02
+   ],
+   "tris": 11302,
+   "verts": 10575,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 273267
+  },
+  {
+   "file": "tile_-2_-3.owst",
+   "gx": -2,
+   "gz": -3,
+   "min": [
+    -403.12,
+    -3.56,
+    -601.16
+   ],
+   "max": [
+    -199.45,
+    26.47,
+    -398.44
+   ],
+   "tris": 4618,
+   "verts": 3064,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 95416
+  },
+  {
+   "file": "tile_-2_-2.owst",
+   "gx": -2,
+   "gz": -2,
+   "min": [
+    -1200.0,
+    2.0,
+    -1200.0
+   ],
+   "max": [
+    1200.0,
+    37.66,
+    1200.0
+   ],
+   "tris": 17420,
+   "verts": 25758,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees",
+    "Water"
+   ],
+   "bytes": 544270
+  },
+  {
+   "file": "tile_-2_-1.owst",
+   "gx": -2,
+   "gz": -1,
+   "min": [
+    -403.12,
+    13.93,
+    -204.86
+   ],
+   "max": [
+    -186.0,
+    63.71,
+    6.39
+   ],
+   "tris": 22835,
+   "verts": 34729,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 725821
+  },
+  {
+   "file": "tile_-2_0.owst",
+   "gx": -2,
+   "gz": 0,
+   "min": [
+    -403.12,
+    13.93,
+    -8.56
+   ],
+   "max": [
+    -186.0,
+    28.99,
+    209.46
+   ],
+   "tris": 19227,
+   "verts": 26086,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 570166
+  },
+  {
+   "file": "tile_-2_1.owst",
+   "gx": -2,
+   "gz": 1,
+   "min": [
+    -403.12,
+    14.0,
+    186.0
+   ],
+   "max": [
+    -186.0,
+    34.56,
+    398.44
+   ],
+   "tris": 15828,
+   "verts": 22578,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 483774
+  },
+  {
+   "file": "tile_-2_2.owst",
+   "gx": -2,
+   "gz": 2,
+   "min": [
+    -403.12,
+    -12.08,
+    398.44
+   ],
+   "max": [
+    -199.53,
+    29.67,
+    600.0
+   ],
+   "tris": 4449,
+   "verts": 2817,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 90177
+  },
+  {
+   "file": "tile_-2_3.owst",
+   "gx": -2,
+   "gz": 3,
+   "min": [
+    -403.12,
+    -13.07,
+    600.0
+   ],
+   "max": [
+    -201.56,
+    18.49,
+    801.56
+   ],
+   "tris": 3700,
+   "verts": 2021,
+   "nodes": [
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 70789
+  },
+  {
+   "file": "tile_-2_4.owst",
+   "gx": -2,
+   "gz": 4,
+   "min": [
+    -403.12,
+    2.28,
+    796.88
+   ],
+   "max": [
+    -201.56,
+    66.1,
+    1000.58
+   ],
+   "tris": 4441,
+   "verts": 2966,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 92018
+  },
+  {
+   "file": "tile_-2_5.owst",
+   "gx": -2,
+   "gz": 5,
+   "min": [
+    -403.12,
+    54.76,
+    998.44
+   ],
+   "max": [
+    -198.33,
+    100.64,
+    1200.0
+   ],
+   "tris": 3855,
+   "verts": 2277,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 76029
+  },
+  {
+   "file": "tile_-1_-6.owst",
+   "gx": -1,
+   "gz": -6,
+   "min": [
+    -201.56,
+    65.15,
+    -1200.0
+   ],
+   "max": [
+    0.47,
+    112.69,
+    -998.44
+   ],
+   "tris": 4236,
+   "verts": 2619,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 85047
+  },
+  {
+   "file": "tile_-1_-5.owst",
+   "gx": -1,
+   "gz": -5,
+   "min": [
+    -201.56,
+    23.43,
+    -1003.12
+   ],
+   "max": [
+    1.9,
+    75.35,
+    -798.74
+   ],
+   "tris": 10094,
+   "verts": 10767,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 261267
+  },
+  {
+   "file": "tile_-1_-4.owst",
+   "gx": -1,
+   "gz": -4,
+   "min": [
+    -202.27,
+    12.53,
+    -801.56
+   ],
+   "max": [
+    6.16,
+    52.32,
+    -598.28
+   ],
+   "tris": 27397,
+   "verts": 30797,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 729345
+  },
+  {
+   "file": "tile_-1_-3.owst",
+   "gx": -1,
+   "gz": -3,
+   "min": [
+    -201.56,
+    12.22,
+    -601.38
+   ],
+   "max": [
+    4.73,
+    42.4,
+    -398.44
+   ],
+   "tris": 23926,
+   "verts": 24249,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 602569
+  },
+  {
+   "file": "tile_-1_-2.owst",
+   "gx": -1,
+   "gz": -2,
+   "min": [
+    -206.3,
+    13.99,
+    -403.12
+   ],
+   "max": [
+    8.01,
+    52.91,
+    -186.0
+   ],
+   "tris": 20145,
+   "verts": 29343,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 623523
+  },
+  {
+   "file": "tile_-1_-1.owst",
+   "gx": -1,
+   "gz": -1,
+   "min": [
+    -366.0,
+    14.0,
+    -366.0
+   ],
+   "max": [
+    366.0,
+    88.91,
+    366.0
+   ],
+   "tris": 34950,
+   "verts": 56344,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 1152196
+  },
+  {
+   "file": "tile_-1_0.owst",
+   "gx": -1,
+   "gz": 0,
+   "min": [
+    -204.01,
+    14.0,
+    -0.28
+   ],
+   "max": [
+    0.28,
+    70.91,
+    203.94
+   ],
+   "tris": 29010,
+   "verts": 43820,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 918104
+  },
+  {
+   "file": "tile_-1_1.owst",
+   "gx": -1,
+   "gz": 1,
+   "min": [
+    -204.44,
+    14.0,
+    186.0
+   ],
+   "max": [
+    0.28,
+    37.66,
+    398.44
+   ],
+   "tris": 19622,
+   "verts": 26545,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 580873
+  },
+  {
+   "file": "tile_-1_2.owst",
+   "gx": -1,
+   "gz": 2,
+   "min": [
+    -201.56,
+    -6.35,
+    398.44
+   ],
+   "max": [
+    1.29,
+    27.23,
+    600.0
+   ],
+   "tris": 7942,
+   "verts": 6440,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 179192
+  },
+  {
+   "file": "tile_-1_3.owst",
+   "gx": -1,
+   "gz": 3,
+   "min": [
+    -201.56,
+    -6.99,
+    600.0
+   ],
+   "max": [
+    0.0,
+    13.8,
+    801.56
+   ],
+   "tris": 3974,
+   "verts": 2231,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 76859
+  },
+  {
+   "file": "tile_-1_4.owst",
+   "gx": -1,
+   "gz": 4,
+   "min": [
+    -201.56,
+    3.57,
+    796.88
+   ],
+   "max": [
+    0.0,
+    61.7,
+    999.45
+   ],
+   "tris": 4320,
+   "verts": 2538,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 85002
+  },
+  {
+   "file": "tile_-1_5.owst",
+   "gx": -1,
+   "gz": 5,
+   "min": [
+    -201.56,
+    53.59,
+    998.44
+   ],
+   "max": [
+    0.0,
+    92.3,
+    1200.0
+   ],
+   "tris": 3801,
+   "verts": 2095,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 73015
+  },
+  {
+   "file": "tile_0_-6.owst",
+   "gx": 0,
+   "gz": -6,
+   "min": [
+    -0.36,
+    69.39,
+    -1200.0
+   ],
+   "max": [
+    201.56,
+    121.81,
+    -994.01
+   ],
+   "tris": 4582,
+   "verts": 3349,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 98741
+  },
+  {
+   "file": "tile_0_-5.owst",
+   "gx": 0,
+   "gz": -5,
+   "min": [
+    -1.72,
+    27.52,
+    -1005.03
+   ],
+   "max": [
+    201.56,
+    83.44,
+    -795.67
+   ],
+   "tris": 11001,
+   "verts": 12861,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 299425
+  },
+  {
+   "file": "tile_0_-4.owst",
+   "gx": 0,
+   "gz": -4,
+   "min": [
+    -5.97,
+    13.69,
+    -803.7
+   ],
+   "max": [
+    201.6,
+    56.45,
+    -598.23
+   ],
+   "tris": 25901,
+   "verts": 29622,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 696118
+  },
+  {
+   "file": "tile_0_-3.owst",
+   "gx": 0,
+   "gz": -3,
+   "min": [
+    -4.12,
+    11.49,
+    -602.06
+   ],
+   "max": [
+    201.71,
+    49.4,
+    -397.17
+   ],
+   "tris": 31858,
+   "verts": 33236,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 814584
+  },
+  {
+   "file": "tile_0_-2.owst",
+   "gx": 0,
+   "gz": -2,
+   "min": [
+    -6.2,
+    13.97,
+    -403.12
+   ],
+   "max": [
+    205.62,
+    37.66,
+    -186.0
+   ],
+   "tris": 20879,
+   "verts": 28952,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 627248
+  },
+  {
+   "file": "tile_0_-1.owst",
+   "gx": 0,
+   "gz": -1,
+   "min": [
+    -0.28,
+    14.0,
+    -204.07
+   ],
+   "max": [
+    202.93,
+    85.31,
+    0.28
+   ],
+   "tris": 31424,
+   "verts": 46606,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 983290
+  },
+  {
+   "file": "tile_0_0.owst",
+   "gx": 0,
+   "gz": 0,
+   "min": [
+    -366.0,
+    14.0,
+    -366.0
+   ],
+   "max": [
+    366.0,
+    88.91,
+    366.0
+   ],
+   "tris": 36295,
+   "verts": 59201,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 1205477
+  },
+  {
+   "file": "tile_0_1.owst",
+   "gx": 0,
+   "gz": 1,
+   "min": [
+    -0.28,
+    14.0,
+    186.0
+   ],
+   "max": [
+    206.78,
+    37.66,
+    398.44
+   ],
+   "tris": 19602,
+   "verts": 28329,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 603825
+  },
+  {
+   "file": "tile_0_2.owst",
+   "gx": 0,
+   "gz": 2,
+   "min": [
+    -1.14,
+    -8.47,
+    398.44
+   ],
+   "max": [
+    201.56,
+    29.24,
+    600.0
+   ],
+   "tris": 14329,
+   "verts": 13419,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 346563
+  },
+  {
+   "file": "tile_0_3.owst",
+   "gx": 0,
+   "gz": 3,
+   "min": [
+    0.0,
+    -14.55,
+    600.0
+   ],
+   "max": [
+    201.56,
+    25.99,
+    801.56
+   ],
+   "tris": 4005,
+   "verts": 2339,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 78635
+  },
+  {
+   "file": "tile_0_4.owst",
+   "gx": 0,
+   "gz": 4,
+   "min": [
+    0.0,
+    1.13,
+    796.88
+   ],
+   "max": [
+    201.56,
+    63.42,
+    998.44
+   ],
+   "tris": 4036,
+   "verts": 2357,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 79241
+  },
+  {
+   "file": "tile_0_5.owst",
+   "gx": 0,
+   "gz": 5,
+   "min": [
+    0.0,
+    49.38,
+    998.44
+   ],
+   "max": [
+    201.56,
+    90.58,
+    1200.0
+   ],
+   "tris": 3847,
+   "verts": 2123,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 73931
+  },
+  {
+   "file": "tile_1_-6.owst",
+   "gx": 1,
+   "gz": -6,
+   "min": [
+    196.88,
+    75.28,
+    -1200.0
+   ],
+   "max": [
+    398.44,
+    109.52,
+    -998.44
+   ],
+   "tris": 3884,
+   "verts": 2345,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 77261
+  },
+  {
+   "file": "tile_1_-5.owst",
+   "gx": 1,
+   "gz": -5,
+   "min": [
+    196.88,
+    6.93,
+    -1003.12
+   ],
+   "max": [
+    398.44,
+    85.87,
+    -798.42
+   ],
+   "tris": 16362,
+   "verts": 19857,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 454653
+  },
+  {
+   "file": "tile_1_-4.owst",
+   "gx": 1,
+   "gz": -4,
+   "min": [
+    196.88,
+    -8.68,
+    -802.02
+   ],
+   "max": [
+    398.44,
+    38.31,
+    -598.33
+   ],
+   "tris": 13048,
+   "verts": 13199,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 328331
+  },
+  {
+   "file": "tile_1_-3.owst",
+   "gx": 1,
+   "gz": -3,
+   "min": [
+    196.88,
+    -1.35,
+    -601.32
+   ],
+   "max": [
+    402.13,
+    29.56,
+    -398.44
+   ],
+   "tris": 32161,
+   "verts": 33854,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 826202
+  },
+  {
+   "file": "tile_1_-2.owst",
+   "gx": 1,
+   "gz": -2,
+   "min": [
+    186.0,
+    13.3,
+    -403.12
+   ],
+   "max": [
+    398.44,
+    37.66,
+    -186.0
+   ],
+   "tris": 16046,
+   "verts": 23005,
+   "nodes": [
+    "Buildings",
+    "Bushes_Rocks",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 491993
+  },
+  {
+   "file": "tile_1_-1.owst",
+   "gx": 1,
+   "gz": -1,
+   "min": [
+    186.0,
+    14.0,
+    -209.26
+   ],
+   "max": [
+    398.44,
+    37.66,
+    0.28
+   ],
+   "tris": 20880,
+   "verts": 28719,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 624231
+  },
+  {
+   "file": "tile_1_0.owst",
+   "gx": 1,
+   "gz": 0,
+   "min": [
+    186.0,
+    13.99,
+    -0.28
+   ],
+   "max": [
+    400.18,
+    37.66,
+    206.32
+   ],
+   "tris": 20263,
+   "verts": 27488,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 600824
+  },
+  {
+   "file": "tile_1_1.owst",
+   "gx": 1,
+   "gz": 1,
+   "min": [
+    186.0,
+    13.99,
+    186.0
+   ],
+   "max": [
+    398.44,
+    25.59,
+    398.44
+   ],
+   "tris": 14775,
+   "verts": 20475,
+   "nodes": [
+    "Buildings",
+    "Props",
+    "Roads",
+    "Terrain",
+    "Town_Ground",
+    "Trees"
+   ],
+   "bytes": 443799
+  },
+  {
+   "file": "tile_1_2.owst",
+   "gx": 1,
+   "gz": 2,
+   "min": [
+    196.88,
+    -6.61,
+    398.44
+   ],
+   "max": [
+    398.44,
+    23.39,
+    600.0
+   ],
+   "tris": 4263,
+   "verts": 2567,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 84695
+  },
+  {
+   "file": "tile_1_3.owst",
+   "gx": 1,
+   "gz": 3,
+   "min": [
+    196.88,
+    -11.58,
+    600.0
+   ],
+   "max": [
+    398.44,
+    28.57,
+    801.56
+   ],
+   "tris": 4044,
+   "verts": 2405,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 79961
+  },
+  {
+   "file": "tile_1_4.owst",
+   "gx": 1,
+   "gz": 4,
+   "min": [
+    196.88,
+    2.82,
+    796.88
+   ],
+   "max": [
+    401.67,
+    82.04,
+    998.44
+   ],
+   "tris": 4922,
+   "verts": 3640,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 106552
+  },
+  {
+   "file": "tile_1_5.owst",
+   "gx": 1,
+   "gz": 5,
+   "min": [
+    196.88,
+    64.05,
+    998.44
+   ],
+   "max": [
+    398.44,
+    126.82,
+    1200.0
+   ],
+   "tris": 4015,
+   "verts": 2243,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 77507
+  },
+  {
+   "file": "tile_2_-6.owst",
+   "gx": 2,
+   "gz": -6,
+   "min": [
+    398.44,
+    70.06,
+    -1200.0
+   ],
+   "max": [
+    600.0,
+    102.22,
+    -998.44
+   ],
+   "tris": 3799,
+   "verts": 2119,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 73303
+  },
+  {
+   "file": "tile_2_-5.owst",
+   "gx": 2,
+   "gz": -5,
+   "min": [
+    398.44,
+    5.15,
+    -1003.12
+   ],
+   "max": [
+    600.0,
+    80.2,
+    -801.56
+   ],
+   "tris": 4279,
+   "verts": 2579,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 85043
+  },
+  {
+   "file": "tile_2_-4.owst",
+   "gx": 2,
+   "gz": -4,
+   "min": [
+    398.44,
+    -9.98,
+    -801.56
+   ],
+   "max": [
+    600.0,
+    10.54,
+    -600.0
+   ],
+   "tris": 3698,
+   "verts": 1936,
+   "nodes": [
+    "Terrain"
+   ],
+   "bytes": 69608
+  },
+  {
+   "file": "tile_2_-3.owst",
+   "gx": 2,
+   "gz": -3,
+   "min": [
+    398.12,
+    -3.83,
+    -600.0
+   ],
+   "max": [
+    601.52,
+    29.18,
+    -398.22
+   ],
+   "tris": 29328,
+   "verts": 29819,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 739751
+  },
+  {
+   "file": "tile_2_-2.owst",
+   "gx": 2,
+   "gz": -2,
+   "min": [
+    398.44,
+    1.29,
+    -403.12
+   ],
+   "max": [
+    601.4,
+    29.83,
+    -198.22
+   ],
+   "tris": 24159,
+   "verts": 25924,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 627088
+  },
+  {
+   "file": "tile_2_-1.owst",
+   "gx": 2,
+   "gz": -1,
+   "min": [
+    398.44,
+    5.53,
+    -201.89
+   ],
+   "max": [
+    600.93,
+    29.35,
+    0.0
+   ],
+   "tris": 18072,
+   "verts": 17197,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 440593
+  },
+  {
+   "file": "tile_2_0.owst",
+   "gx": 2,
+   "gz": 0,
+   "min": [
+    398.44,
+    11.01,
+    0.0
+   ],
+   "max": [
+    600.0,
+    30.66,
+    207.22
+   ],
+   "tris": 4940,
+   "verts": 3544,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 105572
+  },
+  {
+   "file": "tile_2_1.owst",
+   "gx": 2,
+   "gz": 1,
+   "min": [
+    398.44,
+    10.38,
+    192.02
+   ],
+   "max": [
+    601.56,
+    33.18,
+    400.07
+   ],
+   "tris": 13521,
+   "verts": 13208,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 334176
+  },
+  {
+   "file": "tile_2_2.owst",
+   "gx": 2,
+   "gz": 2,
+   "min": [
+    -1200.0,
+    2.0,
+    -1200.0
+   ],
+   "max": [
+    1200.0,
+    33.67,
+    1200.0
+   ],
+   "tris": 9488,
+   "verts": 8856,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees",
+    "Water"
+   ],
+   "bytes": 229204
+  },
+  {
+   "file": "tile_2_3.owst",
+   "gx": 2,
+   "gz": 3,
+   "min": [
+    398.44,
+    2.43,
+    597.43
+   ],
+   "max": [
+    601.46,
+    35.38,
+    801.56
+   ],
+   "tris": 8704,
+   "verts": 8009,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 208733
+  },
+  {
+   "file": "tile_2_4.owst",
+   "gx": 2,
+   "gz": 4,
+   "min": [
+    398.44,
+    15.13,
+    796.88
+   ],
+   "max": [
+    600.8,
+    91.44,
+    998.44
+   ],
+   "tris": 5885,
+   "verts": 4946,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 135086
+  },
+  {
+   "file": "tile_2_5.owst",
+   "gx": 2,
+   "gz": 5,
+   "min": [
+    398.44,
+    82.04,
+    998.44
+   ],
+   "max": [
+    600.0,
+    128.78,
+    1200.0
+   ],
+   "tris": 3826,
+   "verts": 2076,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 73068
+  },
+  {
+   "file": "tile_3_-6.owst",
+   "gx": 3,
+   "gz": -6,
+   "min": [
+    600.0,
+    56.4,
+    -1200.0
+   ],
+   "max": [
+    801.56,
+    113.39,
+    -998.44
+   ],
+   "tris": 3909,
+   "verts": 2239,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 76183
+  },
+  {
+   "file": "tile_3_-5.owst",
+   "gx": 3,
+   "gz": -5,
+   "min": [
+    600.0,
+    3.94,
+    -1003.12
+   ],
+   "max": [
+    801.56,
+    74.46,
+    -801.56
+   ],
+   "tris": 6744,
+   "verts": 5661,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 154689
+  },
+  {
+   "file": "tile_3_-4.owst",
+   "gx": 3,
+   "gz": -4,
+   "min": [
+    600.0,
+    -8.3,
+    -801.56
+   ],
+   "max": [
+    801.56,
+    10.63,
+    -600.0
+   ],
+   "tris": 3655,
+   "verts": 1935,
+   "nodes": [
+    "Terrain"
+   ],
+   "bytes": 69079
+  },
+  {
+   "file": "tile_3_-3.owst",
+   "gx": 3,
+   "gz": -3,
+   "min": [
+    598.29,
+    -8.44,
+    -600.0
+   ],
+   "max": [
+    801.56,
+    18.61,
+    -398.44
+   ],
+   "tris": 4876,
+   "verts": 3285,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 101385
+  },
+  {
+   "file": "tile_3_-2.owst",
+   "gx": 3,
+   "gz": -2,
+   "min": [
+    600.0,
+    -5.38,
+    -403.12
+   ],
+   "max": [
+    801.56,
+    22.22,
+    -201.56
+   ],
+   "tris": 3844,
+   "verts": 2249,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 75533
+  },
+  {
+   "file": "tile_3_-1.owst",
+   "gx": 3,
+   "gz": -1,
+   "min": [
+    599.23,
+    2.11,
+    -201.56
+   ],
+   "max": [
+    801.56,
+    34.15,
+    0.0
+   ],
+   "tris": 4037,
+   "verts": 2367,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 79383
+  },
+  {
+   "file": "tile_3_0.owst",
+   "gx": 3,
+   "gz": 0,
+   "min": [
+    600.0,
+    14.53,
+    0.0
+   ],
+   "max": [
+    801.56,
+    41.93,
+    201.56
+   ],
+   "tris": 4510,
+   "verts": 2837,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 91169
+  },
+  {
+   "file": "tile_3_1.owst",
+   "gx": 3,
+   "gz": 1,
+   "min": [
+    598.55,
+    18.4,
+    196.88
+   ],
+   "max": [
+    804.3,
+    52.36,
+    401.78
+   ],
+   "tris": 10582,
+   "verts": 11101,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 271517
+  },
+  {
+   "file": "tile_3_2.owst",
+   "gx": 3,
+   "gz": 2,
+   "min": [
+    598.3,
+    9.75,
+    398.02
+   ],
+   "max": [
+    801.7,
+    47.11,
+    602.04
+   ],
+   "tris": 19103,
+   "verts": 20800,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 499804
+  },
+  {
+   "file": "tile_3_3.owst",
+   "gx": 3,
+   "gz": 3,
+   "min": [
+    598.5,
+    3.59,
+    598.73
+   ],
+   "max": [
+    802.06,
+    37.31,
+    801.56
+   ],
+   "tris": 6089,
+   "verts": 4757,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 135077
+  },
+  {
+   "file": "tile_3_4.owst",
+   "gx": 3,
+   "gz": 4,
+   "min": [
+    599.17,
+    12.45,
+    796.88
+   ],
+   "max": [
+    801.56,
+    84.34,
+    998.44
+   ],
+   "tris": 4318,
+   "verts": 2807,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 88475
+  },
+  {
+   "file": "tile_3_5.owst",
+   "gx": 3,
+   "gz": 5,
+   "min": [
+    600.0,
+    70.04,
+    998.44
+   ],
+   "max": [
+    801.56,
+    125.17,
+    1200.0
+   ],
+   "tris": 3991,
+   "verts": 2263,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 77479
+  },
+  {
+   "file": "tile_4_-6.owst",
+   "gx": 4,
+   "gz": -6,
+   "min": [
+    796.88,
+    59.13,
+    -1200.0
+   ],
+   "max": [
+    998.44,
+    127.56,
+    -998.44
+   ],
+   "tris": 3866,
+   "verts": 2166,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 74718
+  },
+  {
+   "file": "tile_4_-5.owst",
+   "gx": 4,
+   "gz": -5,
+   "min": [
+    796.88,
+    4.5,
+    -1003.12
+   ],
+   "max": [
+    998.44,
+    75.45,
+    -801.56
+   ],
+   "tris": 4371,
+   "verts": 2856,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 89748
+  },
+  {
+   "file": "tile_4_-4.owst",
+   "gx": 4,
+   "gz": -4,
+   "min": [
+    796.88,
+    0.59,
+    -801.56
+   ],
+   "max": [
+    1000.63,
+    68.55,
+    -600.0
+   ],
+   "tris": 5167,
+   "verts": 4059,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 114939
+  },
+  {
+   "file": "tile_4_-3.owst",
+   "gx": 4,
+   "gz": -3,
+   "min": [
+    796.88,
+    -0.24,
+    -600.0
+   ],
+   "max": [
+    998.44,
+    68.87,
+    -398.44
+   ],
+   "tris": 4020,
+   "verts": 2261,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 77801
+  },
+  {
+   "file": "tile_4_-2.owst",
+   "gx": 4,
+   "gz": -2,
+   "min": [
+    796.88,
+    7.07,
+    -403.12
+   ],
+   "max": [
+    1001.4,
+    71.72,
+    -201.56
+   ],
+   "tris": 3877,
+   "verts": 2227,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 75643
+  },
+  {
+   "file": "tile_4_-1.owst",
+   "gx": 4,
+   "gz": -1,
+   "min": [
+    796.88,
+    18.23,
+    -201.56
+   ],
+   "max": [
+    998.44,
+    71.83,
+    1.67
+   ],
+   "tris": 4890,
+   "verts": 3479,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 104075
+  },
+  {
+   "file": "tile_4_0.owst",
+   "gx": 4,
+   "gz": 0,
+   "min": [
+    796.88,
+    23.99,
+    -1.43
+   ],
+   "max": [
+    1001.72,
+    80.59,
+    208.39
+   ],
+   "tris": 16873,
+   "verts": 20413,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 468065
+  },
+  {
+   "file": "tile_4_1.owst",
+   "gx": 4,
+   "gz": 1,
+   "min": [
+    796.27,
+    29.29,
+    191.45
+   ],
+   "max": [
+    1005.3,
+    88.55,
+    399.9
+   ],
+   "tris": 8010,
+   "verts": 8963,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 212859
+  },
+  {
+   "file": "tile_4_2.owst",
+   "gx": 4,
+   "gz": 2,
+   "min": [
+    796.88,
+    25.46,
+    398.44
+   ],
+   "max": [
+    998.44,
+    86.1,
+    600.76
+   ],
+   "tris": 6461,
+   "verts": 5521,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 149473
+  },
+  {
+   "file": "tile_4_3.owst",
+   "gx": 4,
+   "gz": 3,
+   "min": [
+    796.88,
+    13.8,
+    599.03
+   ],
+   "max": [
+    998.44,
+    71.54,
+    801.56
+   ],
+   "tris": 5959,
+   "verts": 4815,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 134271
+  },
+  {
+   "file": "tile_4_4.owst",
+   "gx": 4,
+   "gz": 4,
+   "min": [
+    796.88,
+    24.39,
+    796.88
+   ],
+   "max": [
+    1001.4,
+    81.0,
+    1001.08
+   ],
+   "tris": 5483,
+   "verts": 4676,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 126752
+  },
+  {
+   "file": "tile_4_5.owst",
+   "gx": 4,
+   "gz": 5,
+   "min": [
+    796.88,
+    66.77,
+    998.44
+   ],
+   "max": [
+    998.44,
+    134.53,
+    1200.0
+   ],
+   "tris": 3860,
+   "verts": 2177,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 74789
+  },
+  {
+   "file": "tile_5_-6.owst",
+   "gx": 5,
+   "gz": -6,
+   "min": [
+    998.44,
+    73.63,
+    -1200.0
+   ],
+   "max": [
+    1200.0,
+    127.56,
+    -998.44
+   ],
+   "tris": 3975,
+   "verts": 2263,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 77287
+  },
+  {
+   "file": "tile_5_-5.owst",
+   "gx": 5,
+   "gz": -5,
+   "min": [
+    998.44,
+    62.48,
+    -1003.12
+   ],
+   "max": [
+    1200.0,
+    122.66,
+    -801.56
+   ],
+   "tris": 3951,
+   "verts": 2195,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 76115
+  },
+  {
+   "file": "tile_5_-4.owst",
+   "gx": 5,
+   "gz": -4,
+   "min": [
+    998.44,
+    57.04,
+    -801.56
+   ],
+   "max": [
+    1200.0,
+    130.05,
+    -600.0
+   ],
+   "tris": 4378,
+   "verts": 2616,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 86712
+  },
+  {
+   "file": "tile_5_-3.owst",
+   "gx": 5,
+   "gz": -3,
+   "min": [
+    998.44,
+    57.52,
+    -600.0
+   ],
+   "max": [
+    1200.0,
+    122.75,
+    -398.44
+   ],
+   "tris": 3911,
+   "verts": 2171,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 75323
+  },
+  {
+   "file": "tile_5_-2.owst",
+   "gx": 5,
+   "gz": -2,
+   "min": [
+    998.44,
+    55.82,
+    -403.12
+   ],
+   "max": [
+    1200.0,
+    115.41,
+    -201.56
+   ],
+   "tris": 3759,
+   "verts": 2051,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 71939
+  },
+  {
+   "file": "tile_5_-1.owst",
+   "gx": 5,
+   "gz": -1,
+   "min": [
+    998.44,
+    58.97,
+    -201.56
+   ],
+   "max": [
+    1200.0,
+    114.67,
+    0.0
+   ],
+   "tris": 3698,
+   "verts": 1936,
+   "nodes": [
+    "Terrain"
+   ],
+   "bytes": 69608
+  },
+  {
+   "file": "tile_5_0.owst",
+   "gx": 5,
+   "gz": 0,
+   "min": [
+    998.44,
+    58.97,
+    0.0
+   ],
+   "max": [
+    1200.0,
+    118.29,
+    201.56
+   ],
+   "tris": 5978,
+   "verts": 5272,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 140440
+  },
+  {
+   "file": "tile_5_1.owst",
+   "gx": 5,
+   "gz": 1,
+   "min": [
+    994.22,
+    69.13,
+    196.88
+   ],
+   "max": [
+    1200.0,
+    130.57,
+    398.44
+   ],
+   "tris": 4201,
+   "verts": 2835,
+   "nodes": [
+    "Bushes_Rocks",
+    "Roads",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 87487
+  },
+  {
+   "file": "tile_5_2.owst",
+   "gx": 5,
+   "gz": 2,
+   "min": [
+    998.44,
+    71.54,
+    398.44
+   ],
+   "max": [
+    1200.0,
+    118.33,
+    600.0
+   ],
+   "tris": 3986,
+   "verts": 2348,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 78524
+  },
+  {
+   "file": "tile_5_3.owst",
+   "gx": 5,
+   "gz": 3,
+   "min": [
+    998.44,
+    50.75,
+    600.0
+   ],
+   "max": [
+    1200.0,
+    105.22,
+    801.56
+   ],
+   "tris": 4503,
+   "verts": 3147,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 95115
+  },
+  {
+   "file": "tile_5_4.owst",
+   "gx": 5,
+   "gz": 4,
+   "min": [
+    998.44,
+    56.85,
+    796.88
+   ],
+   "max": [
+    1200.0,
+    101.74,
+    998.44
+   ],
+   "tris": 3836,
+   "verts": 2227,
+   "nodes": [
+    "Bushes_Rocks",
+    "Terrain",
+    "Trees"
+   ],
+   "bytes": 75151
+  },
+  {
+   "file": "tile_5_5.owst",
+   "gx": 5,
+   "gz": 5,
+   "min": [
+    998.44,
+    79.12,
+    998.44
+   ],
+   "max": [
+    1200.0,
+    120.32,
+    1200.0
+   ],
+   "tris": 3698,
+   "verts": 1936,
+   "nodes": [
+    "Terrain"
+   ],
+   "bytes": 69608
+  }
+ ],
+ "total_bytes": 34262710
+}

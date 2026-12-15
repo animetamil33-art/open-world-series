@@ -150,6 +150,7 @@ void fragment() {
 
     public override void _Ready()
     {
+        if (CityWorld.Active) return;   // his city brings its own trees
         _treeMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.9f, DiffuseMode=BaseMaterial3D.DiffuseModeEnum.Toon };
         _animeBarkMat = new ShaderMaterial{Shader=new Shader{Code=@"
 shader_type spatial;

@@ -152,6 +152,16 @@ public partial class Main : Node3D
             }
             else GD.Print("OWSMAPASSET no shipped world to photograph");
         }
+        // --owscityshot: his city map, walked on from inside the game
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscityshot") >= 0)
+        {
+            CityWorld.Active = true;
+            MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
+                          CityWorld.WaterY, -1200f, -1200f);
+            _world = new WorldStore.WorldEntry { id = "probe-city", name = "city", seed = 7, generator = 14, mode = "creative" };
+            WorldSpawnManager.ChooseFor(_world);
+            AddChild(new CityShot { Game = this });
+        }
         // --owsmapshot enters the world directly, the way the probes do, so an imported map can be photographed
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapshot") >= 0)
         {
@@ -208,7 +218,7 @@ public partial class Main : Node3D
         if (_loadedSave != null && WorldOrigin.Active) WorldOrigin.Set(_loadedSave.originX ?? 0, _loadedSave.originZ ?? 0);
         else WorldOrigin.Reset();
         WorldSpawnManager.Configure(_world);
-        WaitingForSpawnTerrain=_world.generator>=3;
+        WaitingForSpawnTerrain=!CityWorld.Active&&_world.generator>=3;
         BuildEnvironment();
         World = new WorldGenerator { Name = "World" };
         AddChild(World);
@@ -343,7 +353,7 @@ public partial class Main : Node3D
             Sky = sky,
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
             AmbientLightEnergy = 0.6f,
-            FogEnabled = true,
+            FogEnabled = !CityWorld.Active,
             FogLightColor = new Color("9cd5e9"),
             FogSunScatter = 0.3f,
             FogSkyAffect=0.2f,
@@ -353,6 +363,13 @@ public partial class Main : Node3D
             TonemapExposure=0.48f,
             AdjustmentSaturation = 1.08f,
         };
+        if (CityWorld.Active)
+        {
+            env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+            env.AmbientLightColor = new Color(0.74f, 0.76f, 0.78f);
+            env.AmbientLightEnergy = 0.85f;
+            env.TonemapExposure = 0.62f;
+        }
         _env = env;
         _skyMat = skyMat;
         AddChild(new WorldEnvironment { Environment = env });

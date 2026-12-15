@@ -115,8 +115,10 @@ def main():
         buf = bytearray()
         buf += b'OWST' + struct.pack('<II', 1, len(subs))
         for s in subs:
+            nm = s['node'].encode('ascii')[:15].ljust(16, b'\0')
             buf += struct.pack('<III', s['mat'], len(s['pos']), len(s['idx']))
             buf += struct.pack('<3f', *lo); buf += struct.pack('<3f', *span)
+            buf += nm
         for s in subs:
             q = np.clip((s['pos'] - lo) / span, 0, 1)
             buf += (q * 65535.0).round().astype('<u2').tobytes()

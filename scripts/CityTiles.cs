@@ -1,0 +1,230 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace OpenWorldSeries;
+
+/// <summary>The city world: his big_map.glb, split offline into tiles, drawn by distance. The ground he walks
+/// on is the height field baked from the same file, so collision never tests a triangle.</summary>
+public static class CityWorld
+{
+    public static bool Active;
+    public const float WaterY = 2.0f;
+    public const float HeightMin = -31.66f;
+    public const float HeightMax = 148.33f;
+    public const float MapSpan = 2400f;
+    public const float MetresPerPixel = 2.0f;
+    public static readonly Vector3 Spawn = new Vector3(-180.0f, 14.56f, -11.5f);
+    public const float SpawnYawDeg = 108.3f;
+    public const string HeightMap = "res://assets/maps/city-height.png";
+    public const string TileDir = "res://assets/city/";
+}
+
+public sealed class CityPiece
+{
+    public MeshInstance3D Node;
+    public string Name;
+    public Vector3 Centre;
+    public float VisibleDistance;
+}
+
+public partial class CityTiles : Node3D
+{
+    private readonly List<CityPiece> _pieces = new();
+    private static StandardMaterial3D _vertexMat, _waterMat;
+    public int TriangleCount { get; private set; }
+    public int VisiblePieces { get; private set; }
+    public static bool Diagnose;
+
+    private static float LimitFor(string node)
+    {
+        if (node == "Trees") return 320f;
+        if (node == "Bushes_Rocks") return 280f;
+        if (node == "Terrain") return 900f;
+        if (node == "Water") return 2400f;
+        return 620f;
+    }
+
+    public override void _Ready()
+    {
+        Diagnose = true;
+        LoadAll(CityWorld.TileDir);
+        GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
+    }
+
+    public void LoadAll(string dir)
+    {
+        _vertexMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, Metallic = 0f };
+        _waterMat = new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(0.16f, 0.42f, 0.62f, 0.72f),
+            Roughness = 0.12f,
+            Metallic = 0f,
+        };
+        var text = FileAccess.GetFileAsString(dir + "manifest.json");
+        if (string.IsNullOrEmpty(text)) { GD.Print("OWSCITY no manifest"); return; }
+        var json = Json.ParseString(text).AsGodotDictionary();
+        foreach (var t in json["tiles"].AsGodotArray()) LoadTile(dir + t.AsGodotDictionary()["file"].AsString());
+    }
+
+    private void LoadTile(string path)
+    {
+        byte[] b = FileAccess.GetFileAsBytes(path);
+        if (b == null || b.Length < 12 || Encoding.ASCII.GetString(b, 0, 4) != "OWST")
+        {
+            GD.Print($"OWSCITY unreadable {path}");
+            return;
+        }
+        int subs = BitConverter.ToInt32(b, 8);
+        int off = 12;
+        var heads = new (int mat, int vc, int ic, Vector3 lo, Vector3 span, string name)[subs];
+        for (int s = 0; s < subs; s++)
+        {
+            int mat = BitConverter.ToInt32(b, off); off += 4;
+            int vc = BitConverter.ToInt32(b, off); off += 4;
+            int ic = BitConverter.ToInt32(b, off); off += 4;
+            float lx = BitConverter.ToSingle(b, off), ly = BitConverter.ToSingle(b, off + 4), lz = BitConverter.ToSingle(b, off + 8); off += 12;
+            float sx = BitConverter.ToSingle(b, off), sy = BitConverter.ToSingle(b, off + 4), sz = BitConverter.ToSingle(b, off + 8); off += 12;
+            string nm = Encoding.ASCII.GetString(b, off, 16).TrimEnd('\0'); off += 16;
+            heads[s] = (mat, vc, ic, new Vector3(lx, ly, lz), new Vector3(sx, sy, sz), nm);
+        }
+        for (int s = 0; s < subs; s++)
+        {
+            var h = heads[s];
+            var verts = new Vector3[h.vc];
+            var norms = new Vector3[h.vc];
+            var cols = new Color[h.vc];
+            for (int i = 0; i < h.vc; i++)
+            {
+                ushort qx = BitConverter.ToUInt16(b, off); off += 2;
+                ushort qy = BitConverter.ToUInt16(b, off); off += 2;
+                ushort qz = BitConverter.ToUInt16(b, off); off += 2;
+                verts[i] = new Vector3(h.lo.X + h.span.X * qx / 65535f, h.lo.Y + h.span.Y * qy / 65535f, h.lo.Z + h.span.Z * qz / 65535f);
+            }
+            for (int i = 0; i < h.vc; i++)
+            {
+                sbyte nx = (sbyte)b[off], ny = (sbyte)b[off + 1], nz = (sbyte)b[off + 2]; off += 3;
+                norms[i] = new Vector3(nx / 127f, ny / 127f, nz / 127f);
+            }
+            for (int i = 0; i < h.vc; i++)
+            {
+                cols[i] = new Color(b[off] / 255f, b[off + 1] / 255f, b[off + 2] / 255f, b[off + 3] / 255f); off += 4;
+            }
+            var idx = new int[h.ic];
+            for (int i = 0; i < h.ic; i++) { idx[i] = (int)BitConverter.ToUInt32(b, off); off += 4; }
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = verts;
+            arrays[(int)Mesh.ArrayType.Normal] = norms;
+            arrays[(int)Mesh.ArrayType.Color] = cols;
+            arrays[(int)Mesh.ArrayType.Index] = idx;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            if (h.name == "Water") continue;
+            var mi = new MeshInstance3D
+            {
+                Mesh = mesh,
+                MaterialOverride = h.name == "Water" ? _waterMat : _vertexMat,
+                CastShadow = (h.name == "Buildings" || h.name == "Trees" || h.name == "Props")
+                    ? GeometryInstance3D.ShadowCastingSetting.On
+                    : GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            var box = new Aabb();
+            bool first = true;
+            foreach (var v in verts)
+            {
+                if (first) { box = new Aabb(v, Vector3.Zero); first = false; }
+                else box = box.Expand(v);
+            }
+            AddChild(mi);
+            _pieces.Add(new CityPiece
+            {
+                Node = mi,
+                Name = h.name,
+                Centre = box.GetCenter(),
+                VisibleDistance = LimitFor(h.name) + box.Size.Length() * 0.5f,
+            });
+            TriangleCount += h.ic / 3;
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        var cam = GetViewport().GetCamera3D();
+        if (cam == null) return;
+        var eye = cam.GlobalPosition;
+        int vis = 0;
+        foreach (var piece in _pieces)
+        {
+            bool show = piece.Centre.DistanceTo(eye) <= piece.VisibleDistance;
+            piece.Node.Visible = show;
+            if (show) vis++;
+        }
+        VisiblePieces = vis;
+        if (Diagnose)
+        {
+            Diagnose = false;
+            var byName = new Dictionary<string, int>();
+            CityPiece nearestTerrain = null, nearestTown = null;
+            float bestT = 1e9f, bestG = 1e9f;
+            foreach (var piece in _pieces)
+            {
+                if (piece.Node.Visible) byName[piece.Name] = byName.TryGetValue(piece.Name, out var c) ? c + 1 : 1;
+                float d = piece.Centre.DistanceTo(eye);
+                if (piece.Name == "Terrain" && d < bestT) { bestT = d; nearestTerrain = piece; }
+                if (piece.Name == "Town_Ground" && d < bestG) { bestG = d; nearestTown = piece; }
+            }
+            var sb = new System.Text.StringBuilder();
+            foreach (var kv in byName) sb.Append($"{kv.Key}={kv.Value} ");
+            GD.Print($"OWSCITYDIAG visible {sb}");
+            if (nearestTerrain != null) GD.Print($"OWSCITYDIAG terrainNearest d={bestT:F0} centre={nearestTerrain.Centre} meshAabb={nearestTerrain.Node.GetAabb()} visible={nearestTerrain.Node.Visible}");
+            if (nearestTown != null) GD.Print($"OWSCITYDIAG townNearest d={bestG:F0} centre={nearestTown.Centre} visible={nearestTown.Node.Visible}");
+            GD.Print($"OWSCITYDIAG eye={eye} mapActive={MapImport.Active} heightAtEye={MapImport.HeightAt(eye.X, eye.Z):F2}");
+        }
+    }
+}
+
+/// <summary>--owscityshot: put the player on the street in his city and photograph the frame he will judge.</summary>
+public partial class CityShot : Node
+{
+    public OpenWorldSeries.Main Game;
+    private int _frames;
+    private bool _shot;
+
+    public override void _Process(double delta)
+    {
+        _frames++;
+        if (_frames == 2 && Game != null)
+        {
+            Game.SetState(OpenWorldSeries.GameState.Game);
+            Game.PlayerNode.Position = CityWorld.Spawn;
+            Game.PlayerNode.SetProcess(false);
+            Game.DropSpawnCover();
+        }
+        if (_frames < 200) return;
+        var p = Game.PlayerNode;
+        var city = Game.GetNodeOrNull<CityTiles>("World/City");
+        float ground = Gen10Terrain.Height(p.X, p.Z);
+        GD.Print($"OWSCITYSHOT player=({p.X:F1},{p.GlobalPosition.Y:F1},{p.Z:F1}) ground={ground:F2} water={CityWorld.WaterY:F1} " +
+                 $"visiblePieces={city?.VisiblePieces} tris={city?.TriangleCount} fps={Engine.GetFramesPerSecond():F0}");
+        if (!_shot)
+        {
+            _shot = true;
+            var cam = GetViewport().GetCamera3D();
+            if (cam != null)
+            {
+                cam.GlobalPosition = new Vector3(CityWorld.Spawn.X, CityWorld.Spawn.Y + 1.65f, CityWorld.Spawn.Z);
+                cam.GlobalRotation = new Vector3(-0.05f, Mathf.DegToRad(CityWorld.SpawnYawDeg), 0f);
+            }
+            _frames = 205;
+            return;
+        }
+        using var im = GetViewport().GetTexture().GetImage();
+        im.SavePng("/downloads/city-street.png");
+        GD.Print("OWSCITYSHOT saved /downloads/city-street.png");
+        GetTree().Quit();
+    }
+}

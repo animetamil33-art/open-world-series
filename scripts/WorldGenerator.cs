@@ -10,6 +10,14 @@ public partial class WorldGenerator : Node3D
 
     public override void _Ready()
     {
+        if (CityWorld.Active)
+        {
+            // his city is already modelled: no procedural terrain, no scatter, no rivers under it
+            Vegetation = new VegetationGenerator { Name = "Vegetation" };
+            AddChild(Vegetation);
+            AddChild(new CityTiles { Name = "City" });
+            return;
+        }
         Chunks = new WorldChunkManager { Name = "Chunks" };
         AddChild(Chunks);
         Vegetation = new VegetationGenerator { Name = "Vegetation" };
