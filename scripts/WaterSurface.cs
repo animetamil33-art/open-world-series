@@ -104,26 +104,32 @@ void fragment(){
     // band still reads at the coast instead of thinning to a hairline.
     private static int _foamQuads;
     private static bool _surfaceReported;
-    private static ShaderMaterial _foamRiver, _foamLake, _foamSea;
+    private static StandardMaterial3D _foamRiver, _foamLake, _foamSea;
 
     public static int FoamQuads => _foamQuads;
     public static void ResetFoamCount() { _foamQuads = 0; }
 
-    private static ShaderMaterial FoamMat(int kind)
+    private static StandardMaterial3D FoamMat(int kind)
     {
         if (kind == 0) return _foamRiver ??= MakeFoam(0.50f, 0.010f, 2.4f, 1.00f);
         if (kind == 1) return _foamLake ??= MakeFoam(0.65f, 0.012f, 3.0f, 0.90f);
         return _foamSea ??= MakeFoam(0.85f, 0.014f, 3.8f, 0.80f);
     }
 
-    private static ShaderMaterial MakeFoam(float w, float gain, float cap, float bright)
+    private static StandardMaterial3D MakeFoam(float w, float gain, float cap, float bright)
     {
-        var m = new ShaderMaterial { Shader = new Shader { Code = FoamShader } };
-        m.SetShaderParameter("base_width", w);
-        m.SetShaderParameter("dist_gain", gain);
-        m.SetShaderParameter("max_width", cap);
-        m.SetShaderParameter("brightness", bright);
-        return m;
+        // b150: a plain material, not a custom shader. Two custom shader attempts on this surface rendered
+        // nothing at all in the Compatibility renderer while a plain StandardMaterial3D drew it, so the band
+        // is drawn by the path that is proven and the fade rides in the vertex colour alpha.
+        return new StandardMaterial3D
+        {
+            AlbedoColor = new Color(bright, bright, bright, 1f),
+            VertexColorUseAsAlbedo = true,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            DisableReceiveShadows = true,
+        };
     }
 
     /// <summary>b149: one foam quad. a and b are the waterline crossing points; (cx,cz) is a wet point inside
@@ -144,6 +150,8 @@ void fragment(){
         {
             fs.SetNormal(new Vector3(inx, 0f, inz));
             fs.SetUV(new Vector2(u, 0f));
+            // the fade lives in the vertex colour alpha: 1 at the waterline, 0 at the inner edge
+            fs.SetColor(new Color(1f, 1f, 1f, 1f - u));
             fs.AddVertex(new Vector3(x, y, z));
         }
         const float lift = 0.03f;   // coplanar with the sheet would z-fight and lose; 3 cm wins the depth test
@@ -194,37 +202,21 @@ void fragment(){
 
     private const string FoamShader = @"
 shader_type spatial;
-render_mode blend_mix, cull_disabled, depth_draw_never, unshaded, shadows_disabled;
+render_mode blend_mix, cull_disabled, unshaded;
 
-uniform float base_width = 0.45;
-uniform float dist_gain = 0.010;
-uniform float max_width = 3.0;
+uniform vec3 foam_colour : source_color = vec3(0.96, 0.99, 1.0);
 uniform float brightness = 1.0;
-uniform vec3 foam_colour : source_color = vec3(0.94, 0.98, 1.0);
+varying vec2 fuv;
 
-float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
-
-void vertex() {
-    // UV.x is 0 at the waterline and 1 at the inner edge; NORMAL carries the inward direction.
-    float dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
-    float widen = clamp(dist * dist_gain, 0.0, max_width - base_width);
-    VERTEX.xz += normalize(NORMAL.xz) * widen * (1.0 - UV.x);
-}
+void vertex() { fuv = UV; }
 
 void fragment() {
-    vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    float e = clamp(UV.x, 0.0, 1.0);
-    float n1 = h21(floor(wp.xz * 1.7));
-    float n2 = h21(floor(wp.xz * 0.31) + 17.0);
-    // full white across the outer third of the band, then a fade: a plain power curve put the only bright
-    // pixel on the very edge, which is why the band measured as a gradient instead of a line.
-    float core = (1.0 - smoothstep(0.30, 1.0, e)) * smoothstep(0.16, 0.40, n2);
+    float e = clamp(fuv.x, 0.0, 1.0);
+    float core = 1.0 - smoothstep(0.30, 1.0, e);
     ALBEDO = foam_colour;
-    ALPHA = clamp(core * mix(0.92, 1.0, n1) * brightness, 0.0, 1.0);
+    ALPHA = clamp(core * brightness, 0.0, 1.0);
 }
-";
-
-    private static void Emit(SurfaceTool st, SurfaceTool fs, float baseW, float x0, float z0, float ex, float ez,
+";   private static void Emit(SurfaceTool st, SurfaceTool fs, float baseW, float x0, float z0, float ex, float ez,
         int[] ax, int[] az, float[,] lvl, float[,] sd, float[,] dp, int k, int kn, int kp)
     {
         int i0 = ax[k], j0 = az[k], in1 = ax[kn], jn1 = az[kn], ip1 = ax[kp], jp1 = az[kp];
