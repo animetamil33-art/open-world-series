@@ -166,6 +166,19 @@ void fragment(){
         if (fs == null || !hasFoam) return am;
         am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fs.CommitToArrays());
         am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, FoamMat(kind));
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsfoamdebug") >= 0)
+        {
+            var dbg = new StandardMaterial3D { AlbedoColor = new Color(1f, 0f, 1f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, dbg);
+        }
+        // b150: the foam surface's own geometry, so an empty or degenerate surface cannot pass as built
+        {
+            var arr = fs.CommitToArrays();
+            var v = (Vector3[])arr[(int)Mesh.ArrayType.Vertex];
+            var box = new Aabb(); bool first = true;
+            foreach (var p3 in v) { if (first) { box = new Aabb(p3, Vector3.Zero); first = false; } else box = box.Expand(p3); }
+            GD.Print($"OWSFOAMB {am.GetSurfaceCount() - 1} verts={(v.Length > 0 ? v.Length : 0)} box={box.Position}..{box.End} first={(v.Length > 0 ? v[0] : Vector3.Zero)}");
+        }
         if (!_surfaceReported)
         {
             _surfaceReported = true;
