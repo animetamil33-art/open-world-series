@@ -24,10 +24,12 @@ public static class MapImport
     private static float[] _h = System.Array.Empty<float>();   // 0..1 per pixel, row-major
 
     /// <summary>Activate the import from a world entry, with no command line involved.</summary>
-    public static bool Set(string path, float metresPerPixel, float minMetres, float maxMetres, float waterY)
+    public static bool Set(string path, float metresPerPixel, float minMetres, float maxMetres, float waterY,
+                           float originX = 0f, float originZ = 0f)
     {
         MetresPerPixel = metresPerPixel > 0 ? metresPerPixel : 1f;
         MinMetres = minMetres; MaxMetres = maxMetres; WaterY = waterY;
+        OriginX = originX; OriginZ = originZ;
         return Load(path);
     }
 
@@ -154,11 +156,49 @@ public partial class MapImportShot : Node
         }
         if (_frames < 240) return;
         var p = Game.PlayerNode;
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsroundtrip") >= 0)
+        {
+            // one run, one origin: bake the terrain under the player, import that image, then compare the two
+            // across the whole window. Same WorldOrigin on both sides, so the only difference is the bake.
+            const int res = 257; const float size = 256f;
+            float minX = p.X - size * 0.5f, minZ = p.Z - size * 0.5f;
+            var grid = MeshHeightBake.Bake(GetTree().Root, minX, minZ, size, res);
+            var norm = MeshHeightBake.Finish(grid, res, out float lo, out float hi);
+            MeshHeightBake.Save(norm, res, "/tmp/ows-baked.png");
+            // the truth, before the import is switched on
+            var truth = new float[res, res];
+            for (int i = 0; i < res; i++) for (int j = 0; j < res; j++)
+                truth[i, j] = OpenWorldSeries.Gen10Terrain.Height(minX + i * size / (res - 1), minZ + j * size / (res - 1));
+            bool ok = MapImport.Set("/tmp/ows-baked.png", size / (res - 1), lo, hi, lo + (hi - lo) * 0.4f, minX, minZ);
+            float worst = 0f, wxWorst = 0, wzWorst = 0; double sum = 0; int n = 0;
+            for (int i = 0; i < res; i++) for (int j = 0; j < res; j++)
+            {
+                float wx = minX + i * size / (res - 1), wz = minZ + j * size / (res - 1);
+                float fromMap = MapImport.HeightAt(wx, wz);
+                float d = Mathf.Abs(fromMap - truth[i, j]);
+                sum += d; n++;
+                if (d > worst) { worst = d; wxWorst = wx; wzWorst = wz; }
+            }
+            GD.Print($"OWSMAPROUND ok={ok} worst={worst:F2}m at ({wxWorst:F0},{wzWorst:F0}) mean={sum / Mathf.Max(1, n):F2}m " +
+                     $"samples={n} bake=1m res={res} range={lo:F2}..{hi:F2}m");
+            GetTree().Quit();
+            return;
+        }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapcmp") >= 0)
         {
             // round trip, second half: the imported image against the procedural height, across the whole window
             const float size = 256f; const int n = 129;
-            float minX = p.X - size * 0.5f, minZ = p.Z - size * 0.5f;
+            // pin the window to the bake's own origin, not the player: in an imported world the player spawns
+            // somewhere the baked image says nothing about, which reads as a constant offset rather than an error
+            float cxo = p.X, czo = p.Z;
+            foreach (var a in OS.GetCmdlineUserArgs())
+                if (a.StartsWith("--owsmapcmporigin="))
+                {
+                    var parts = a.Substring(18).Split(',');
+                    if (parts.Length == 2 && float.TryParse(parts[0], out var ox2) && float.TryParse(parts[1], out var oz2))
+                    { cxo = ox2; czo = oz2; }
+                }
+            float minX = cxo - size * 0.5f, minZ = czo - size * 0.5f;
             float worst = 0f; double sum = 0; int cnt2 = 0; float wxWorst = 0, wzWorst = 0;
             for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
             {
