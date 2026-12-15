@@ -158,7 +158,12 @@ public partial class Main : Node3D
             CityWorld.Active = true;
             MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
                           CityWorld.WaterY, -1200f, -1200f);
-            _world = new WorldStore.WorldEntry { id = "probe-city", name = "city", seed = 7, generator = 14, mode = "creative" };
+            _world = new WorldStore.WorldEntry
+            {
+                id = "probe-city", name = "city", seed = 7, generator = 14, mode = "creative",
+                spawnVersion = 1, spawnX = CityWorld.Spawn.X, spawnZ = CityWorld.Spawn.Z,
+                spawnYaw = Mathf.DegToRad(CityWorld.SpawnYawDeg),
+            };
             WorldSpawnManager.ChooseFor(_world);
             AddChild(new CityShot { Game = this });
         }

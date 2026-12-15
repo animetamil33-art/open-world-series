@@ -11,7 +11,17 @@ public static class WorldSpawnManager
  public static void Configure(WorldStore.WorldEntry w)
  {
   // an imported world is placed on its own map, whichever path gets here: the map knows where the dry land is
-  if (MapImport.Active) { _point = MapSpawn(); _yaw = 0f; return; }
+  if (MapImport.Active)
+  {
+    // a map world that names its own spawn keeps it, standing on the map's own ground
+    if (w.spawnVersion > 0)
+    {
+      _point = new Vector3(w.spawnX, MapImport.HeightAt(w.spawnX, w.spawnZ) + WorldSettings.EyeHeight, w.spawnZ);
+      _yaw = w.spawnYaw;
+      return;
+    }
+    _point = MapSpawn(); _yaw = 0f; return;
+  }
   float x=w.spawnVersion>0?w.spawnX:0,z=w.spawnVersion>0?w.spawnZ:0;
   // Generator 7: the spawn is a LOGICAL point; the scene position is local to the origin.
   float lx=x-(float)WorldOrigin.X,lz=z-(float)WorldOrigin.Z;
@@ -36,7 +46,17 @@ public static class WorldSpawnManager
 
  public static void ChooseFor(WorldStore.WorldEntry w)
  {
-  if (MapImport.Active) { _point = MapSpawn(); _yaw = 0f; return; }
+  if (MapImport.Active)
+  {
+    // a map world that names its own spawn keeps it, standing on the map's own ground
+    if (w.spawnVersion > 0)
+    {
+      _point = new Vector3(w.spawnX, MapImport.HeightAt(w.spawnX, w.spawnZ) + WorldSettings.EyeHeight, w.spawnZ);
+      _yaw = w.spawnYaw;
+      return;
+    }
+    _point = MapSpawn(); _yaw = 0f; return;
+  }
   int prior=WorldSeedManager.Current,pv=WorldSeedManager.GeneratorVersion;
   double ox=WorldOrigin.X,oz=WorldOrigin.Z;
   WorldSeedManager.SetWorld(w.seed,w.generator);
