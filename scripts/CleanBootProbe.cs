@@ -10,6 +10,7 @@ public partial class CleanBootProbe : Node
     public OpenWorldSeries.Main Game;
     private int _frames;
     private bool _shot;
+    private Vector3 _keep;
 
     public override void _Process(double delta)
     {
@@ -29,6 +30,12 @@ public partial class CleanBootProbe : Node
             var probe = new Vector2[]{ new(-186f,-20f), new(-186f,-14f), new(-180f,-11.5f), new(-300f,0f), new(0f,0f), new(-190f,0f), new(-200f,10f) };
             var sb = new System.Text.StringBuilder();
             foreach (var v in probe) sb.Append($"({v.X:F0},{v.Y:F0})={MapImport.HeightAt(v.X, v.Y):F1} ");
+            var car = Game.GetNodeOrNull<CityCar>("CityCar");
+            if (car != null && Game.PlayerNode != null)
+            {
+                float d0 = new Vector2(car.CarX - Game.PlayerNode.Position.X, car.CarZ - Game.PlayerNode.Position.Z).Length();
+                GD.Print($"OWSCLEAN car far d={d0:F1}m enter={car.EnterVisible} getout={car.GetOutVisible}");
+            }
             GD.Print($"OWSCLEAN heights mapActive={MapImport.Active} {sb} playerY={Game.PlayerNode.Position.Y:F2}");
             var ui = Game.Ui;
             if (ui != null)
@@ -36,6 +43,17 @@ public partial class CleanBootProbe : Node
                          $"hotbar={ui.Hotbar?.Visible} health={ui.Health?.Visible} hunger={ui.Hunger?.Visible} " +
                          $"wood={ui.WoodLabel?.Visible} craft={ui.CraftBtn?.Visible}");
         }
+        if (_frames == 60)
+        {
+            var car2 = Game.GetNodeOrNull<CityCar>("CityCar");
+            if (car2 != null) { _keep = Game.PlayerNode.Position; Game.PlayerNode.Position = new Vector3(car2.CarX + 5f, _keep.Y, car2.CarZ); }
+        }
+        if (_frames == 70)
+        {
+            var car2 = Game.GetNodeOrNull<CityCar>("CityCar");
+            GD.Print($"OWSCLEAN car near d=5.0m enter={car2?.EnterVisible} getout={car2?.GetOutVisible}");
+        }
+        if (_frames == 80) Game.PlayerNode.Position = _keep;
         if (!_shot && _frames >= 90)
         {
             _shot = true;

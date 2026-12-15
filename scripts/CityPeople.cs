@@ -20,6 +20,7 @@ public partial class CityPeople : Node3D
         public int Walk; public float S; public int Dir = 1; public float Speed;
         public Node3D Body; public readonly List<MeshInstance3D> Legs = new();
         public Vector3 Pos;
+        public bool Pinned; public Vector2 Pin;
     }
 
     private readonly List<Walk> _walks = new();
@@ -77,6 +78,30 @@ public partial class CityPeople : Node3D
     }
 
     public int WalkCount => _walks.Count;
+
+    public int LongestWalk()
+    {
+        int best = 0;
+        for (int i = 1; i < _walks.Count; i++) if (_walks[i].Len > _walks[best].Len) best = i;
+        return best;
+    }
+
+    /// <summary>Probe only: hold a person at an exact spot so a frame can be taken of them there.</summary>
+    public void PinPerson(int index, Vector2 at)
+    {
+        if (index >= _people.Count) return;
+        _people[index].Pinned = true;
+        _people[index].Pin = at;
+    }
+
+    public Vector2 PointOn(int walk, float metres) => _walks.Count > walk ? Sample(_walks[walk], metres, out _) : Vector2.Zero;
+
+    public Vector2 DirOn(int walk, float metres)
+    {
+        if (_walks.Count <= walk) return Vector2.Up;
+        Sample(_walks[walk], metres, out var d);
+        return d;
+    }
 
     /// <summary>Index of the walk whose point is nearest to a position, and the distance along it there.</summary>
     public int NearestWalkIndex(Vector2 at, out float along)
@@ -234,6 +259,13 @@ public partial class CityPeople : Node3D
 
         foreach (var p in _people)
         {
+            if (p.Pinned)
+            {
+                float py = MapImport.HeightAt(p.Pin.X, p.Pin.Y);
+                p.Pos = new Vector3(p.Pin.X, py, p.Pin.Y);
+                p.Body.Position = p.Pos;
+                continue;
+            }
             var w = _walks[p.Walk];
             var at = Sample(w, p.S, out var dir);
             if (p.Dir < 0) dir = -dir;
@@ -325,12 +357,17 @@ public partial class CityPeopleShot : Node
             _traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
             Game.GameMinutes = 660;
             // stand him on the first pavement walk, looking along it
-            // stand where the pavement gives the longest clear view down the street, with people walking up it
-            var traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
-            _people.BestViewPoint(traffic, out var at, out var dir);
-            int walkIndex = _people.NearestWalkIndex(at, out float along);
-            for (int i = 0; i < 3; i++)
-                _people.PlacePersonAt(i, walkIndex, along + 8f + i * 6f);
+            // stand on a pavement run and put people up it, ahead of the camera on the same run
+            int w = _people.LongestWalk();
+            var at = _people.PointOn(w, 30f);
+            var dir = _people.DirOn(w, 30f);
+            var right = new Vector2(-dir.Y, dir.X);
+            _people.PinPerson(0, at + dir * 10f + right * 2.5f);
+            _people.PinPerson(1, at + dir * 16f + right * 2.0f);
+            _people.PinPerson(2, at + dir * 22f + right * 3.0f);
+            // move everyone else off this run so the frame shows the three in front and nobody on the lens
+            for (int i = 3; i < _people.PersonCount; i++)
+                _people.PlacePersonAt(i, (w + 1 + i) % _people.WalkCount, 15f + i * 7f);
             Game.PlayerNode.Position = new Vector3(at.X, MapImport.HeightAt(at.X, at.Y) + WorldSettings.EyeHeight, at.Y);
             Game.PlayerNode.Yaw = Mathf.Atan2(-dir.X, -dir.Y);
             Game.PlayerNode.Pitch = -0.04f;

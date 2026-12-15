@@ -36,6 +36,7 @@ public partial class CityCar : Node3D
         _pos = new Vector3(Start.X, 0f, Start.Z);
         _yaw = Mathf.DegToRad(StartYawDeg);
         BuildCar();
+        BuildCarButtons();
         LoadBoxes();
         Apply();
     }
@@ -111,6 +112,9 @@ public partial class CityCar : Node3D
 
     private float SurfaceAt(float x, float z) => MapImport.HeightAt(x, z);
 
+    public bool EnterVisible => _enter != null && _enter.Visible;
+    public bool GetOutVisible => _getOut != null && _getOut.Visible;
+
     public float CarX => _pos.X;
     public float CarZ => _pos.Z;
     public float CarYaw => Mathf.RadToDeg(_yaw);
@@ -177,7 +181,12 @@ public partial class CityCar : Node3D
             var p = Game.PlayerNode.Position;
             float d = new Vector2(p.X - _pos.X, p.Z - _pos.Z).Length();
             if (_cooldown > 0f) _cooldown -= dt;
-            if ((d < 2.6f && _cooldown <= 0f) || (d < 4.0f && eEdge)) Enter();
+            // an ENTER button while he is near the car, and nothing automatic: walking past a parked car must
+            // not take him over with no control on screen to explain it
+            // appear at 6 m, stay until he is 8 m away, so it never flickers at the threshold
+            bool near = d < (_enterShown ? EnterRange + 2f : EnterRange) && _cooldown <= 0f;
+            if (near != _enterShown) { _enterShown = near; ShowEnter(near); }
+            if (near && eEdge) Enter();
             return;
         }
         if (eEdge) { Exit(); return; }
@@ -224,24 +233,43 @@ public partial class CityCar : Node3D
     }
 
     private float _cooldown;
-    private Button _getOut;
+    private Button _getOut, _enter;
+    private bool _enterShown;
+    /// <summary>How close he has to be for the ENTER button to appear: close enough to see it before he is in,
+    /// and it goes away again past 8 m so it is never on screen when it would do nothing.</summary>
+    public const float EnterRange = 6.0f;
 
-    private void BuildGetOutButton()
+    private void BuildCarButtons()
     {
         var layer = new CanvasLayer { Name = "CarUi" };
         AddChild(layer);
+        _enter = new Button { Text = "ENTER", CustomMinimumSize = new Vector2(120, 64) };
+        _enter.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
+        _enter.Position = new Vector2(-150, -110);
+        _enter.Size = new Vector2(120, 64);
+        _enter.Visible = false;
+        _enter.Pressed += Enter;
+        layer.AddChild(_enter);
         _getOut = new Button { Text = "GET OUT", CustomMinimumSize = new Vector2(120, 64) };
         _getOut.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
         _getOut.Position = new Vector2(-150, -110);
         _getOut.Size = new Vector2(120, 64);
+        _getOut.Visible = false;
         _getOut.Pressed += Exit;
         layer.AddChild(_getOut);
+    }
+
+    private void ShowEnter(bool on)
+    {
+        if (_enter == null) return;
+        _enter.Visible = on && !Driving;
     }
 
     public void Enter()
     {
         Driving = true;
-        if (_getOut == null) BuildGetOutButton();
+        if (_getOut == null) BuildCarButtons();
+        _enter.Visible = false;
         _getOut.Visible = true;
         Game.PlayerNode.GetNodeOrNull<Node3D>("ExplorerBody")?.Hide();
         Game.PlayerNode.Position = _pos + new Vector3(0f, 1.4f, 0f);
