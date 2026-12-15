@@ -14,11 +14,12 @@ public partial class CityPeople : Node3D
     public int TriangleCount { get; private set; }
     public const int PerPersonTriangles = 6 * 12;   // torso, head, two legs, two arms
 
-    private sealed class Walk { public Vector2[] P; public float[] Cum; public float Len; }
+    private sealed class Walk { public Vector2[] P; public float[] Cum; public float Len; public float PauseS = -1f; }
     private sealed class Person
     {
         public int Walk; public float S; public int Dir = 1; public float Speed;
         public Node3D Body; public readonly List<MeshInstance3D> Legs = new();
+        public MeshInstance3D Head; public float Wait; public float Phase;
         public Vector3 Pos;
         public bool Pinned; public Vector2 Pin;
     }
@@ -141,6 +142,20 @@ public partial class CityPeople : Node3D
         return (_walks[0].P[1] - _walks[0].P[0]).Normalized();
     }
 
+    public int WaitingCount()
+    {
+        int n = 0;
+        foreach (var p in _people) if (p.Wait > 0f) n++;
+        return n;
+    }
+
+    public int WalksWithCrossing()
+    {
+        int n = 0;
+        foreach (var w in _walks) if (w.PauseS >= 0f) n++;
+        return n;
+    }
+
     public float NearestDistance(Vector3 at)
     {
         float best = 1e9f;
@@ -186,6 +201,15 @@ public partial class CityPeople : Node3D
             _walks.Add(new Walk { P = pts, Cum = cum, Len = total });
             WalkMetres += total;
         }
+        // where a walk steps off the pavement and crosses the road: the person waits there first
+        if (json.ContainsKey("crossings"))
+            foreach (var c in json["crossings"].AsGodotArray())
+            {
+                var d = c.AsGodotDictionary();
+                int pi = (int)d["path"].AsDouble();
+                int at = (int)d["at"].AsDouble();
+                if (pi < _walks.Count && at < _walks[pi].Cum.Length) _walks[pi].PauseS = _walks[pi].Cum[at];
+            }
     }
 
     private Vector2 Sample(Walk w, float s, out Vector2 dir)
@@ -211,6 +235,7 @@ public partial class CityPeople : Node3D
                 S = w.Len * ((c / _walks.Count) + 0.2f * ((c * 5) % 4) / 4f),
                 Dir = (c % 2 == 0) ? 1 : -1,
                 Speed = 1.1f + 0.1f * ((c * 3) % 5),
+                Phase = c * 1.7f,
             };
             BuildBody(p, c);
             _people.Add(p);
@@ -226,7 +251,7 @@ public partial class CityPeople : Node3D
         var skin = new StandardMaterial3D { AlbedoColor = Skin, Roughness = 0.7f };
         var trousers = new StandardMaterial3D { AlbedoColor = Trousers, Roughness = 0.85f };
         Box(root, new Vector3(0.44f, 0.62f, 0.26f), new Vector3(0f, 1.06f, 0f), shirt);     // torso
-        Box(root, new Vector3(0.24f, 0.26f, 0.24f), new Vector3(0f, 1.50f, 0f), skin);      // head
+        p.Head = Box(root, new Vector3(0.24f, 0.26f, 0.24f), new Vector3(0f, 1.50f, 0f), skin);   // head
         var l1 = Box(root, new Vector3(0.15f, 0.75f, 0.17f), new Vector3(-0.11f, 0.38f, 0f), trousers);
         var l2 = Box(root, new Vector3(0.15f, 0.75f, 0.17f), new Vector3(0.11f, 0.38f, 0f), trousers);
         Box(root, new Vector3(0.12f, 0.55f, 0.14f), new Vector3(-0.28f, 1.05f, 0f), shirt); // arms
@@ -292,6 +317,10 @@ public partial class CityPeople : Node3D
                 }
             }
 
+            // a person at a crossing stops, looks, then walks across
+            if (p.Wait > 0f) { p.Wait -= dt; stop = true; }
+            else if (w.PauseS >= 0f && Mathf.Abs(p.S - w.PauseS) < 0.7f && p.Dir > 0) { p.Wait = 1.6f; stop = true; }
+
             if (!stop)
             {
                 p.S += p.Speed * dt * p.Dir;
@@ -305,6 +334,9 @@ public partial class CityPeople : Node3D
             p.Pos = new Vector3(q.X, y, q.Y);
             p.Body.Position = p.Pos;
             p.Body.Rotation = new Vector3(0f, Mathf.Atan2(-d2.X, -d2.Y), 0f);
+            // a head that turns now and then: cheap life at distance
+            if (p.Head != null)
+                p.Head.Rotation = new Vector3(0f, Mathf.Sin((float)Time.GetTicksMsec() / 1400f + p.Phase) * 0.5f, 0f);
             if (!stop)
                 for (int i = 0; i < p.Legs.Count; i++)
                     p.Legs[i].Position = new Vector3(p.Legs[i].Position.X, 0.38f, Mathf.Sin(p.S * 2.2f + i * Mathf.Pi) * 0.16f);
@@ -395,7 +427,8 @@ public partial class CityPeopleShot : Node
             var city = Game.GetNodeOrNull<CityTiles>("World/City");
             GD.Print($"OWSPEOPLESHOT frame cityTris={city?.VisibleTriangles} trafficTris={_traffic?.TriangleCount} " +
                      $"peopleTris={_people.TriangleCount} total={(city?.VisibleTriangles ?? 0) + (_traffic?.TriangleCount ?? 0) + _people.TriangleCount} " +
-                     $"people={_people.PersonCount} nearestPerson={_people.NearestDistance(Game.PlayerNode.GlobalPosition):F1}m");
+                     $"people={_people.PersonCount} nearestPerson={_people.NearestDistance(Game.PlayerNode.GlobalPosition):F1}m " +
+                     $"walksWithCrossing={_people.WalksWithCrossing()} waiting={_people.WaitingCount()}");
             GD.Print($"OWSPEOPLESHOT {_people.PavementReport(_traffic)}");
             using var im = GetViewport().GetTexture().GetImage();
             im.SavePng("/downloads/city-people.png");
