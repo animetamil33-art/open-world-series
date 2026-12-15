@@ -19,7 +19,21 @@ public partial class WalkProbe : Node
     public override void _Process(double delta)
     {
         _frames++;
-        if (_frames == 3 && Game != null)
+        if (_frames == 3 && Game != null && System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0)
+        {
+            var spot = new Vector3(150f, 0f, -1068f);
+            float gx2 = MapImport.HeightAt(spot.X + 6f, spot.Z) - MapImport.HeightAt(spot.X - 6f, spot.Z);
+            float gz2 = MapImport.HeightAt(spot.X, spot.Z + 6f) - MapImport.HeightAt(spot.X, spot.Z - 6f);
+            var gd = new Vector2(gx2, gz2).Normalized();
+            // stand 45 m back down the slope so the hill reads as a hill rather than a green wall
+            float bx = spot.X - gd.X * 45f, bz = spot.Z - gd.Y * 45f;
+            Game.PlayerNode.Position = new Vector3(bx, MapImport.HeightAt(bx, bz) + WorldSettings.EyeHeight, bz);
+            Game.PlayerNode.Yaw = Mathf.Atan2(-gd.X, -gd.Y);
+            Game.PlayerNode.MoveY = 0f;
+            GD.Print($"OWSWALK slope shot from ({bx:F0},{bz:F0}) h={MapImport.HeightAt(bx, bz):F1} at steepest ({spot.X:F0},{spot.Z:F0}) h={MapImport.HeightAt(spot.X, spot.Z):F1}");
+            _phase = 9;
+        }
+        else if (_frames == 3 && Game != null)
         {
             float bestSlope = -1f; Vector3 best = new Vector3(-180f, 0f, -11.5f);
             for (float x = -260f; x <= -60f; x += 10f)
@@ -42,6 +56,16 @@ public partial class WalkProbe : Node
             _startY = best.Y;
             GD.Print($"OWSWALK slope spot=({best.X:F0},{best.Z:F0}) slope={bestSlope:F2} height={best.Y:F2}");
             _phase = 1;
+        }
+        else if (_phase == 9)
+        {
+            if (_frames == 22)
+            {
+                using var im = GetViewport().GetTexture().GetImage();
+                im.SavePng("/downloads/city-slope.png");
+                GD.Print("OWSWALK saved /downloads/city-slope.png");
+                GetTree().Quit();
+            }
         }
         else if (_phase == 1)
         {

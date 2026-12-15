@@ -13,7 +13,6 @@ public partial class GameUI : CanvasLayer
     public Panel StickBase, StickKnob;
     public Button ChopBtn, CraftBtn, GearBtn;
     public Button JumpBtn;
-    public Button BackpackBtn;
     public Minimap Map;
     public Control ClockPanel, Hotbar;
     public Label DayLabel, TimeLabel;
@@ -319,10 +318,6 @@ public partial class GameUI : CanvasLayer
 
     private void BuildTopRight()
     {
-        BackpackBtn = IconBtn(HudIcon.Kind.Backpack);
-        BackpackBtn.SetAnchorsPreset(Control.LayoutPreset.TopRight);
-        BackpackBtn.Position = new Vector2(-128, 10);
-        _hud.AddChild(BackpackBtn);
         GearBtn = IconBtn(HudIcon.Kind.Gear);
         GearBtn.SetAnchorsPreset(Control.LayoutPreset.TopRight);
         GearBtn.Position = new Vector2(-66, 10);
@@ -549,7 +544,7 @@ public partial class GameUI : CanvasLayer
     {
         CoordinatesLabel.Visible=false;
         WoodLabel.Visible = false;   // wood now lives in hotbar slot 1
-        BackpackBtn.Visible = v; Map.Visible = v; ClockPanel.Visible = v; Hotbar.Visible = v;
+        Map.Visible = v; ClockPanel.Visible = v; if (!SurvivalHidden) Hotbar.Visible = v;
         CrossLabel.Visible = false;
         Reticle.Visible = v;
         JumpBtn.Visible = v;
@@ -557,6 +552,7 @@ public partial class GameUI : CanvasLayer
         CraftBtn.Visible = false;
         GearBtn.Visible = v;
         StickBase.Visible = v;
+        if (SurvivalHidden) CityShell();   // the city shell wins: no hotbar, no survival HUD, whatever state asked for
     }
 
     public void ResetStick()

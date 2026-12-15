@@ -11,15 +11,15 @@ public static class CityWorld
 {
     public static bool Active;
     public const float WaterY = 2.0f;
-    public const float HeightMin = -31.66f;
-    public const float HeightMax = 148.33f;
+    public const float HeightMin = -31.64f;
+    public const float HeightMax = 148.32f;
     public const float MapSpan = 2400f;
     public const float MetresPerPixel = 2.0f;
     public static readonly Vector3 Spawn = new Vector3(-180.0f, 14.56f, -11.5f);
     public const float SpawnYawDeg = 180.0f;  // down the street, which runs along Z here
     /// <summary>How far from the centre he can walk or drive: the map is 1,200 m to its edge and the stop is 20 m inside it.</summary>
     public const float PlayLimit = 1180f;
-    public const string HeightMap = "res://assets/maps/city-surface.heightbin";   // PNG bytes, unimported so they pack as-is
+    public const string HeightMap = "res://assets/maps/city-surface.h16";   // 16-bit bake, unimported so it packs as-is
     public const string TileDir = "res://assets/city/";
 }
 

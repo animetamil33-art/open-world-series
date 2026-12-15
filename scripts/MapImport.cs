@@ -74,6 +74,23 @@ public static class MapImport
         // the PNG's own bytes, not Godot's imported texture: the importer converts grey into a colour space of
         // its own, so a height of 14 m came back as 94 m here and as nonsense on his phone. The bytes are the
         // same everywhere.
+        // a 16-bit bake: raw int16 little-endian, one value per cell, 2.7 mm per step instead of 71 cm
+        if (path.EndsWith(".h16"))
+        {
+            var h16 = FileAccess.GetFileAsBytes(path);
+            if (h16 == null || h16.Length < 4) { GD.Print($"OWSMAP load failed path={path}"); return false; }
+            int cells = h16.Length / 2;
+            Width = (int)System.Math.Round(System.Math.Sqrt(cells));
+            HeightPx = cells / Width;
+            if (Width * HeightPx != cells) { GD.Print($"OWSMAP bad h16 grid cells={cells}"); return false; }
+            _h = new float[cells];
+            for (int i = 0; i < cells; i++)
+                _h[i] = System.BitConverter.ToUInt16(h16, i * 2) / 65535f;
+            Source = path; Active = true;
+            GD.Print($"OWSMAP loaded={path} size={Width}x{HeightPx} scale={MetresPerPixel:F2}m/px " +
+                     $"range={MinMetres:F1}..{MaxMetres:F1}m water={WaterY:F2} bits=16");
+            return true;
+        }
         var bytes = FileAccess.GetFileAsBytes(path);
         var img = new Image();
         bool raw = bytes != null && bytes.Length > 0 && img.LoadPngFromBuffer(bytes) == Error.Ok;

@@ -304,7 +304,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstrafficshot") >= 0) AddChild(new CityTrafficShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspeopleshot") >= 0) AddChild(new CityPeopleShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscleanboot") >= 0) AddChild(new CleanBootProbe { Game = this });
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0) AddChild(new WalkProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owschunkpersist")>=0)AddChild(new ChunkPersistProbe{Game=this});
@@ -726,8 +726,6 @@ public partial class Main : Node3D
             if (State != GameState.Game || Ui.PauseRoot.Visible || Ui.SettingsRoot.Visible || Ui.GameExitDlg.Visible) return;
             OpenPause();
         };
-        Ui.BackpackBtn.Pressed += () => { if (State == GameState.Game && !Ui.PauseRoot.Visible && !Ui.SettingsRoot.Visible && !Ui.GameExitDlg.Visible) {ResetTouches();Ui.BackpackRoot.Open();} };
-        Ui.BackpackClose.Pressed += () => Ui.BackpackRoot.Visible = false;
         Ui.PPlay.Pressed += () => Ui.PauseRoot.Visible = false;
         Ui.PSettings.Pressed += () => { _settingsFromPause = true; Ui.PauseRoot.Visible = false; Ui.SettingsRoot.Visible = true; };   // Settings alone on screen; BACK returns to the pause menu
         Ui.PSave.Pressed += () =>

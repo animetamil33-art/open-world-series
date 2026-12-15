@@ -322,7 +322,7 @@ public partial class Player : CharacterBody3D
             // per-frame changes that read as invisible stairs are eased out
             float y = Mathf.Abs(gy - Position.Y) > 0.8f
                 ? gy
-                : Mathf.Lerp(Position.Y, gy, 1f - Mathf.Exp(-dt / 0.15f));
+                : Mathf.Lerp(Position.Y, gy, 1f - Mathf.Exp(-dt / 0.06f));
             Position = new Vector3(Position.X, y, Position.Z);
         }
         Rotation = new Vector3(0, Yaw, 0);
@@ -381,9 +381,9 @@ public partial class Player : CharacterBody3D
     /// a slope, and the frame-to-frame filter below keeps the camera from jumping when the slope changes.</summary>
     public static float SmoothMapHeight(float x, float z)
     {
-        // 0.71 m per grey level is the whole problem, so the ground under his feet is averaged over 6 m: his
-        // streets are flat, so this costs nothing where he walks and removes the terraces everywhere else
-        const float r = 3f;
+        // the bake is 16-bit now, so this only takes the hard edge off a step: a 1.5 m average, not the 3 m one
+        // that was hiding the old 0.71 m grey terraces
+        const float r = 1.5f;
         float sum = MapImport.HeightAt(x, z) * 4f;
         sum += MapImport.HeightAt(x + r, z) + MapImport.HeightAt(x - r, z)
              + MapImport.HeightAt(x, z + r) + MapImport.HeightAt(x, z - r);
