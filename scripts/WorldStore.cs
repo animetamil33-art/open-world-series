@@ -30,6 +30,13 @@ public static class WorldStore
         public bool treeRegrowth { get; set; } = true;
         public bool clockRunning { get; set; } = true;
         public bool showCoordinates { get; set; }
+        // an imported world: the authored height image and how it maps onto metres. Empty on procedural
+        // worlds, which is every world that exists today.
+        public string mapPath { get; set; } = "";
+        public float mapScale { get; set; } = 1f;
+        public float mapMin { get; set; }
+        public float mapMax { get; set; } = 60f;
+        public float mapWater { get; set; } = 8f;
         public long created { get; set; }
         public long played { get; set; }
     }

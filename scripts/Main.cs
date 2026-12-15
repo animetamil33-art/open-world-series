@@ -123,9 +123,15 @@ public partial class Main : Node3D
         // which case nothing procedural changes and the height field comes from the image instead.
         MapImport.InitFromCmdline();
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapcheck") >= 0) { MapImportCheck.Run(); GetTree().Quit(); return; }
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsworldcheck") >= 0) { WorldCheck.Run(); GetTree().Quit(); return; }
         // worlds: pick the current world and its seed BEFORE generating terrain or trees
         _worldIdx = WorldStore.EnsureReady();
         _world = WorldStore.Current(_worldIdx);
+        // a world entry that carries a map renders from that map; procedural worlds carry none and are untouched
+        if (!string.IsNullOrEmpty(_world.mapPath))
+        {
+            MapImport.Set(_world.mapPath, _world.mapScale, _world.mapMin, _world.mapMax, _world.mapWater);
+        }
         // --owsmapshot enters the world directly, the way the probes do, so an imported map can be photographed
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapshot") >= 0)
         {

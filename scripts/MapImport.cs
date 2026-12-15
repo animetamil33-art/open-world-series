@@ -21,6 +21,14 @@ public static class MapImport
 
     private static float[] _h = System.Array.Empty<float>();   // 0..1 per pixel, row-major
 
+    /// <summary>Activate the import from a world entry, with no command line involved.</summary>
+    public static bool Set(string path, float metresPerPixel, float minMetres, float maxMetres, float waterY)
+    {
+        MetresPerPixel = metresPerPixel > 0 ? metresPerPixel : 1f;
+        MinMetres = minMetres; MaxMetres = maxMetres; WaterY = waterY;
+        return Load(path);
+    }
+
     /// <summary>Reads the flags once. Safe to call more than once; the first call wins.</summary>
     public static void InitFromCmdline()
     {
@@ -141,5 +149,44 @@ public partial class MapImportShot : Node
         im.SavePng("/downloads/b151-map-import.png");
         GD.Print("OWSMAPSHOT saved /downloads/b151-map-import.png");
         GetTree().Quit();
+    }
+}
+
+/// <summary>--owsworldcheck: prove an imported map is its own world entry, alongside the existing world, with
+/// neither touching the other. Run it in a throwaway data directory: it writes the index on purpose.</summary>
+public static class WorldCheck
+{
+    public static void Run()
+    {
+        var idx = OpenWorldSeries.WorldStore.EnsureReady();
+        void Dump(string when)
+        {
+            GD.Print($"OWSWORLD {when} count={idx.worlds.Count} current={idx.current}");
+            foreach (var w in idx.worlds)
+                GD.Print($"OWSWORLD {when} id={w.id} name={w.name} seed={w.seed} generator={w.generator} " +
+                         $"map={(string.IsNullOrEmpty(w.mapPath) ? "(none)" : w.mapPath)} scale={w.mapScale:F1} water={w.mapWater:F1}");
+        }
+        Dump("before");
+        var first = idx.worlds[0];
+        string f0 = $"{first.id}|{first.name}|{first.seed}|{first.generator}|{first.mapPath}|{first.created}";
+        if (idx.worlds.Count == 1)
+        {
+            idx.worlds.Add(new OpenWorldSeries.WorldStore.WorldEntry
+            {
+                id = "map1", name = "Map Import", seed = 0, generator = 14, mode = "creative",
+                mapPath = MapImport.Source.Length > 0 ? MapImport.Source : "/tmp/ows-synthetic-map.png",
+                mapScale = MapImport.MetresPerPixel, mapMin = MapImport.MinMetres, mapMax = MapImport.MaxMetres,
+                mapWater = MapImport.WaterY, created = OpenWorldSeries.WorldStore.Now(),
+            });
+            OpenWorldSeries.WorldStore.SaveIndex(idx);
+            idx = OpenWorldSeries.WorldStore.LoadIndex();
+            GD.Print("OWSWORLD wrote and reloaded the index");
+        }
+        Dump("after");
+        var again = idx.worlds[0];
+        string f1 = $"{again.id}|{again.name}|{again.seed}|{again.generator}|{again.mapPath}|{again.created}";
+        GD.Print($"OWSWORLD world1_unchanged={(f0 == f1)} worlds={idx.worlds.Count} " +
+                 $"generators={string.Join(",", idx.worlds.ConvertAll(w => w.generator.ToString()))}");
+        GD.Print("OWSWORLDCHECK DONE");
     }
 }

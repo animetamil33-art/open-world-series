@@ -120,3 +120,22 @@ inner edge still renders exactly the water shader's shallow colour. The foam mat
 Consequence for the width: at a 2.5 albedo every vertex colour above about 0.85 saturates to 255, so the white
 core is much wider on screen than the vertex ramp suggests. Width has to be judged on the frame (median vertical
 white run, longest run), not on the geometry.
+
+## Known gap: the pond camera measures a 1 px foam median (b150, accepted)
+The four-camera check runs at river, shore-grazing, lake and pond. At b150 the river measures a median vertical
+near-white run of 3 px with a longest of 7, the grazing and lake cameras 2, and the pond 1 with a longest of 4.
+The pond is the only one outside the 2 to 4 px target, and the reason is not the foam: the pond's shore sits
+inside the near floor of the distance gate (dk = clamp(pow(dist/12, 2.4), 0.28, 4.0)), so its band is as narrow as
+the gate allows. Raising the floor far enough to put the pond at 2 px would take the river foreground from a
+longest run of 7 to about 14, which is the white road that was rejected twice.
+
+The real fix is a width per water body - rivers are seen along their length and want a thin line, ponds are small
+and seen across and want a wider one - and that needs the band builder to know which body it is drawing, which it
+does not today. Tried and reverted: sampling Gen10Terrain.PondCover at the segment midpoint and widening by 1.9.
+It changed the pond frame by nothing at all (580 near-white pixels, median 1, before and after), so either the
+cover field is zero along the pond's waterline or that frame's shore is not inside it. Do not rediscover this as
+a mystery: the number is 1, the cause is the gate floor, and the fix is the plumbing above.
+
+Metric: tools/foam-width.py, near-white meaning every channel above 225, vertical runs over every column, HUD
+boxes excluded (the compass, the clock panel and the aiming crosshair otherwise put the same 38 px and 9 px runs
+in every frame).
