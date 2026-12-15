@@ -121,12 +121,15 @@ public static class Gen10Terrain
         return lvl;
     }
 
-    public static float WaterLevel(float x, float z) => (float)SurfaceLevel(x + WorldOrigin.X, z + WorldOrigin.Z);
+    public static float WaterLevel(float x, float z)
+        => MapImport.Active ? MapImport.WaterY : (float)SurfaceLevel(x + WorldOrigin.X, z + WorldOrigin.Z);
 
     /// <summary>Signed water depth in metres: positive where water stands, negative where the ground is
     /// above it. The mask enters as a 2 m penalty rather than a hard cutoff, so the shoreline is the smooth
     /// contour where the carved bed meets the surface instead of a straight cut at the mask edge.</summary>
-    public static double Signed(double x, double z) => SignedD(x + WorldOrigin.X, z + WorldOrigin.Z);
+    public static double Signed(double x, double z)
+        => MapImport.Active ? MapImport.WaterY - MapImport.HeightAt((float)x, (float)z)
+                            : SignedD(x + WorldOrigin.X, z + WorldOrigin.Z);
 
     /// <summary>The same test in world coordinates, for callers that already hold them.</summary>
     public static double SignedD(double x, double z)
@@ -144,7 +147,8 @@ public static class Gen10Terrain
         return depth > 0.03;
     }
 
-    public static float Height(float x, float z) => HeightD(x + WorldOrigin.X, z + WorldOrigin.Z);
+    public static float Height(float x, float z)
+        => MapImport.Active ? MapImport.HeightAt(x, z) : HeightD(x + WorldOrigin.X, z + WorldOrigin.Z);
 
     /// <summary>Coast shaping, generator 10 only: near sea level the land flattens into a wider beach and
     /// the seabed just under the waterline becomes a shallow shelf instead of dropping straight off, so the

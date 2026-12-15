@@ -1,0 +1,114 @@
+using Godot;
+
+/// <summary>
+/// Authored-map import, off by default and touching nothing that already exists. When the player passes
+/// --owsmap=&lt;png&gt; the terrain height comes from that image instead of the procedural generators: the image is a
+/// height field, one pixel per metres-per-pixel square, mapped from --owsmapmin to --owsmapmax metres. The water
+/// plane comes from --owsmapwater (defaults to a level part-way up the range).
+///
+/// Nothing here runs unless the flag is present, so generator 10 and every saved world behave exactly as before.
+/// </summary>
+public static class MapImport
+{
+    public static bool Active { get; private set; }
+    public static int Width { get; private set; }
+    public static int HeightPx { get; private set; }
+    public static float MetresPerPixel { get; private set; } = 1f;
+    public static float MinMetres { get; private set; }
+    public static float MaxMetres { get; private set; } = 60f;
+    public static float WaterY { get; private set; } = 8f;
+    public static string Source { get; private set; } = "";
+
+    private static float[] _h = System.Array.Empty<float>();   // 0..1 per pixel, row-major
+
+    /// <summary>Reads the flags once. Safe to call more than once; the first call wins.</summary>
+    public static void InitFromCmdline()
+    {
+        if (Active || _tried) return;
+        _tried = true;
+        string path = null;
+        foreach (var a in OS.GetCmdlineUserArgs())
+        {
+            if (a.StartsWith("--owsmap=")) path = a.Substring("--owsmap=".Length);
+            else if (a.StartsWith("--owsmapscale=") && float.TryParse(a.Substring(14), out var s)) MetresPerPixel = s;
+            else if (a.StartsWith("--owsmapmin=") && float.TryParse(a.Substring(12), out var mn)) MinMetres = mn;
+            else if (a.StartsWith("--owsmapmax=") && float.TryParse(a.Substring(12), out var mx)) MaxMetres = mx;
+            else if (a.StartsWith("--owsmapwater=") && float.TryParse(a.Substring(14), out var wy)) WaterY = wy;
+        }
+        if (string.IsNullOrEmpty(path)) return;
+        Load(path);
+    }
+
+    private static bool _tried;
+
+    public static bool Load(string path)
+    {
+        var img = Image.LoadFromFile(path);
+        if (img == null) { GD.Print($"OWSMAP load failed path={path}"); return false; }
+        if (img.IsCompressed()) img.Decompress();
+        img.Convert(Image.Format.Rgba8);
+        Width = img.GetWidth();
+        HeightPx = img.GetHeight();
+        _h = new float[Width * HeightPx];
+        float lo = 1f, hi = 0f;
+        for (int y = 0; y < HeightPx; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                float v = img.GetPixel(x, y).V;      // luminance: a grey height image needs nothing else
+                _h[y * Width + x] = v;
+                if (v < lo) lo = v;
+                if (v > hi) hi = v;
+            }
+        if (hi - lo < 1e-5f) { GD.Print($"OWSMAP flat image, refusing path={path}"); Active = false; return false; }
+        Source = path;
+        Active = true;
+        GD.Print($"OWSMAP loaded={path} size={Width}x{HeightPx} scale={MetresPerPixel:F2}m/px " +
+                 $"range={MinMetres:F1}..{MaxMetres:F1}m water={WaterY:F2} span={(Width - 1) * MetresPerPixel:F0}x{(HeightPx - 1) * MetresPerPixel:F0}m");
+        return true;
+    }
+
+    /// <summary>Height in metres at a world position, bilinear, edges clamped.</summary>
+    public static float HeightAt(float worldX, float worldZ)
+    {
+        float fx = worldX / MetresPerPixel, fz = worldZ / MetresPerPixel;
+        if (fx < 0f) fx = 0f; if (fz < 0f) fz = 0f;
+        if (fx > Width - 1) fx = Width - 1; if (fz > HeightPx - 1) fz = HeightPx - 1;
+        int x0 = (int)fx, z0 = (int)fz;
+        int x1 = x0 + 1 < Width ? x0 + 1 : x0;
+        int z1 = z0 + 1 < HeightPx ? z0 + 1 : z0;
+        float tx = fx - x0, tz = fz - z0;
+        float a = _h[z0 * Width + x0], b = _h[z0 * Width + x1];
+        float c = _h[z1 * Width + x0], d = _h[z1 * Width + x1];
+        float v = (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
+        return MinMetres + v * (MaxMetres - MinMetres);
+    }
+
+    /// <summary>Depth of water over the imported bed at a world position (negative on land).</summary>
+    public static float DepthAt(float worldX, float worldZ) => WaterY - HeightAt(worldX, worldZ);
+}
+
+/// <summary>--owsmapcheck: print the imported height field at a grid so the pipeline is provable before a real
+/// map arrives. Prints and quits; it changes nothing.</summary>
+public static class MapImportCheck
+{
+    public static void Run()
+    {
+        GD.Print($"OWSMAPCHECK active={MapImport.Active} source={MapImport.Source} size={MapImport.Width}x{MapImport.HeightPx} " +
+                 $"scale={MapImport.MetresPerPixel:F2}m/px min={MapImport.MinMetres:F1} max={MapImport.MaxMetres:F1} water={MapImport.WaterY:F2}");
+        if (!MapImport.Active) { GD.Print("OWSMAPCHECK no map loaded"); return; }
+        for (int i = 0; i <= 4; i++)
+        {
+            var row = new System.Text.StringBuilder($"OWSMAPCHECK row={i} ");
+            for (int j = 0; j <= 4; j++)
+            {
+                float x = j * MapImport.Width * 0.25f * MapImport.MetresPerPixel;
+                float z = i * MapImport.HeightPx * 0.25f * MapImport.MetresPerPixel;
+                float h = MapImport.HeightAt(x, z);
+                float d = MapImport.DepthAt(x, z);
+                row.Append($"({x:F0},{z:F0}) h={h:F2} d={d:F2} | ");
+            }
+            GD.Print(row.ToString());
+        }
+        GD.Print("OWSMAPCHECKDONE");
+    }
+}
