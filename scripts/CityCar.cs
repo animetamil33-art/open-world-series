@@ -9,6 +9,7 @@ namespace OpenWorldSeries;
 public partial class CityCar : Node3D
 {
     public OpenWorldSeries.Main Game;
+    public CityTraffic Traffic;
     public float Speed;
     public bool Driving;
     /// <summary>Probe only: hold the throttle down so a frame can be taken at speed.</summary>
@@ -141,6 +142,7 @@ public partial class CityCar : Node3D
     /// <summary>True when any part of the car's footprint lands on a wall cell.</summary>
     private bool Blocked(Vector3 at, float yaw)
     {
+        if (Traffic != null && Traffic.Blocks(at)) return true;
         if (_wall != null)
         {
             float sn = Mathf.Sin(yaw), cs = Mathf.Cos(yaw);

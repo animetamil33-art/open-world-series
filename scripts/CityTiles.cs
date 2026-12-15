@@ -186,6 +186,31 @@ public partial class CityTiles : Node3D
         }
     }
 
+    /// <summary>What the view costs now, split by his node names, and what pulling the trees back would save:
+    /// trees inside 120 m stay whole, everything further is drawn at a quarter of its triangles.</summary>
+    public string TierReport(Vector3 eye)
+    {
+        var byName = new Dictionary<string, int>();
+        int total = 0, treeAll = 0, treeFar = 0, treeNear = 0, treePieces = 0;
+        foreach (var p in _pieces)
+        {
+            if (!p.Node.Visible) continue;
+            total += p.Tris;
+            byName[p.Name] = byName.TryGetValue(p.Name, out var c) ? c + p.Tris : p.Tris;
+            if (p.Name != "Trees") continue;
+            treePieces++;
+            treeAll += p.Tris;
+            float d = p.Centre.DistanceTo(eye);
+            if (d > 120f) treeFar += p.Tris; else treeNear += p.Tris;
+        }
+        var sb = new StringBuilder();
+        foreach (var kv in byName) sb.Append($"{kv.Key}={kv.Value} ");
+        int saved = Mathf.RoundToInt(treeFar * 0.75f);
+        return $"tier total={total} trees={treeAll} ({100f * treeAll / Mathf.Max(1, total):F0}%) treePieces={treePieces} " +
+               $"treesWithin120m={treeNear} treesBeyond120m={treeFar} quarterTierSaving={saved} " +
+               $"totalAfterTier={total - saved} ({100f * saved / Mathf.Max(1, total):F0}% off) byName {sb}";
+    }
+
     public override void _Process(double delta)
     {
         var cam = GetViewport().GetCamera3D();

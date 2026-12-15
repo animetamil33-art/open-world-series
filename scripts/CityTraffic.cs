@@ -1,0 +1,406 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+
+namespace OpenWorldSeries;
+
+/// <summary>Traffic. The routes are loops walked along the cells his road ribbons cover, built offline from the
+/// Roads mesh in big_map.glb, so a car is always on asphalt: it goes round a junction because the loop does,
+/// not because it was told to turn. Each car keeps to the right of the centre line, slows for the car in front
+/// of it, and stops for him and for his buildings.</summary>
+public partial class CityTraffic : Node3D
+{
+    public OpenWorldSeries.Main Game;
+    public int TriangleCount { get; private set; }
+    public float TravelledMetres { get; private set; }
+    public int CarCount => _cars.Count;
+    public int RouteCount => _routes.Count;
+    public float RouteMetres { get; private set; }
+    /// <summary>Two boxes and four 14-segment wheels, the same parts his parked cars use.</summary>
+    public const int PerCarTriangles = 2 * 12 + 4 * (14 * 2 + 14 * 2);
+
+    private sealed class Route
+    {
+        public Vector2[] P;
+        public float[] Cum;
+        public float Len;
+    }
+
+    private sealed class Car
+    {
+        public int Route;
+        public float S;
+        public float Speed;
+        public float Cruise;
+        public Node3D Body;
+        public StaticBody3D Solid;
+        public float Stuck;
+        public readonly List<MeshInstance3D> Wheels = new();
+        public Vector3 Pos;
+    }
+
+    private readonly List<Route> _routes = new();
+    private readonly List<Car> _cars = new();
+    private byte[] _wall;
+    private int _gridN;
+    private float _gridCell, _gridOrigin;
+
+    private static readonly Color[] Paint =
+    {
+        new Color("8c2f2f"), new Color("2f4a7a"), new Color("d8d8d4"), new Color("222428"), new Color("6b6f73"),
+    };
+
+    public const float RideHeight = 0.55f;
+
+    public override void _Ready()
+    {
+        LoadWalls();
+        LoadRoutes();
+        SpawnCars();
+        GD.Print($"OWSTRAFFIC routes={_routes.Count} network={RouteMetres:F0}m cars={_cars.Count} trisPerCar={PerCarTriangles} trafficTris={TriangleCount}");
+    }
+
+    private void LoadWalls()
+    {
+        var meta = FileAccess.GetFileAsString("res://assets/city/buildings_grid.json");
+        var raw = FileAccess.GetFileAsBytes("res://assets/city/buildings_grid.bin");
+        if (string.IsNullOrEmpty(meta) || raw == null || raw.Length == 0) return;
+        var m = Json.ParseString(meta).AsGodotDictionary();
+        _gridN = (int)m["n"].AsDouble();
+        _gridCell = (float)m["cell"].AsDouble();
+        _gridOrigin = (float)m["origin"].AsDouble();
+        _wall = raw;
+    }
+
+    private bool WallAt(float x, float z)
+    {
+        if (_wall == null) return false;
+        int i = Mathf.FloorToInt((x - _gridOrigin) / _gridCell);
+        int j = Mathf.FloorToInt((z - _gridOrigin) / _gridCell);
+        if (i < 0 || j < 0 || i >= _gridN || j >= _gridN) return false;
+        return _wall[j * _gridN + i] != 0;
+    }
+
+    private void LoadRoutes()
+    {
+        var text = FileAccess.GetFileAsString("res://assets/city/traffic.json");
+        if (string.IsNullOrEmpty(text)) { GD.Print("OWSTRAFFIC no traffic.json"); return; }
+        var json = Json.ParseString(text).AsGodotDictionary();
+        foreach (var r in json["routes"].AsGodotArray())
+        {
+            var arr = r.AsGodotArray();
+            if (arr.Count < 8) continue;
+            var pts = new Vector2[arr.Count];
+            for (int i = 0; i < arr.Count; i++)
+            {
+                var v = arr[i].AsGodotArray();
+                pts[i] = new Vector2((float)v[0].AsDouble(), (float)v[1].AsDouble());
+            }
+            var cum = new float[pts.Length];
+            float total = 0f;
+            for (int i = 1; i < pts.Length; i++)
+            {
+                total += pts[i].DistanceTo(pts[i - 1]);
+                cum[i] = total;
+            }
+            if (total < 40f) continue;
+            _routes.Add(new Route { P = pts, Cum = cum, Len = total });
+            RouteMetres += total;
+        }
+    }
+
+    private Vector2 Sample(Route r, float s, out Vector2 dir)
+    {
+        s = Mathf.PosMod(s, r.Len);
+        int i = 1;
+        while (i < r.Cum.Length - 1 && r.Cum[i] < s) i++;
+        float segLen = Mathf.Max(0.01f, r.Cum[i] - r.Cum[i - 1]);
+        float t = Mathf.Clamp((s - r.Cum[i - 1]) / segLen, 0f, 1f);
+        dir = (r.P[i] - r.P[i - 1]).Normalized();
+        return r.P[i - 1].Lerp(r.P[i], t);
+    }
+
+    /// <summary>Put a point on the right-hand side of the route, unless that side is a building.</summary>
+    private Vector2 LanePoint(Vector2 at, Vector2 dir, float offset)
+    {
+        var right = new Vector2(-dir.Y, dir.X) * offset;
+        var p = at + right;
+        if (WallAt(p.X, p.Y)) p = at + right * 0.4f;
+        if (WallAt(p.X, p.Y)) p = at;
+        return p;
+    }
+
+    private void SpawnCars()
+    {
+        if (_routes.Count == 0) return;
+        const int cars = 12;
+        for (int c = 0; c < cars; c++)
+        {
+            int r = c % _routes.Count;
+            var route = _routes[r];
+            // spread the cars round their loop so they do not start in a queue
+            float s = route.Len * ((c / _routes.Count) + 0.15f * ((c * 7) % 5) / 5f);
+            var car = new Car
+            {
+                Route = r,
+                S = Mathf.PosMod(s, route.Len),
+                Cruise = 8.5f + 0.6f * ((c * 3) % 4),
+                Speed = 8.5f,
+            };
+            BuildCar(car, c);
+            _cars.Add(car);
+        }
+        TriangleCount = _cars.Count * PerCarTriangles;
+    }
+
+    private void BuildCar(Car car, int index)
+    {
+        var root = new Node3D { Name = $"Traffic{index}" };
+        AddChild(root);
+        var bodyColour = Paint[index % Paint.Length];
+        var paint = new StandardMaterial3D { AlbedoColor = bodyColour, Roughness = 0.45f, Metallic = 0.25f };
+        var cabin = new StandardMaterial3D { AlbedoColor = bodyColour.Lerp(new Color("25323d"), 0.9f), Roughness = 0.25f, Metallic = 0.15f };
+        var rubber = new StandardMaterial3D { AlbedoColor = new Color("161616"), Roughness = 0.95f };
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.9f, 0.7f, 4.5f) }, MaterialOverride = paint, Position = new Vector3(0f, 0.80f, 0f) });
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.7f, 0.62f, 2.4f) }, MaterialOverride = cabin, Position = new Vector3(0f, 1.44f, -0.1f) });
+        foreach (var xz in new[] { (-0.92f, -1.4f), (0.92f, -1.4f), (-0.92f, 1.4f), (0.92f, 1.4f) })
+        {
+            var w = new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.375f, BottomRadius = 0.375f, Height = 0.3f, RadialSegments = 14 },
+                MaterialOverride = rubber,
+                RotationDegrees = new Vector3(0f, 0f, 90f),
+                Position = new Vector3(xz.Item1, 0.375f, xz.Item2),
+            };
+            root.AddChild(w);
+            car.Wheels.Add(w);
+        }
+        // a body the walking player is stopped by: traffic is solid to him
+        var solid = new StaticBody3D { Name = "Solid", CollisionLayer = 1, CollisionMask = 0 };
+        solid.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.9f, 1.6f, 4.5f) }, Position = new Vector3(0f, 0.9f, 0f) });
+        root.AddChild(solid);
+        car.Body = root;
+        car.Solid = solid;
+    }
+
+    private Vector3 PlayerPoint()
+    {
+        if (Game?.PlayerNode == null) return Vector3.Zero;
+        var car = Game.GetNodeOrNull<CityCar>("CityCar");
+        if (car != null && car.Driving) return car.Position;
+        return Game.PlayerNode.Position;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_cars.Count == 0) return;
+        float dt = Mathf.Min((float)delta, 0.1f);
+        var player = PlayerPoint();
+
+        foreach (var car in _cars)
+        {
+            var route = _routes[car.Route];
+            var at = Sample(route, car.S, out var dir);
+
+            float target = car.Cruise;
+            // a wall ahead: his buildings are walls, so it brakes rather than drives into one. If the car is
+            // already on a wall cell it keeps going, otherwise a wide lane would freeze it there forever.
+            if (!WallAt(at.X, at.Y))
+            {
+                for (float look = 3f; look <= 7f; look += 2f)
+                {
+                    var probe = at + dir * look;
+                    if (WallAt(probe.X, probe.Y)) { target = 0f; break; }
+                }
+            }
+            // him: inside a 3 m corridor ahead within 12 m, so it stops instead of driving through him
+            var toP = new Vector2(player.X, player.Z) - at;
+            float ahead = toP.Dot(dir);
+            float side = Mathf.Abs(toP.X * dir.Y - toP.Y * dir.X);
+            if (ahead > 0f && ahead < 12f && side < 3.0f) target = 0f;
+            // the car in front on the same loop
+            float gap = 1e9f;
+            foreach (var other in _cars)
+            {
+                if (ReferenceEquals(other, car) || other.Route != car.Route) continue;
+                float ds = Mathf.PosMod(other.S - car.S, route.Len);
+                if (ds > 0.1f && ds < gap) gap = ds;
+            }
+            if (gap < 9f) target = Mathf.Min(target, Mathf.Max(0f, (gap - 4.5f) * 1.6f));
+
+            float rate = target < car.Speed ? 9f : 3.5f;
+            car.Speed = Mathf.MoveToward(car.Speed, target, rate * dt);
+            if (car.Speed < 0.1f) car.Stuck += dt; else car.Stuck = 0f;
+            if (car.Stuck > 4f) { car.Speed = 1.2f; car.Stuck = 0f; }   // keep the loop moving at a tight corner
+            TravelledMetres += car.Speed * dt;
+            car.S = Mathf.PosMod(car.S + car.Speed * dt, route.Len);
+
+            var p2 = Sample(route, car.S, out var d2);
+            var lane = LanePoint(p2, d2, 1.0f);
+            float y = MapImport.HeightAt(lane.X, lane.Y) + RideHeight;
+            var pos = new Vector3(lane.X, y, lane.Y);
+            float yaw = Mathf.Atan2(-d2.X, -d2.Y);
+            float aheadY = MapImport.HeightAt(lane.X + d2.X * 2f, lane.Y + d2.Y * 2f);
+            float backY = MapImport.HeightAt(lane.X - d2.X * 2f, lane.Y - d2.Y * 2f);
+            car.Body.Position = pos;
+            car.Body.Rotation = new Vector3(Mathf.Atan2(backY - aheadY, 4f), yaw, 0f);
+            foreach (var w in car.Wheels) w.RotateX(car.Speed * dt / 0.375f);
+            car.Pos = pos;
+        }
+    }
+
+    /// <summary>True when the player's car would land on a traffic car.</summary>
+    public bool Blocks(Vector3 at)
+    {
+        foreach (var car in _cars)
+        {
+            float dx = at.X - car.Pos.X, dz = at.Z - car.Pos.Z;
+            if (dx * dx + dz * dz < 2.7f * 2.7f) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Nearest traffic car to a point, for the probe.</summary>
+    public float NearestDistance(Vector3 at, out Vector3 where)
+    {
+        float best = 1e9f;
+        where = Vector3.Zero;
+        foreach (var car in _cars)
+        {
+            float d = car.Pos.DistanceTo(at);
+            if (d < best) { best = d; where = car.Pos; }
+        }
+        return best;
+    }
+
+    public float SlowestSpeed()
+    {
+        float s = 1e9f;
+        foreach (var car in _cars) s = Mathf.Min(s, car.Speed);
+        return s;
+    }
+
+    public int StoppedCars()
+    {
+        int n = 0;
+        foreach (var car in _cars) if (car.Speed < 0.05f) n++;
+        return n;
+    }
+
+    public bool IsWallAt(float x, float z) => WallAt(x, z);
+
+    public Vector2 FirstRoutePoint() => _routes.Count > 0 ? _routes[0].P[0] : Vector2.Zero;
+
+    public Vector2 FirstRouteDir()
+    {
+        if (_routes.Count == 0) return Vector2.Up;
+        var r = _routes[0];
+        return (r.P[1] - r.P[0]).Normalized();
+    }
+
+    /// <summary>Probe: put a chosen car at a distance behind a point on its loop, driving toward it.</summary>
+    public void StageApproach(int index, Vector3 point, float behindMetres)
+    {
+        if (index >= _cars.Count) return;
+        var car = _cars[index];
+        var route = _routes[car.Route];
+        int best = 0;
+        float bestD = 1e9f;
+        for (int i = 0; i < route.P.Length; i++)
+        {
+            float d = new Vector2(point.X, point.Z).DistanceTo(route.P[i]);
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        car.S = Mathf.PosMod(route.Cum[best] - behindMetres, route.Len);
+        car.Speed = car.Cruise;
+        GD.Print($"OWSTRAFFIC staged car{index} on route{car.Route} at s={car.S:F0} aiming at a point {bestD:F0}m off the loop");
+    }
+}
+
+/// <summary>--owstrafficshot: stand on the pavement, photograph a car going past, then stand in the road and
+/// prove the traffic stops for him. Prints the triangle budget the traffic adds and the tree tier saving.</summary>
+public partial class CityTrafficShot : Node
+{
+    public OpenWorldSeries.Main Game;
+    private int _frames;
+    private CityTraffic _traffic;
+    private CityCar _car;
+    private bool _shot;
+    private float _passMin = 1e9f;
+    private Vector3 _stand;
+    private float _stopMin = 1e9f;
+    private bool _staged;
+
+    public override void _Process(double delta)
+    {
+        _frames++;
+        if (_frames == 2 && Game != null)
+        {
+            Game.SetState(OpenWorldSeries.GameState.Game);
+            WorldSeedManager.SetWorld(7, 14);
+            MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
+                          CityWorld.WaterY, -1200f, -1200f);
+            Game.DropSpawnCover();
+            _car = Game.GetNodeOrNull<CityCar>("CityCar");
+            _traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
+            if (_car != null) _car.SnapToSurface();
+            // put his car in the street the traffic uses and look down it from behind the car, the view he drives
+            var route = _traffic != null ? _traffic.FirstRoutePoint() : Vector2.Zero;
+            var dir = _traffic != null ? _traffic.FirstRouteDir() : Vector2.Up;
+            _stand = new Vector3(route.X, 0f, route.Y);
+            if (_car != null)
+            {
+                _car.Restore(route.X, route.Y, Mathf.RadToDeg(Mathf.Atan2(-dir.X, -dir.Y)));
+                Game.PlayerNode.Position = _car.Position;
+                _car.Enter();
+                _car.Autodrive = true;
+            }
+            // one car 25 m up the road so the frame has traffic in it
+            _traffic.StageApproach(0, _stand, -25f);
+            Game.GameMinutes = 660;
+            GD.Print($"OWSTRAFFICSHOT stand=({_stand.X:F1},{_stand.Z:F1}) road=({route.X:F1},{route.Y:F1}) " +
+                     $"cars={_traffic?.CarCount} routes={_traffic?.RouteCount} network={_traffic?.RouteMetres:F0}m " +
+                     $"trafficTris={_traffic?.TriangleCount}");
+        }
+        if (_traffic == null) { if (_frames > 30) GetTree().Quit(); return; }
+
+        var cam = Game.PlayerNode.GlobalPosition;
+        float d = _traffic.NearestDistance(cam, out var where);
+        if (!_shot) _passMin = Mathf.Min(_passMin, d);
+
+        if (_frames == 112 && _car != null) _traffic.StageApproach(0, _car.Position, -12f);
+        if (!_shot && _frames >= 128)
+        {
+            _shot = true;
+            var city = Game.GetNodeOrNull<CityTiles>("World/City");
+            GD.Print($"OWSTRAFFICSHOT pass car={where} distance={d:F1}m cityTris={city?.VisibleTriangles} " +
+                     $"trafficTris={_traffic.TriangleCount} total={(city?.VisibleTriangles ?? 0) + _traffic.TriangleCount} " +
+                     $"fps={Engine.GetFramesPerSecond():F0} stopped={_traffic.StoppedCars()}/{_traffic.CarCount} travelled={_traffic.TravelledMetres:F0}m");
+            GD.Print($"OWSTRAFFICSHOT {city?.TierReport(cam)}");
+            using var im = GetViewport().GetTexture().GetImage();
+            im.SavePng("/downloads/city-traffic.png");
+            GD.Print("OWSTRAFFICSHOT saved /downloads/city-traffic.png");
+        }
+        else if (_shot && !_staged && _frames > 130)
+        {
+            // step into the road in front of one car and see whether it stops
+            _staged = true;
+            var route = _traffic.FirstRoutePoint();
+            Game.PlayerNode.Position = new Vector3(route.X, MapImport.HeightAt(route.X, route.Y) + WorldSettings.EyeHeight, route.Y);
+            _traffic.StageApproach(0, Game.PlayerNode.Position, 45f);
+        }
+        else if (_staged)
+        {
+            float sd = _traffic.NearestDistance(Game.PlayerNode.GlobalPosition, out var sw);
+            _stopMin = Mathf.Min(_stopMin, sd);
+            if (_frames % 60 == 0 && _frames < 400)
+                GD.Print($"OWSTRAFFICSHOT stop t={(_frames - 130) / 6f:F1}s nearest={sd:F1}m min={_stopMin:F1}m slowest={_traffic.SlowestSpeed():F2}m/s");
+            if (_frames == 400)
+            {
+                GD.Print($"OWSTRAFFICSHOT stopresult closest={_stopMin:F1}m stoppedShort={_stopMin > 2.0f} stoppedCars={_traffic.StoppedCars()}/{_traffic.CarCount} travelled={_traffic.TravelledMetres:F0}m");
+                GetTree().Quit();
+            }
+        }
+        if (_frames > 430) GetTree().Quit();
+    }
+}
