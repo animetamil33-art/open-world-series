@@ -2,15 +2,15 @@
 """Measure the shore foam band's width in a frame, the way main and the worker both measure it.
 
 Near-white = every channel above 225. Runs are vertical, over every column.
-The HUD is excluded, because the compass and the clock panel put the same
-38-pixel white run in every frame and it is not the band.
+The HUD is excluded, because the compass, the clock panel and the aiming
+crosshair put the same white runs in every frame and they are not the band.
 
 usage: foam-width.py FRAME.png [FRAME.png ...]
 """
 import sys
 from PIL import Image
 
-HUD = [(940, 100, 1130, 170), (1090, 0, 1280, 200), (1150, 580, 1280, 680)]
+HUD = [(940, 100, 1130, 170), (1090, 0, 1280, 200), (1150, 580, 1280, 680), (625, 340, 655, 380)]
 
 
 def in_hud(x, y):

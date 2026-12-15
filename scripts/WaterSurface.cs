@@ -161,7 +161,9 @@ void fragment(){
         // distance gate: the band's width is scaled by how far the camera is, so it holds a roughly constant
         // width on screen. Without this the foreground is a road and the far shore is a hairline.
         float dist = CameraDistance(ax, ay, az);
-        float dk = Mathf.Clamp(dist / 12f, 0.35f, 1.6f);
+        // superlinear in distance: narrow close up (so the foreground is a highlight, not a road) and wider far
+        // away (so a distant shore still reads). A linear gate cannot do both with one floor and one cap.
+        float dk = Mathf.Clamp(Mathf.Pow(dist / 12f, 2.4f), 0.28f, 4.0f);
         width *= dk;
         float wA = width * (0.70f + 0.60f * BandField(ax, az));
         float wB = width * (0.70f + 0.60f * BandField(bx, bz));
