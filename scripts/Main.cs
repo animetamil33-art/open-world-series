@@ -283,6 +283,7 @@ public partial class Main : Node3D
         WireUi();
         if (CityWorld.Active && State == GameState.Menu) SetState(GameState.Game);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarshot") >= 0) AddChild(new CityCarShot { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarlife") >= 0) AddChild(new CityCarLife { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owschunkpersist")>=0)AddChild(new ChunkPersistProbe{Game=this});
@@ -1415,7 +1416,10 @@ public partial class Main : Node3D
             else if (tr.Hp < ResourceGenerator.MaxHp) d.hurt[tr.Id.ToString()] = tr.Hp;
         }
         d.orchardApplesPicked = Structs?.OrchardSave();
-        World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar").WriteResourceSave(d);
+        var car = GetNodeOrNull<CityCar>("CityCar");
+        if (car != null) { d.carX = car.CarX; d.carZ = car.CarZ; d.carYaw = car.CarYaw; }
+        if (World.Chunks != null)
+            World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar").WriteResourceSave(d);
         return d;
     }
 
@@ -1544,7 +1548,8 @@ public partial class Main : Node3D
     public void ApplySave(WorldSaveManager.SaveData d, bool silent = false)
     {
         if (d == null) return;
-        World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar").ReadResourceSave(d);
+        if (World.Chunks != null)
+            World.Chunks.MainChunk.GetNode<FarTerrainStreamer>("TerrainFar").ReadResourceSave(d);
         foreach (var tr in World.Vegetation.Trees)
         {
             if (d.chopped.Contains(tr.Id))
@@ -1586,6 +1591,9 @@ public partial class Main : Node3D
         if (d.fires != null && d.fires.Count > 0) { foreach (var f in d.fires) PlaceCampfire(f.x, f.z, false); }
         else if (d.fire != null) PlaceCampfire(d.fire.x, d.fire.z, false);
         FireDye = Mathf.Max(0, d.fireDye ?? 0); ApplyFireDye();
+        var carNode = GetNodeOrNull<CityCar>("CityCar");
+        if (carNode != null && d.carX.HasValue && d.carZ.HasValue)
+            carNode.Restore(d.carX.Value, d.carZ.Value, d.carYaw ?? CityCar.StartYawDeg);
         RefreshHud();
         if (!silent) Ui.Say("Saved game loaded");
     }

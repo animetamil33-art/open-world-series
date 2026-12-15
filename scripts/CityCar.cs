@@ -68,28 +68,32 @@ public partial class CityCar : Node3D
         else GD.Print($"OWSCAR buildingBoxes={_boxes.Count} no wall grid");
     }
 
+    private readonly List<MeshInstance3D> _wheels = new();
+
+    /// <summary>His own car, from the parts and colours his generator uses for the parked cars: body
+    /// 4.5 x 0.7 x 1.9, cabin 2.4 x 0.62 x 1.7 in #25323d at 90 percent of the body colour, four wheels
+    /// 0.75 x 0.7 x 0.3 in #161616 at 1.4 and 0.85 offsets.</summary>
     private void BuildCar()
     {
         _body = new Node3D { Name = "Body" };
         AddChild(_body);
-        var paint = new StandardMaterial3D { AlbedoColor = new Color(0.62f, 0.13f, 0.12f), Roughness = 0.35f, Metallic = 0.35f };
-        var glass = new StandardMaterial3D { AlbedoColor = new Color(0.10f, 0.13f, 0.16f), Roughness = 0.15f, Metallic = 0.2f };
-        var rubber = new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0.05f, 0.06f), Roughness = 0.95f };
-        Box(new Vector3(1.85f, 0.62f, 4.35f), new Vector3(0f, 0.62f, 0f), paint);
-        Box(new Vector3(1.66f, 0.55f, 2.30f), new Vector3(0f, 1.14f, -0.15f), paint);
-        Box(new Vector3(1.60f, 0.42f, 2.05f), new Vector3(0f, 1.20f, -0.15f), glass);
-        Box(new Vector3(1.70f, 0.16f, 0.16f), new Vector3(0f, 0.55f, -2.16f), paint);
-        Box(new Vector3(1.70f, 0.16f, 0.16f), new Vector3(0f, 0.55f, 2.16f), paint);
-        foreach (var xz in new[] { (-0.86f, -1.42f), (0.86f, -1.42f), (-0.86f, 1.42f), (0.86f, 1.42f) })
+        var bodyColour = new Color("8c2f2f");
+        var paint = new StandardMaterial3D { AlbedoColor = bodyColour, Roughness = 0.45f, Metallic = 0.25f };
+        var cabinMat = new StandardMaterial3D { AlbedoColor = bodyColour.Lerp(new Color("25323d"), 0.9f), Roughness = 0.25f, Metallic = 0.15f };
+        var rubber = new StandardMaterial3D { AlbedoColor = new Color("161616"), Roughness = 0.95f };
+        Box(new Vector3(1.9f, 0.7f, 4.5f), new Vector3(0f, 0.80f, 0f), paint);
+        Box(new Vector3(1.7f, 0.62f, 2.4f), new Vector3(0f, 1.44f, -0.1f), cabinMat);
+        foreach (var xz in new[] { (-0.92f, -1.4f), (0.92f, -1.4f), (-0.92f, 1.4f), (0.92f, 1.4f) })
         {
             var wheel = new MeshInstance3D
             {
-                Mesh = new CylinderMesh { TopRadius = 0.36f, BottomRadius = 0.36f, Height = 0.26f, RadialSegments = 12 },
+                Mesh = new CylinderMesh { TopRadius = 0.375f, BottomRadius = 0.375f, Height = 0.3f, RadialSegments = 14 },
                 MaterialOverride = rubber,
                 RotationDegrees = new Vector3(0f, 0f, 90f),
-                Position = new Vector3(xz.Item1, 0.36f, xz.Item2),
+                Position = new Vector3(xz.Item1, 0.375f, xz.Item2),
             };
             _body.AddChild(wheel);
+            _wheels.Add(wheel);
         }
     }
 
@@ -105,6 +109,18 @@ public partial class CityCar : Node3D
     }
 
     private float SurfaceAt(float x, float z) => MapImport.HeightAt(x, z);
+
+    public float CarX => _pos.X;
+    public float CarZ => _pos.Z;
+    public float CarYaw => Mathf.RadToDeg(_yaw);
+
+    /// <summary>Put the car back where the save left it.</summary>
+    public void Restore(float x, float z, float yawDeg)
+    {
+        _pos = new Vector3(x, SurfaceAt(x, z) + RideHeight, z);
+        _yaw = Mathf.DegToRad(yawDeg);
+        Apply();
+    }
 
     /// <summary>Put the car back on the surface; called once the city map is the active one.</summary>
     public void SnapToSurface()
@@ -158,13 +174,15 @@ public partial class CityCar : Node3D
         {
             var p = Game.PlayerNode.Position;
             float d = new Vector2(p.X - _pos.X, p.Z - _pos.Z).Length();
-            if (d < 4.0f && eEdge) Enter();
+            if (_cooldown > 0f) _cooldown -= dt;
+            if ((d < 2.6f && _cooldown <= 0f) || (d < 4.0f && eEdge)) Enter();
             return;
         }
         if (eEdge) { Exit(); return; }
 
-        float throttle = Autodrive ? 1f : 0f, steer = 0f;
-        if (Autodrive) { if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) steer += 1f; }
+        float stickX = Game.PlayerNode.MoveX, stickY = Game.PlayerNode.MoveY;
+        float throttle = Autodrive ? 1f : Mathf.Clamp(-stickY, -1f, 1f);
+        float steer = Mathf.Clamp(-stickX, -1f, 1f);
         if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) throttle += 1f;
         if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) throttle -= 1f;
         if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) steer += 1f;
@@ -194,17 +212,35 @@ public partial class CityCar : Node3D
             _pos = next;
             Position = _pos;
             Rotation = new Vector3(pitch, _yaw, 0f);
+            foreach (var w in _wheels) w.RotateX(Speed * dt / 0.375f);
         }
 
         // the game's third-person rig sits a few metres behind the player node, so putting the node behind
         // the car is what makes the camera sit behind the car rather than on its roof
-        Game.PlayerNode.Position = _pos - fwd * 4.2f + new Vector3(0f, 1.5f, 0f);
+        Game.PlayerNode.Position = _pos - fwd * 6.5f + new Vector3(0f, 2.6f, 0f);
         Game.PlayerNode.Yaw = _yaw;
+    }
+
+    private float _cooldown;
+    private Button _getOut;
+
+    private void BuildGetOutButton()
+    {
+        var layer = new CanvasLayer { Name = "CarUi" };
+        AddChild(layer);
+        _getOut = new Button { Text = "GET OUT", CustomMinimumSize = new Vector2(120, 64) };
+        _getOut.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
+        _getOut.Position = new Vector2(-150, -110);
+        _getOut.Size = new Vector2(120, 64);
+        _getOut.Pressed += Exit;
+        layer.AddChild(_getOut);
     }
 
     public void Enter()
     {
         Driving = true;
+        if (_getOut == null) BuildGetOutButton();
+        _getOut.Visible = true;
         Game.PlayerNode.GetNodeOrNull<Node3D>("ExplorerBody")?.Hide();
         Game.PlayerNode.Position = _pos + new Vector3(0f, 1.4f, 0f);
         Game.PlayerNode.Yaw = _yaw;
@@ -214,6 +250,8 @@ public partial class CityCar : Node3D
     public void Exit()
     {
         Driving = false;
+        _cooldown = 1.5f;
+        if (_getOut != null) _getOut.Visible = false;
         Speed = 0f;
         Game.PlayerNode.GetNodeOrNull<Node3D>("ExplorerBody")?.Show();
         var side = new Vector3(Mathf.Cos(_yaw), 0f, -Mathf.Sin(_yaw)) * 1.6f;

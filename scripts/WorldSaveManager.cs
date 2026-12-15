@@ -21,6 +21,9 @@ public static class WorldSaveManager
         public float x { get; set; }
         public float z { get; set; }
         public float? y { get; set; }
+        public float? carX { get; set; }
+        public float? carZ { get; set; }
+        public float? carYaw { get; set; }
         public bool flying { get; set; }
         public float yaw { get; set; }
         public float pitch { get; set; }

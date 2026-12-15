@@ -24,6 +24,7 @@ public static class CityWorld
 public sealed class CityPiece
 {
     public MeshInstance3D Node;
+    public int Tris;
     public string Name;
     public Vector3 Centre;
     public float VisibleDistance;
@@ -35,6 +36,7 @@ public partial class CityTiles : Node3D
     private static StandardMaterial3D _vertexMat, _waterMat;
     public int TriangleCount { get; private set; }
     public int VisiblePieces { get; private set; }
+    public int VisibleTriangles { get; private set; }
     public static bool Diagnose;
 
     private static float LimitFor(string node)
@@ -176,6 +178,7 @@ public partial class CityTiles : Node3D
             {
                 Node = mi,
                 Name = h.name,
+                Tris = h.ic / 3,
                 Centre = box.GetCenter(),
                 VisibleDistance = LimitFor(h.name) + box.Size.Length() * 0.5f,
             });
@@ -188,14 +191,15 @@ public partial class CityTiles : Node3D
         var cam = GetViewport().GetCamera3D();
         if (cam == null) return;
         var eye = cam.GlobalPosition;
-        int vis = 0;
+        int vis = 0, tris = 0;
         foreach (var piece in _pieces)
         {
             bool show = piece.Centre.DistanceTo(eye) <= piece.VisibleDistance;
             piece.Node.Visible = show;
-            if (show) vis++;
+            if (show) { vis++; tris += piece.Tris; }
         }
         VisiblePieces = vis;
+        VisibleTriangles = tris;
         if (Diagnose)
         {
             Diagnose = false;
@@ -329,10 +333,55 @@ public partial class CityCarShot : Node
         var p = Game.PlayerNode;
         GD.Print($"OWSCARSHOT frames={_frames} car=({_car?.Position.X:F1},{_car?.Position.Y:F2},{_car?.Position.Z:F1}) " +
                  $"speed={_car?.Speed:F2}m/s top={_top:F2}m/s ({_top * 3.6f:F0}km/h) driving={_car?.Driving} " +
-                 $"player=({p.X:F1},{p.GlobalPosition.Y:F1},{p.Z:F1}) fps={Engine.GetFramesPerSecond():F0}");
+                 $"player=({p.X:F1},{p.GlobalPosition.Y:F1},{p.Z:F1}) fps={Engine.GetFramesPerSecond():F0} " +
+                 $"drawCalls~={Game.GetNodeOrNull<CityTiles>("World/City")?.VisiblePieces} " +
+                 $"visibleTris={Game.GetNodeOrNull<CityTiles>("World/City")?.VisibleTriangles}");
         using var im = GetViewport().GetTexture().GetImage();
         im.SavePng("/downloads/city-drive.png");
         GD.Print("OWSCARSHOT saved /downloads/city-drive.png");
         GetTree().Quit();
+    }
+}
+
+/// <summary>--owscarlife: drive, save, move the car away, load, and prove the save puts it back.</summary>
+public partial class CityCarLife : Node
+{
+    public OpenWorldSeries.Main Game;
+    private int _frames;
+    private CityCar _car;
+    private Vector3 _saved;
+
+    public override void _Process(double delta)
+    {
+        _frames++;
+        if (_frames == 2 && Game != null)
+        {
+            Game.SetState(OpenWorldSeries.GameState.Game);
+            WorldSeedManager.SetWorld(7, 14);
+            MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
+                          CityWorld.WaterY, -1200f, -1200f);
+            Game.DropSpawnCover();
+            _car = Game.GetNodeOrNull<CityCar>("CityCar");
+            if (_car != null) { _car.SnapToSurface(); _car.Enter(); _car.Autodrive = true; }
+        }
+        if (_car == null) return;
+        if (_frames == 40)
+        {
+            _saved = _car.Position;
+            bool ok = Game.SaveGame();
+            GD.Print($"OWSCARLIFE saved={ok} carAt=({_saved.X:F1},{_saved.Z:F1}) yaw={_car.CarYaw:F1}");
+            _car.Restore(0f, 0f, 0f);
+            GD.Print($"OWSCARLIFE movedAway carAt=({_car.Position.X:F1},{_car.Position.Z:F1})");
+        }
+        if (_frames == 50)
+        {
+            var d = WorldSaveManager.Load(Game.CurrentSavePath);
+            Game.ApplySave(d, true);
+            var back = Game.GetNodeOrNull<CityCar>("CityCar");
+            float dx = back.Position.X - _saved.X, dz = back.Position.Z - _saved.Z;
+            GD.Print($"OWSCARLIFE reloaded carAt=({back.Position.X:F1},{back.Position.Z:F1}) delta=({dx:F2},{dz:F2})m " +
+                     $"ok={Mathf.Sqrt(dx * dx + dz * dz) < 0.5f}");
+            GetTree().Quit();
+        }
     }
 }
