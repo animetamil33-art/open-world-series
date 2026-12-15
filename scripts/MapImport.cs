@@ -306,6 +306,54 @@ public partial class MapImportShot : Node
     }
 }
 
+/// <summary>--owsmaplife=save|load without a renderer: create a world from a map and write its save, then in a
+/// second run read both back and check the ground under the saved position is the same height.</summary>
+public static class MapLifecycle
+{
+    public static void Run(string mode)
+    {
+        var idx = OpenWorldSeries.WorldStore.EnsureReady();
+        OpenWorldSeries.WorldStore.WorldEntry mapWorld = null, plain = null;
+        foreach (var w in idx.worlds) { if (!string.IsNullOrEmpty(w.mapPath)) mapWorld = w; else plain = w; }
+        if (mode == "save")
+        {
+            MapImport.InitFromCmdline();
+            if (!MapImport.Active) { GD.Print("OWSMAPLIFE save: no map loaded, pass --owsmap"); return; }
+            if (mapWorld == null)
+            {
+                mapWorld = new OpenWorldSeries.WorldStore.WorldEntry
+                {
+                    id = "map1", name = "Map Import", generator = 14, mode = "creative",
+                    mapPath = MapImport.Source, mapScale = MapImport.MetresPerPixel,
+                    mapMin = MapImport.MinMetres, mapMax = MapImport.MaxMetres, mapWater = MapImport.WaterY,
+                    created = OpenWorldSeries.WorldStore.Now(),
+                };
+                idx.worlds.Add(mapWorld);
+                OpenWorldSeries.WorldStore.SaveIndex(idx);
+            }
+            float px = 30f, pz = 20f;
+            float ground = OpenWorldSeries.Gen10Terrain.Height(px, pz);
+            var data = new OpenWorldSeries.WorldSaveManager.SaveData { t = OpenWorldSeries.WorldStore.Now(), x = px, z = pz, y = ground };
+            bool ok = OpenWorldSeries.WorldSaveManager.Save(data, OpenWorldSeries.WorldStore.WorldPath(mapWorld.id));
+            GD.Print($"OWSMAPLIFE save ok={ok} world={mapWorld.id} generator={mapWorld.generator} map={mapWorld.mapPath} " +
+                     $"scale={mapWorld.mapScale:F2}m/px water={mapWorld.mapWater:F2} pos=({px:F2},{ground:F2},{pz:F2})");
+            return;
+        }
+        // load: everything comes from the index and the save file, no flags
+        if (mapWorld == null) { GD.Print("OWSMAPLIFE load: no map world in the index"); return; }
+        bool activated = MapImport.Set(mapWorld.mapPath, mapWorld.mapScale, mapWorld.mapMin, mapWorld.mapMax, mapWorld.mapWater);
+        var saved = OpenWorldSeries.WorldSaveManager.Load(OpenWorldSeries.WorldStore.WorldPath(mapWorld.id));
+        if (saved == null) { GD.Print($"OWSMAPLIFE load: no save for {mapWorld.id}"); return; }
+        float h = OpenWorldSeries.Gen10Terrain.Height(saved.x, saved.z);
+        float dy = saved.y.HasValue ? Mathf.Abs(h - saved.y.Value) : -1f;
+        GD.Print($"OWSMAPLIFE reload world={mapWorld.id} generator={mapWorld.generator} map={mapWorld.mapPath} " +
+                 $"scale={mapWorld.mapScale:F2}m/px water={mapWorld.mapWater:F2} mapActive={MapImport.Active} activatedFromEntry={activated}");
+        GD.Print($"OWSMAPLIFE reload savedPos=({saved.x:F2},{saved.y:F2},{saved.z:F2}) ground={h:F2} deltaCm={dy * 100f:F1}");
+        GD.Print($"OWSMAPLIFE oldworld id={(plain != null ? plain.id : "(none)")} generator={(plain != null ? plain.generator : -1)} " +
+                 $"map={(plain != null && !string.IsNullOrEmpty(plain.mapPath) ? plain.mapPath : "(none)")}");
+    }
+}
+
 /// <summary>--owsworldcheck: prove an imported map is its own world entry, alongside the existing world, with
 /// neither touching the other. Run it in a throwaway data directory: it writes the index on purpose.</summary>
 public static class WorldCheck
