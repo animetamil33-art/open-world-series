@@ -97,7 +97,102 @@ void fragment(){
 
     public static void ResetCounts() { _emitted = _clamped = _floating = 0; }
 
-    private static void Emit(SurfaceTool st, float x0, float z0, float ex, float ez,
+    // ---- b149 shoreline foam -------------------------------------------------------------------------
+    // The clip already finds the two points where a quad crosses the waterline. Those two points are the
+    // shoreline; the band is one quad extruded from them into the water. Its own surface, own material, own
+    // draw call, no per-frame CPU work, and the width grows with view distance in the vertex shader so the
+    // band still reads at the coast instead of thinning to a hairline.
+    private static int _foamQuads;
+    private static ShaderMaterial _foamRiver, _foamLake, _foamSea;
+
+    public static int FoamQuads => _foamQuads;
+    public static void ResetFoamCount() { _foamQuads = 0; }
+
+    private static ShaderMaterial FoamMat(int kind)
+    {
+        if (kind == 0) return _foamRiver ??= MakeFoam(0.40f, 0.010f, 2.2f, 1.00f);
+        if (kind == 1) return _foamLake ??= MakeFoam(0.55f, 0.012f, 2.8f, 0.85f);
+        return _foamSea ??= MakeFoam(0.75f, 0.014f, 3.5f, 0.70f);
+    }
+
+    private static ShaderMaterial MakeFoam(float w, float gain, float cap, float bright)
+    {
+        var m = new ShaderMaterial { Shader = new Shader { Code = FoamShader } };
+        m.SetShaderParameter("base_width", w);
+        m.SetShaderParameter("dist_gain", gain);
+        m.SetShaderParameter("max_width", cap);
+        m.SetShaderParameter("brightness", bright);
+        return m;
+    }
+
+    /// <summary>b149: one foam quad. a and b are the waterline crossing points; (cx,cz) is a wet point inside
+    /// the quad, used only to decide which side of the chord is water.</summary>
+    private static void FoamQuad(SurfaceTool fs, float ax, float ay, float az, float bx, float by, float bz,
+        float cx, float cz, float width)
+    {
+        float dx = bx - ax, dz = bz - az;
+        float len = Mathf.Sqrt(dx * dx + dz * dz);
+        if (len < 1e-4f) return;
+        dx /= len; dz /= len;
+        float inx = -dz, inz = dx;
+        float mx = (ax + bx) * 0.5f, mz = (az + bz) * 0.5f;
+        if (inx * (cx - mx) + inz * (cz - mz) < 0f) { inx = -inx; inz = -inz; }
+        float a2x = ax + inx * width, a2z = az + inz * width;
+        float b2x = bx + inx * width, b2z = bz + inz * width;
+        void V(float x, float y, float z, float u)
+        {
+            fs.SetNormal(new Vector3(inx, 0f, inz));
+            fs.SetUV(new Vector2(u, 0f));
+            fs.AddVertex(new Vector3(x, y, z));
+        }
+        V(ax, ay, az, 0f);
+        V(bx, by, bz, 0f);
+        V(b2x, by, b2z, 1f);
+        V(ax, ay, az, 0f);
+        V(b2x, by, b2z, 1f);
+        V(a2x, ay, a2z, 1f);
+        _foamQuads++;
+    }
+
+    private static Mesh AttachFoam(Mesh water, SurfaceTool fs, bool hasFoam, int kind)
+    {
+        if (fs == null || !hasFoam || water is not ArrayMesh am) return water;
+        am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fs.CommitToArrays());
+        am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, FoamMat(kind));
+        return am;
+    }
+
+    private const string FoamShader = @"
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_never, unshaded, shadows_disabled;
+
+uniform float base_width = 0.45;
+uniform float dist_gain = 0.010;
+uniform float max_width = 3.0;
+uniform float brightness = 1.0;
+uniform vec3 foam_colour : source_color = vec3(0.94, 0.98, 1.0);
+
+float h21(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+
+void vertex() {
+    // UV.x is 0 at the waterline and 1 at the inner edge; NORMAL carries the inward direction.
+    float dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+    float widen = clamp(dist * dist_gain, 0.0, max_width - base_width);
+    VERTEX.xz += normalize(NORMAL.xz) * widen * (1.0 - UV.x);
+}
+
+void fragment() {
+    vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    float edge = 1.0 - clamp(UV.x, 0.0, 1.0);
+    float n1 = h21(floor(wp.xz * 1.7));
+    float n2 = h21(floor(wp.xz * 0.43) + 17.0);
+    float breakup = smoothstep(0.10, 0.80, n1 * 0.55 + n2 * 0.65);
+    ALBEDO = foam_colour;
+    ALPHA = clamp(pow(edge, 1.6) * mix(0.45, 1.0, breakup) * brightness, 0.0, 1.0);
+}
+";
+
+    private static void Emit(SurfaceTool st, SurfaceTool fs, float baseW, float x0, float z0, float ex, float ez,
         int[] ax, int[] az, float[,] lvl, float[,] sd, float[,] dp, int k, int kn, int kp)
     {
         int i0 = ax[k], j0 = az[k], in1 = ax[kn], jn1 = az[kn], ip1 = ax[kp], jp1 = az[kp];
@@ -106,6 +201,14 @@ void fragment(){
         Add(st, x0 + i0 * ex, lvl[i0, j0], z0 + j0 * ez, dp[i0, j0]);
         Add(st, x0 + (i0 + (in1 - i0) * t1) * ex, Mathf.Lerp(lvl[i0, j0], lvl[in1, jn1], t1), z0 + (j0 + (jn1 - j0) * t1) * ez, 0f);
         Add(st, x0 + (i0 + (ip1 - i0) * t2) * ex, Mathf.Lerp(lvl[i0, j0], lvl[ip1, jp1], t2), z0 + (j0 + (jp1 - j0) * t2) * ez, 0f);
+        if (fs != null)
+        {
+            float x1 = x0 + (i0 + (in1 - i0) * t1) * ex, z1 = z0 + (j0 + (jn1 - j0) * t1) * ez;
+            float y1 = Mathf.Lerp(lvl[i0, j0], lvl[in1, jn1], t1);
+            float x2 = x0 + (i0 + (ip1 - i0) * t2) * ex, z2 = z0 + (j0 + (jp1 - j0) * t2) * ez;
+            float y2 = Mathf.Lerp(lvl[i0, j0], lvl[ip1, jp1], t2);
+            FoamQuad(fs, x1, y1, z1, x2, y2, z2, x0 + i0 * ex, z0 + j0 * ez, baseW);
+        }
     }
 
     /// <summary>b96: the water sheet out past the 4-tile block, in one mesh, on a 4.2 m grid (10 cells per
@@ -149,6 +252,10 @@ void fragment(){
 
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
+        var fs = new SurfaceTool();
+        fs.Begin(Mesh.PrimitiveType.Triangles);
+        float baseW = 0.75f;              // b149 sea band
+        int foam0 = _foamQuads;
         int quads = 0;
         var px = new float[8]; var pz = new float[8]; var py = new float[8]; var pd = new float[8];
         int[] ci = { 0, 1, 1, 0 };
@@ -184,7 +291,7 @@ void fragment(){
                     for (int k = 0; k < 4; k++)
                     {
                         if (sd[ax[k], az[k]] <= 0) continue;
-                        Emit(st, x0, z0, ex, ez, ax, az, lvl, sd, dp, k, (k + 1) % 4, (k + 3) % 4);
+                        Emit(st, fs, baseW, x0, z0, ex, ez, ax, az, lvl, sd, dp, k, (k + 1) % 4, (k + 3) % 4);
                     }
                     quads++;
                     continue;
@@ -209,6 +316,27 @@ void fragment(){
                 }
                 if (m < 3) continue;
                 _crossings += (m - pos);
+                // b149: recompute this quad's two waterline crossings and lay one foam quad on them
+                {
+                    float fx0 = 0f, fz0 = 0f, fy0 = 0f, fx1 = 0f, fz1 = 0f, fy1 = 0f; int nx = 0;
+                    for (int k = 0; k < 4 && nx < 2; k++)
+                    {
+                        int k2 = (k + 1) % 4;
+                        int i0 = ax[k], j0 = az[k], i1 = ax[k2], j1 = az[k2];
+                        if ((sd[i0, j0] > 0) == (sd[i1, j1] > 0)) continue;
+                        float tt = sd[i0, j0] / (sd[i0, j0] - sd[i1, j1]);
+                        float cx2 = x0 + (i0 + (i1 - i0) * tt) * ex, cz2 = z0 + (j0 + (j1 - j0) * tt) * ez;
+                        float cy2 = Mathf.Lerp(lvl[i0, j0], lvl[i1, j1], tt);
+                        if (nx == 0) { fx0 = cx2; fz0 = cz2; fy0 = cy2; } else { fx1 = cx2; fz1 = cz2; fy1 = cy2; }
+                        nx++;
+                    }
+                    if (nx == 2)
+                    {
+                        float wcx = 0f, wcz = 0f; int nw = 0;
+                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] > 0) { wcx += x0 + ax[k] * ex; wcz += z0 + az[k] * ez; nw++; }
+                        if (nw > 0 && fs != null) FoamQuad(fs, fx0, fy0, fz0, fx1, fy1, fz1, wcx / nw, wcz / nw, baseW);
+                    }
+                }
                 for (int k = 1; k + 1 < m; k++)
                 {
                     Add(st, px[0], py[0], pz[0], pd[0]);
@@ -220,13 +348,15 @@ void fragment(){
         GD.Print($"OWSRINGCLAMP farRing quads={quads} emitted={_emitted} clamped={_clamped} floating={_floating} crossings={_crossings}");
         _crossings = 0;   // per build, so the number is never cumulative
         if (quads == 0) { onDone(null); yield break; }
+        bool hasFoam = _foamQuads > foam0;
         onDone(new MeshInstance3D
         {
             Name = "WaterFar",
-            Mesh = st.Commit(),
+            Mesh = AttachFoam(st.Commit(), fs, hasFoam, 2),
             MaterialOverride = Mat(),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
+        GD.Print($"OWSFOAM farRing quads={_foamQuads - foam0} tris={(_foamQuads - foam0) * 2} width={baseW:F2}");
     }
 
     private static MeshInstance3D Build(float x0, float z0, float sizeX, float sizeZ, int seg, string name,
@@ -234,6 +364,10 @@ void fragment(){
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
+        var fs = new SurfaceTool();
+        fs.Begin(Mesh.PrimitiveType.Triangles);
+        float baseW = 0.40f;              // b149 river band
+        int foam0 = _foamQuads;
         float ex = sizeX / seg, ez = sizeZ / seg;
         int n = seg + 1;
         var lvl = new float[n, n];
@@ -287,7 +421,7 @@ void fragment(){
                     for (int k = 0; k < 4; k++)
                     {
                         if (sd[ax[k], az[k]] <= 0) continue;
-                        Emit(st, x0, z0, ex, ez, ax, az, lvl, sd, dp, k, (k + 1) % 4, (k + 3) % 4);
+                        Emit(st, fs, baseW, x0, z0, ex, ez, ax, az, lvl, sd, dp, k, (k + 1) % 4, (k + 3) % 4);
                     }
                     quads++;
                     continue;
@@ -312,6 +446,27 @@ void fragment(){
                 }
                 if (m < 3) continue;
                 _crossings += (m - pos);
+                // b149: recompute this quad's two waterline crossings and lay one foam quad on them
+                {
+                    float fx0 = 0f, fz0 = 0f, fy0 = 0f, fx1 = 0f, fz1 = 0f, fy1 = 0f; int nx = 0;
+                    for (int k = 0; k < 4 && nx < 2; k++)
+                    {
+                        int k2 = (k + 1) % 4;
+                        int i0 = ax[k], j0 = az[k], i1 = ax[k2], j1 = az[k2];
+                        if ((sd[i0, j0] > 0) == (sd[i1, j1] > 0)) continue;
+                        float tt = sd[i0, j0] / (sd[i0, j0] - sd[i1, j1]);
+                        float cx2 = x0 + (i0 + (i1 - i0) * tt) * ex, cz2 = z0 + (j0 + (j1 - j0) * tt) * ez;
+                        float cy2 = Mathf.Lerp(lvl[i0, j0], lvl[i1, j1], tt);
+                        if (nx == 0) { fx0 = cx2; fz0 = cz2; fy0 = cy2; } else { fx1 = cx2; fz1 = cz2; fy1 = cy2; }
+                        nx++;
+                    }
+                    if (nx == 2)
+                    {
+                        float wcx = 0f, wcz = 0f; int nw = 0;
+                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] > 0) { wcx += x0 + ax[k] * ex; wcz += z0 + az[k] * ez; nw++; }
+                        if (nw > 0 && fs != null) FoamQuad(fs, fx0, fy0, fz0, fx1, fy1, fz1, wcx / nw, wcz / nw, baseW);
+                    }
+                }
                 for (int k = 1; k + 1 < m; k++)
                 {
                     Add(st, px[0], py[0], pz[0], pd[0]);
@@ -321,10 +476,12 @@ void fragment(){
                 quads++;
             }
         if (quads == 0) return null;
+        bool hasFoam = _foamQuads > foam0;
+        if (hasFoam) GD.Print($"OWSFOAM {name} quads={_foamQuads - foam0} tris={(_foamQuads - foam0) * 2} width={baseW:F2}");
         return new MeshInstance3D
         {
             Name = name,
-            Mesh = st.Commit(),
+            Mesh = AttachFoam(st.Commit(), fs, hasFoam, 0),
             MaterialOverride = Mat(),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
