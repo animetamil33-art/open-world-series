@@ -390,6 +390,17 @@ public partial class Main : Node3D
             env.AmbientLightSkyContribution = 0f;
             env.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
         }
+        if (CityWorld.Active)
+        {
+            // a little light bounced back off the ground, so undersides are not lit by sky alone
+            AddChild(new DirectionalLight3D
+            {
+                LightColor = new Color(0.95f, 0.92f, 0.88f),
+                LightEnergy = 0.35f,
+                ShadowEnabled = false,
+                RotationDegrees = new Vector3(155f, -33f, 0f),
+            });
+        }
         _env = env;
         _skyMat = skyMat;
         AddChild(new WorldEnvironment { Environment = env });
@@ -466,10 +477,14 @@ public partial class Main : Node3D
             Sun.LightEnergy = 1.25f;
             // shadowed streets keep a real sky fill, or a canopy in shade reads as black
             _env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
-            _env.AmbientLightSkyContribution = 0.55f;
-            _env.AmbientLightColor = new Color(0.82f, 0.86f, 0.92f);
-            _env.AmbientLightEnergy = 1.55f;
-            _env.ReflectedLightSource = Godot.Environment.ReflectionSource.Sky;
+            // the sky's own blue is what made shadows teal: keep a little for depth, not half
+            _env.AmbientLightSkyContribution = 0.05f;
+            // neutral, not sky blue: undiluted sky fill turned every shadowed surface teal
+            _env.AmbientLightColor = new Color(1.0f, 0.97f, 0.88f);
+            _env.AmbientLightEnergy = 1.3f;
+            _env.FogDensity = 0.0006f;
+            // the sky reflection put a blue sheen on flat ground; ambient is the fill now
+            _env.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
             _env.TonemapExposure = 0.80f;
         }
         _clouds?.SetSkyTint(Lerp(_skyCloud));
