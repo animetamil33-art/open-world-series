@@ -112,3 +112,19 @@ public static class MapImportCheck
         GD.Print("OWSMAPCHECKDONE");
     }
 }
+
+/// <summary>--owsmapshot: one frame of the imported world, then quit. Proof that an authored map reaches the
+/// screen, not just the height function.</summary>
+public partial class MapImportShot : Node
+{
+    private int _frames;
+    public override void _Process(double delta)
+    {
+        _frames++;
+        if (_frames < 240) return;
+        using var im = GetViewport().GetTexture().GetImage();
+        im.SavePng("/downloads/b151-map-import.png");
+        GD.Print($"OWSMAPSHOT saved /downloads/b151-map-import.png frames={_frames}");
+        GetTree().Quit();
+    }
+}

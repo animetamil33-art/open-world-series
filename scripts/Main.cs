@@ -123,6 +123,7 @@ public partial class Main : Node3D
         // which case nothing procedural changes and the height field comes from the image instead.
         MapImport.InitFromCmdline();
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapcheck") >= 0) { MapImportCheck.Run(); GetTree().Quit(); return; }
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapshot") >= 0) AddChild(new MapImportShot());
         // worlds: pick the current world and its seed BEFORE generating terrain or trees
         _worldIdx = WorldStore.EnsureReady();
         _world = WorldStore.Current(_worldIdx);
