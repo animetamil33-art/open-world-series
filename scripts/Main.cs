@@ -369,6 +369,10 @@ public partial class Main : Node3D
             env.AmbientLightColor = new Color(0.74f, 0.76f, 0.78f);
             env.AmbientLightEnergy = 0.85f;
             env.TonemapExposure = 0.62f;
+            // even with a colour ambient, the sky keeps contributing unless it is told not to, and a
+            // blue sky over a flat green street is exactly the teal we were chasing
+            env.AmbientLightSkyContribution = 0f;
+            env.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
         }
         _env = env;
         _skyMat = skyMat;

@@ -50,12 +50,39 @@ public partial class CityTiles : Node3D
     {
         Diagnose = true;
         LoadAll(CityWorld.TileDir);
+        BuildGroundCollider();
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
+    }
+
+    /// <summary>The ground he stands on: a height-map collider from the same bake the walk height comes from,
+    /// at 4 m per cell. No triangle mesh is ever used for collision.</summary>
+    private void BuildGroundCollider()
+    {
+        const int n = 601;
+        const float step = CityWorld.MapSpan / (n - 1);
+        var data = new float[n * n];
+        for (int z = 0; z < n; z++)
+            for (int x = 0; x < n; x++)
+                data[x + z * n] = MapImport.HeightAt(-CityWorld.MapSpan * 0.5f + x * step, -CityWorld.MapSpan * 0.5f + z * step);
+        var shape = new HeightMapShape3D { MapWidth = n, MapDepth = n, MapData = data };
+        var body = new StaticBody3D { Name = "CityGround", CollisionLayer = 1, CollisionMask = 0 };
+        body.AddChild(new CollisionShape3D { Shape = shape, Scale = new Vector3(step, 1f, step) });
+        body.Position = new Vector3(-CityWorld.MapSpan * 0.5f, 0f, -CityWorld.MapSpan * 0.5f);
+        AddChild(body);
+        GD.Print($"OWSCITY ground collider cells={n}x{n} step={step:F1}m");
     }
 
     public void LoadAll(string dir)
     {
-        _vertexMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, Metallic = 0f };
+        _vertexMat = new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true,
+            Roughness = 0.95f,
+            Metallic = 0f,
+            // his ground is a flat, matte surface: the default specular picked up the blue sky and turned
+            // every grey-green street teal
+            SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+        };
         _waterMat = new StandardMaterial3D
         {
             VertexColorUseAsAlbedo = true,
@@ -194,6 +221,17 @@ public partial class CityShot : Node
     private int _frames;
     private bool _shot;
 
+    private static WaterGenerator FindWater(Node n)
+    {
+        if (n is WaterGenerator w) return w;
+        foreach (var c in n.GetChildren())
+        {
+            var r = FindWater(c);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
     public override void _Process(double delta)
     {
         _frames++;
@@ -201,8 +239,12 @@ public partial class CityShot : Node
         {
             Game.SetState(OpenWorldSeries.GameState.Game);
             Game.PlayerNode.Position = CityWorld.Spawn;
-            Game.PlayerNode.SetProcess(false);
+            Game.PlayerNode.Yaw = Mathf.DegToRad(CityWorld.SpawnYawDeg);
             Game.DropSpawnCover();
+            // the decisive test main asked for: with the water plane gone, is the ground still teal?
+            var water = FindWater(Game);
+            if (water != null) { water.Visible = false; GD.Print($"OWSCITYSHOT water hidden at y={water.GlobalPosition.Y:F2}"); }
+            else GD.Print("OWSCITYSHOT no water node found");
         }
         if (_frames < 200) return;
         var p = Game.PlayerNode;
@@ -212,13 +254,10 @@ public partial class CityShot : Node
                  $"visiblePieces={city?.VisiblePieces} tris={city?.TriangleCount} fps={Engine.GetFramesPerSecond():F0}");
         if (!_shot)
         {
+            // the frame he judges is the one the game itself shows him: the player's own camera, third person
             _shot = true;
-            var cam = GetViewport().GetCamera3D();
-            if (cam != null)
-            {
-                cam.GlobalPosition = new Vector3(CityWorld.Spawn.X, CityWorld.Spawn.Y + 1.65f, CityWorld.Spawn.Z);
-                cam.GlobalRotation = new Vector3(-0.05f, Mathf.DegToRad(CityWorld.SpawnYawDeg), 0f);
-            }
+            var cam = Game.PlayerNode.Cam;
+            GD.Print($"OWSCITYSHOT cam={(cam != null ? cam.GlobalPosition.ToString() : "none")} yawDeg={Mathf.RadToDeg(Game.PlayerNode.Yaw):F1}");
             _frames = 205;
             return;
         }
