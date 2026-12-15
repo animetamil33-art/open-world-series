@@ -155,7 +155,7 @@ void fragment(){
         float mx = (ax + bx) * 0.5f, mz = (az + bz) * 0.5f;
         // point the band at the water: toward a wet reference, away from a dry one
         float side = inx * (cx - mx) + inz * (cz - mz);
-        if (referenceIsWet ? side > 0f : side < 0f) { inx = -inx; inz = -inz; }
+        if (referenceIsWet ? side < 0f : side > 0f) { inx = -inx; inz = -inz; }
         // b150: no dropped quads. Width and edge brightness ride two smooth seeded fields, so the band thins,
         // thickens and dims gradually along the shore instead of vanishing in rectangular gaps.
         float wA = width * (0.70f + 0.60f * BandField(ax, az));
