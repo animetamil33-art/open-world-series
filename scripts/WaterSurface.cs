@@ -103,6 +103,10 @@ void fragment(){
     // draw call, no per-frame CPU work, and the width grows with view distance in the vertex shader so the
     // band still reads at the coast instead of thinning to a hairline.
     private static int _foamQuads;
+    /// <summary>HDR albedo scale for the foam. Main.cs runs the world at TonemapExposure 0.40-0.48 with a
+    /// Linear tonemapper, so 1/0.40 = 2.5 is the smallest scale that still saturates to white at the dimmest
+    /// exposure of the day.</summary>
+    private const float Scale = 2.5f;
     private static bool _surfaceReported;
     private static StandardMaterial3D _foamRiver, _foamLake, _foamSea;
 
@@ -123,14 +127,18 @@ void fragment(){
         // is drawn by the path that is proven and the fade rides in the vertex colour alpha.
         var mat = new StandardMaterial3D
         {
-            AlbedoColor = Colors.White,
+            // b150: the world runs TonemapMode Linear at exposure 0.40-0.48 (Main.cs), so a plain white
+            // unshaded surface renders 184 grey, not white - that grey is the "concrete kerb". The albedo is
+            // scaled above 1 so the band lands at pure white whatever the time of day, and the inner vertex
+            // colour is divided by the same factor so it still lands exactly on the water's shallow colour.
+            AlbedoColor = new Color(Scale, Scale, Scale, 1f),
             VertexColorUseAsAlbedo = true,
             Transparency = BaseMaterial3D.TransparencyEnum.Disabled,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             DisableReceiveShadows = true,
         };
         mat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
-        GD.Print($"OWSFOAMMAT shading={mat.ShadingMode} albedo={mat.AlbedoColor} vertexAlbedo={mat.VertexColorUseAsAlbedo} transparency={mat.Transparency} cull={mat.CullMode}");
+        GD.Print($"OWSFOAMMAT fog={mat.DisableFog} shading={mat.ShadingMode} albedo={mat.AlbedoColor} vertexAlbedo={mat.VertexColorUseAsAlbedo} transparency={mat.Transparency} cull={mat.CullMode}");
         return mat;
     }
 
@@ -153,7 +161,8 @@ void fragment(){
         float eA = 0.90f + 0.10f * EdgeField(ax, az);       // stays above 225 in every channel
         float eB = 0.90f + 0.10f * EdgeField(bx, bz);
         const float lift = 0.03f;                            // coplanar with the sheet would z-fight and lose
-        var shallow = new Color(0.62f, 0.86f, 0.85f, 1f);    // exactly the water shader's shallow colour
+        var shallow = new Color(0.62f / Scale, 0.86f / Scale, 0.85f / Scale, 1f);   // the water shader's shallow
+        // colour, divided by the HDR albedo scale so the inner edge renders identical to the water
         void V(float x, float y, float z, Color c)
         {
             fs.SetNormal(new Vector3(inx, 0f, inz));
@@ -163,13 +172,13 @@ void fragment(){
         }
         // three rows across the band: waterline (pure white), 40 percent in (still white), inner edge (shallow
         // water colour). The white core is held over the outer 40 percent, then blends into the water.
-        float ax0 = ax + inx * wA * 0.40f, az0 = az + inz * wA * 0.40f;
-        float bx0 = bx + inx * wB * 0.40f, bz0 = bz + inz * wB * 0.40f;
+        float ax0 = ax + inx * wA * 0.15f, az0 = az + inz * wA * 0.15f;
+        float bx0 = bx + inx * wB * 0.15f, bz0 = bz + inz * wB * 0.15f;
         float ax1 = ax + inx * wA, az1 = az + inz * wA;
         float bx1 = bx + inx * wB, bz1 = bz + inz * wB;
         var cA = new Color(eA, eA, eA, 1f);
         var cB = new Color(eB, eB, eB, 1f);
-        var cA0 = new Color(eA * 0.985f, eA * 0.985f, eA * 0.985f, 1f);
+        var cA0 = new Color(eA * 0.985f, eA * 0.985f, eA * 0.985f, 1f);   // still white after the HDR albedo
         var cB0 = new Color(eB * 0.985f, eB * 0.985f, eB * 0.985f, 1f);
         // outer strip: waterline row -> 40 percent row
         V(ax, ay + lift, az, cA); V(bx, by + lift, bz, cB); V(bx0, by + lift, bz0, cB0);
@@ -204,11 +213,12 @@ void fragment(){
         if (water is not ArrayMesh am) return water;
         am.SurfaceSetMaterial(0, Mat());
         if (fs == null || !hasFoam) return am;
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnofoam") >= 0) return am;   // reference frame: water only
         am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fs.CommitToArrays());
         am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, FoamMat(kind));
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsfoamdebug") >= 0)
         {
-            var dbg = new StandardMaterial3D { AlbedoColor = new Color(1f, 0f, 1f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            var dbg = new StandardMaterial3D { AlbedoColor = new Color(1f, 0f, 1f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled, VertexColorUseAsAlbedo = false, DisableFog = true };
             am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, dbg);
         }
         // b150: the foam surface's own geometry, so an empty or degenerate surface cannot pass as built
@@ -310,7 +320,7 @@ void fragment() {
         st.Begin(Mesh.PrimitiveType.Triangles);
         var fs = new SurfaceTool();
         fs.Begin(Mesh.PrimitiveType.Triangles);
-        float baseW = 0.75f;              // b149 sea band
+        float baseW = 1.30f;              // b150 sea band
         int foam0 = _foamQuads;
         int quads = 0;
         var px = new float[8]; var pz = new float[8]; var py = new float[8]; var pd = new float[8];
@@ -421,7 +431,7 @@ void fragment() {
         st.Begin(Mesh.PrimitiveType.Triangles);
         var fs = new SurfaceTool();
         fs.Begin(Mesh.PrimitiveType.Triangles);
-        float baseW = 0.40f;              // b149 river band
+        float baseW = 1.10f;              // b150 river band: a thin white core and a long fade into the water
         int foam0 = _foamQuads;
         float ex = sizeX / seg, ez = sizeZ / seg;
         int n = seg + 1;
