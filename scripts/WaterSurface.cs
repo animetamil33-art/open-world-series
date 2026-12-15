@@ -441,6 +441,26 @@ void fragment() {
                     Add(st, x0 + ax[0] * ex, lvl[ax[0], az[0]], z0 + az[0] * ez, dp[ax[0], az[0]]);
                     Add(st, x0 + ax[2] * ex, lvl[ax[2], az[2]], z0 + az[2] * ez, dp[ax[2], az[2]]);
                     Add(st, x0 + ax[3] * ex, lvl[ax[3], az[3]], z0 + az[3] * ez, dp[ax[3], az[3]]);
+                    // b150: a fully wet cell whose neighbour is fully dry carries the shoreline on their shared
+                    // edge. Without this the band only appears where a quad edge happens to cross, which is why
+                    // the first build had 29 quads on a whole lake tile and read as nothing.
+                    for (int n2 = 0; n2 < 4; n2++)
+                    {
+                        int jx = ix + (n2 == 2 ? -1 : n2 == 3 ? 1 : 0);
+                        int jz = iz + (n2 == 0 ? -1 : n2 == 1 ? 1 : 0);
+                        if (jx < 0 || jz < 0 || jx >= seg || jz >= seg) continue;
+                        int[] bxx = { jx, jx + 1, jx + 1, jx }, bzz = { jz, jz, jz + 1, jz + 1 };
+                        int p2 = 0; for (int k = 0; k < 4; k++) if (sd[bxx[k], bzz[k]] > 0) p2++;
+                        if (p2 != 0) continue;
+                        int i1x, i1z, i2x, i2z;
+                        if (n2 == 0) { i1x = ix; i1z = iz; i2x = ix + 1; i2z = iz; }
+                        else if (n2 == 1) { i1x = ix; i1z = iz + 1; i2x = ix + 1; i2z = iz + 1; }
+                        else if (n2 == 2) { i1x = ix; i1z = iz; i2x = ix; i2z = iz + 1; }
+                        else { i1x = ix + 1; i1z = iz; i2x = ix + 1; i2z = iz + 1; }
+                        float cxw = x0 + (ix + 0.5f) * ex, czw = z0 + (iz + 0.5f) * ez;
+                        FoamQuad(fs, x0 + i1x * ex, lvl[i1x, i1z], z0 + i1z * ez,
+                                     x0 + i2x * ex, lvl[i2x, i2z], z0 + i2z * ez, cxw, czw, baseW);
+                    }
                     quads++;
                     continue;
                 }
