@@ -421,7 +421,7 @@ public partial class GameUI : CanvasLayer
         PPlay=TitleButton("PLAY",0,"398b13","b9f743");PSave=TitleButton("SAVE",5,"075c83","58dff8");PSettings=TitleButton("SETTINGS",1,"384e5c","95b9c7");PExit=TitleButton("EXIT",2,"9c202d","f17474");
         foreach(var b in new[]{PPlay,PSave,PSettings,PExit}){b.CustomMinimumSize=new Vector2(440,61);v.AddChild(b);}
         PauseStatus=new Label{Text="",HorizontalAlignment=HorizontalAlignment.Center,CustomMinimumSize=new Vector2(0,30)};PauseStatus.AddThemeFontSizeOverride("font_size",16);PauseStatus.AddThemeColorOverride("font_color",new Color("d6eaed"));v.AddChild(PauseStatus);
-        Centered(PauseRoot,box);PauseRoot.AddChild(new PauseCornerArt{Panel=box});
+        Centered(PauseRoot,box);
 
     }
 

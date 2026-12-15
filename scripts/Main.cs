@@ -304,6 +304,8 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspeopleshot") >= 0) AddChild(new CityPeopleShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscleanboot") >= 0) AddChild(new CleanBootProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnewui") >= 0) AddChild(new NewUiProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmenuart") >= 0) AddChild(new MenuArtProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owssavecheck") >= 0) AddChild(new SaveCityProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
@@ -391,6 +393,16 @@ public partial class Main : Node3D
             WorldSpawnManager.ChooseFor(_world);
             PlayerNode.Position = WorldSpawnManager.SpawnPoint;
             PlayerNode.Yaw = WorldSpawnManager.SpawnYaw;
+            // a saved game puts him back where he stood; the spawn point is only for a world with nothing saved
+            if (_loadedSave != null && float.IsFinite(_loadedSave.x) && float.IsFinite(_loadedSave.z))
+            {
+                float rx = Mathf.Clamp(_loadedSave.x, -1179f, 1179f), rz = Mathf.Clamp(_loadedSave.z, -1179f, 1179f);
+                float ry = MapImport.HeightAt(rx, rz) + WorldSettings.EyeHeight;
+                PlayerNode.Position = new Vector3(rx, ry, rz);
+                PlayerNode.Yaw = _loadedSave.yaw;
+                PlayerNode.Pitch = _loadedSave.pitch;
+                GD.Print($"OWSCITYRESUME saved=({_loadedSave.x:F1},{_loadedSave.z:F1}) placed=({rx:F1},{ry:F1},{rz:F1}) yaw={PlayerNode.Yaw:F2}");
+            }
             // startup assertion: the ground the map reports under the spawn must be the ground his geometry draws
             var cityNode = GetNodeOrNull<CityTiles>("World/City");
             if (cityNode != null)
