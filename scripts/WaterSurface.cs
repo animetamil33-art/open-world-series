@@ -125,7 +125,7 @@ void fragment(){
         {
             AlbedoColor = new Color(bright, bright, bright, 1f),
             VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            Transparency = BaseMaterial3D.TransparencyEnum.Disabled,   // DEBUG: opaque, is the band visible at all
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             DisableReceiveShadows = true,
@@ -144,14 +144,20 @@ void fragment(){
         float inx = -dz, inz = dx;
         float mx = (ax + bx) * 0.5f, mz = (az + bz) * 0.5f;
         if (inx * (cx - mx) + inz * (cz - mz) < 0f) { inx = -inx; inz = -inz; }
+        // deterministic interruption: some stretches thin to nothing, from the same seeded field
+        float hx = Mathf.Sin((ax * 12.9898f + az * 78.233f)) * 43758.5453f;
+        float frac = hx - Mathf.Floor(hx);
+        if (frac < 0.22f) return;
         float a2x = ax + inx * width, a2z = az + inz * width;
         float b2x = bx + inx * width, b2z = bz + inz * width;
         void V(float x, float y, float z, float u)
         {
             fs.SetNormal(new Vector3(inx, 0f, inz));
             fs.SetUV(new Vector2(u, 0f));
-            // the fade lives in the vertex colour alpha: 1 at the waterline, 0 at the inner edge
-            fs.SetColor(new Color(1f, 1f, 1f, 1f - u));
+            // b150: the fade is baked into the vertex colour as a blend from foam white at the waterline to the
+            // shallow water colour at the inner edge, so the band needs no transparency and no custom shader.
+            var c = new Color(1f, 1f, 1f, 1f).Lerp(new Color(0.62f, 0.86f, 0.85f, 1f), Mathf.Clamp(u, 0f, 1f));
+            fs.SetColor(c);
             fs.AddVertex(new Vector3(x, y, z));
         }
         const float lift = 0.03f;   // coplanar with the sheet would z-fight and lose; 3 cm wins the depth test
