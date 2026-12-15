@@ -143,9 +143,9 @@ void fragment(){
     }
 
     /// <summary>b150: one foam band segment, on the WATER side of the waterline. a and b are the waterline
-    /// crossing points; (cx,cz) is a DRY point just outside, used only to pick the inward direction.</summary>
+    /// crossing points; (wx,wz) is a point KNOWN TO BE IN THE WATER, used only to pick the inward direction.</summary>
     private static void FoamQuad(SurfaceTool fs, float ax, float ay, float az, float bx, float by, float bz,
-        float cx, float cz, float width, bool referenceIsWet = false)
+        float wx, float wz, float width)
     {
         float dx = bx - ax, dz = bz - az;
         float len = Mathf.Sqrt(dx * dx + dz * dz);
@@ -153,9 +153,9 @@ void fragment(){
         dx /= len; dz /= len;
         float inx = -dz, inz = dx;
         float mx = (ax + bx) * 0.5f, mz = (az + bz) * 0.5f;
-        // point the band at the water: toward a wet reference, away from a dry one
-        float side = inx * (cx - mx) + inz * (cz - mz);
-        if (referenceIsWet ? side < 0f : side > 0f) { inx = -inx; inz = -inz; }
+        // one rule, no sign convention: (wx,wz) is a point known to be in the water, and the band always
+        // points at it. Every caller passes a wet point.
+        if (inx * (wx - mx) + inz * (wz - mz) < 0f) { inx = -inx; inz = -inz; }
         // b150: no dropped quads. Width and edge brightness ride two smooth seeded fields, so the band thins,
         // thickens and dims gradually along the shore instead of vanishing in rectangular gaps.
         float wA = width * (0.70f + 0.60f * BandField(ax, az));
@@ -174,14 +174,17 @@ void fragment(){
         }
         // three rows across the band: waterline (pure white), 40 percent in (still white), inner edge (shallow
         // water colour). The white core is held over the outer 40 percent, then blends into the water.
-        float ax0 = ax + inx * wA * 0.15f, az0 = az + inz * wA * 0.15f;
-        float bx0 = bx + inx * wB * 0.15f, bz0 = bz + inz * wB * 0.15f;
+        float ax0 = ax + inx * wA * 0.12f, az0 = az + inz * wA * 0.12f;
+        float bx0 = bx + inx * wB * 0.12f, bz0 = bz + inz * wB * 0.12f;
         float ax1 = ax + inx * wA, az1 = az + inz * wA;
         float bx1 = bx + inx * wB, bz1 = bz + inz * wB;
         var cA = new Color(eA, eA, eA, 1f);
         var cB = new Color(eB, eB, eB, 1f);
-        var cA0 = new Color(eA * 0.985f, eA * 0.985f, eA * 0.985f, 1f);   // still white after the HDR albedo
-        var cB0 = new Color(eB * 0.985f, eB * 0.985f, eB * 0.985f, 1f);
+        // 0.85 at the middle ring: below the ~0.85 saturation threshold of the 2.5 HDR albedo, so every
+        // vertex past this ring is a gradient that never reaches white. The white core is thin by construction
+        // and the band can stay wide enough to read at distance without becoming a road up close.
+        var cA0 = new Color(eA * 0.85f, eA * 0.85f, eA * 0.85f, 1f);
+        var cB0 = new Color(eB * 0.85f, eB * 0.85f, eB * 0.85f, 1f);
         // outer strip: waterline row -> 40 percent row
         V(ax, ay + lift, az, cA); V(bx, by + lift, bz, cB); V(bx0, by + lift, bz0, cB0);
         V(ax, ay + lift, az, cA); V(bx0, by + lift, bz0, cB0); V(ax0, ay + lift, az0, cA0);
@@ -275,7 +278,7 @@ void fragment() {
             float y1 = Mathf.Lerp(lvl[i0, j0], lvl[in1, jn1], t1);
             float x2 = x0 + (i0 + (ip1 - i0) * t2) * ex, z2 = z0 + (j0 + (jp1 - j0) * t2) * ez;
             float y2 = Mathf.Lerp(lvl[i0, j0], lvl[ip1, jp1], t2);
-            FoamQuad(fs, x1, y1, z1, x2, y2, z2, x0 + i0 * ex, z0 + j0 * ez, baseW, referenceIsWet: true);
+            FoamQuad(fs, x1, y1, z1, x2, y2, z2, x0 + i0 * ex, z0 + j0 * ez, baseW);
         }
     }
 
@@ -401,7 +404,7 @@ void fragment() {
                     if (nx == 2)
                     {
                         float dcx = 0f, dcz = 0f; int nd = 0;
-                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] <= 0) { dcx += x0 + ax[k] * ex; dcz += z0 + az[k] * ez; nd++; }
+                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] > 0) { dcx += x0 + ax[k] * ex; dcz += z0 + az[k] * ez; nd++; }
                         if (nd > 0 && fs != null) FoamQuad(fs, fx0, fy0, fz0, fx1, fy1, fz1, dcx / nd, dcz / nd, baseW);
                     }
                 }
@@ -495,7 +498,9 @@ void fragment() {
                         else if (n2 == 1) { i1x = ix; i1z = iz + 1; i2x = ix + 1; i2z = iz + 1; }
                         else if (n2 == 2) { i1x = ix; i1z = iz; i2x = ix; i2z = iz + 1; }
                         else { i1x = ix + 1; i1z = iz; i2x = ix + 1; i2z = iz + 1; }
-                        float cxw = x0 + (jx + 0.5f) * ex, czw = z0 + (jz + 0.5f) * ez;   // dry neighbour centre
+                        // the neighbour is fully dry (p2 == 0), so this cell is the wet one: point the band at
+                        // its centre. One rule, the same one every other caller uses.
+                        float cxw = x0 + (ix + 0.5f) * ex, czw = z0 + (iz + 0.5f) * ez;   // wet cell centre
                         FoamQuad(fs, x0 + i1x * ex, lvl[i1x, i1z], z0 + i1z * ez,
                                      x0 + i2x * ex, lvl[i2x, i2z], z0 + i2z * ez, cxw, czw, baseW);
                     }
@@ -550,7 +555,7 @@ void fragment() {
                     if (nx == 2)
                     {
                         float dcx = 0f, dcz = 0f; int nd = 0;
-                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] <= 0) { dcx += x0 + ax[k] * ex; dcz += z0 + az[k] * ez; nd++; }
+                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] > 0) { dcx += x0 + ax[k] * ex; dcz += z0 + az[k] * ez; nd++; }
                         if (nd > 0 && fs != null) FoamQuad(fs, fx0, fy0, fz0, fx1, fy1, fz1, dcx / nd, dcz / nd, baseW);
                     }
                 }
