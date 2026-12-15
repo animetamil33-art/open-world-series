@@ -17,6 +17,8 @@ public static class MapImport
     public static float MinMetres { get; private set; }
     public static float MaxMetres { get; private set; } = 60f;
     public static float WaterY { get; private set; } = 8f;
+    public static float OriginX { get; private set; }
+    public static float OriginZ { get; private set; }
     public static string Source { get; private set; } = "";
 
     private static float[] _h = System.Array.Empty<float>();   // 0..1 per pixel, row-major
@@ -42,6 +44,12 @@ public static class MapImport
             else if (a.StartsWith("--owsmapmin=") && float.TryParse(a.Substring(12), out var mn)) MinMetres = mn;
             else if (a.StartsWith("--owsmapmax=") && float.TryParse(a.Substring(12), out var mx)) MaxMetres = mx;
             else if (a.StartsWith("--owsmapwater=") && float.TryParse(a.Substring(14), out var wy)) WaterY = wy;
+            else if (a.StartsWith("--owsmaporigin="))
+            {
+                var parts = a.Substring(14).Split(',');
+                if (parts.Length == 2 && float.TryParse(parts[0], out var ox) && float.TryParse(parts[1], out var oz))
+                { OriginX = ox; OriginZ = oz; }
+            }
         }
         if (string.IsNullOrEmpty(path)) return;
         Load(path);
@@ -70,6 +78,13 @@ public static class MapImport
         if (hi - lo < 1e-5f) { GD.Print($"OWSMAP flat image, refusing path={path}"); Active = false; return false; }
         Source = path;
         Active = true;
+        float spanX = (Width - 1) * MetresPerPixel, spanZ = (HeightPx - 1) * MetresPerPixel;
+        if (spanX < 42f || spanZ < 42f)
+            GD.Print($"OWSMAP WARNING smaller than one 42 m tile ({spanX:F0}x{spanZ:F0}m): the world will be a postage stamp");
+        if (WaterY < MinMetres)
+            GD.Print($"OWSMAP WARNING water {WaterY:F1} m is below the whole map ({MinMetres:F1}..{MaxMetres:F1}): no water will stand anywhere");
+        if (WaterY > MaxMetres)
+            GD.Print($"OWSMAP WARNING water {WaterY:F1} m is above the whole map ({MinMetres:F1}..{MaxMetres:F1}): the whole map is underwater");
         GD.Print($"OWSMAP loaded={path} size={Width}x{HeightPx} scale={MetresPerPixel:F2}m/px " +
                  $"range={MinMetres:F1}..{MaxMetres:F1}m water={WaterY:F2} span={(Width - 1) * MetresPerPixel:F0}x{(HeightPx - 1) * MetresPerPixel:F0}m");
         return true;
@@ -78,7 +93,7 @@ public static class MapImport
     /// <summary>Height in metres at a world position, bilinear, edges clamped.</summary>
     public static float HeightAt(float worldX, float worldZ)
     {
-        float fx = worldX / MetresPerPixel, fz = worldZ / MetresPerPixel;
+        float fx = (worldX - OriginX) / MetresPerPixel, fz = (worldZ - OriginZ) / MetresPerPixel;
         if (fx < 0f) fx = 0f; if (fz < 0f) fz = 0f;
         if (fx > Width - 1) fx = Width - 1; if (fz > HeightPx - 1) fz = HeightPx - 1;
         int x0 = (int)fx, z0 = (int)fz;
@@ -143,12 +158,25 @@ public partial class MapImportShot : Node
         {
             // bake the terrain under the player into a height image, then read it back and compare with the
             // height function, which is the round trip a 3D model would take
-            const int res = 129; const float size = 256f;
+            const int res = 257; const float size = 256f;
             float minX = p.X - size * 0.5f, minZ = p.Z - size * 0.5f;
             var grid = MeshHeightBake.Bake(GetTree().Root, minX, minZ, size, res);
             var norm = MeshHeightBake.Finish(grid, res, out float lo, out float hi);
             MeshHeightBake.Save(norm, res, "/tmp/ows-baked.png");
             GD.Print($"OWSMAPBAKE range={lo:F2}..{hi:F2}m origin=({minX:F0},{minZ:F0}) size={size:F0}m res={res} m/px={size / (res - 1):F2}");
+            // worst error across the whole map, not just five points, because the steep ground is where it lives
+            float worst = 0f; int wi = 0, wj = 0; double sum = 0; int n = 0;
+            for (int i = 0; i < res; i += 2) for (int j = 0; j < res; j += 2)
+            {
+                float wx = minX + i * size / (res - 1), wz = minZ + j * size / (res - 1);
+                float fromImage = lo + norm[i, j] * (hi - lo);
+                float fromHeight = OpenWorldSeries.Gen10Terrain.Height(wx, wz);
+                float d = Mathf.Abs(fromImage - fromHeight);
+                sum += d; n++;
+                if (d > worst) { worst = d; wi = i; wj = j; }
+            }
+            float wwx = minX + wi * size / (res - 1), wwz = minZ + wj * size / (res - 1);
+            GD.Print($"OWSMAPBAKE worst={worst:F2}m at ({wwx:F0},{wwz:F0}) cell=({wi},{wj}) mean={sum / Mathf.Max(1, n):F2}m samples={n}");
             for (int k = 0; k < 5; k++)
             {
                 int ci = 16 + k * 24, cj = 16 + k * 24;

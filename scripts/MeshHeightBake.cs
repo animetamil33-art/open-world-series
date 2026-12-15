@@ -13,7 +13,8 @@ public static class MeshHeightBake
     public static float[,] Bake(Node root, float minX, float minZ, float size, int res)
     {
         var g = new float[res, res];
-        for (int i = 0; i < res; i++) for (int j = 0; j < res; j++) g[i, j] = float.NegativeInfinity;
+        var cnt = new int[res, res];
+        for (int i = 0; i < res; i++) for (int j = 0; j < res; j++) g[i, j] = 0f;
         float cell = size / (res - 1);
         int tris = 0;
         void Walk(Node n)
@@ -38,7 +39,7 @@ public static class MeshHeightBake
                         Vector3 a = xf * verts[idx != null ? idx[t] : t];
                         Vector3 b = xf * verts[idx != null ? idx[t + 1] : t + 1];
                         Vector3 c = xf * verts[idx != null ? idx[t + 2] : t + 2];
-                        Raster(g, a, b, c, minX, minZ, cell, res);
+                        Raster(g, cnt, a, b, c, minX, minZ, cell, res);
                         tris++;
                     }
                 }
@@ -46,11 +47,15 @@ public static class MeshHeightBake
             foreach (var ch in n.GetChildren()) Walk(ch);
         }
         Walk(root);
+        // average the triangles that landed in each cell rather than keeping the highest: max turns a cliff
+        // into a plateau and a valley into a shallow one. With a single triangle the average is that triangle.
+        for (int i = 0; i < res; i++) for (int j = 0; j < res; j++)
+            g[i, j] = cnt[i, j] > 0 ? g[i, j] / cnt[i, j] : float.NegativeInfinity;
         GD.Print($"OWSMAPBAKE tris={tris} res={res} size={size:F0}m cell={cell:F2}m");
         return g;
     }
 
-    private static void Raster(float[,] g, Vector3 a, Vector3 b, Vector3 c, float minX, float minZ, float cell, int res)
+    private static void Raster(float[,] g, int[,] cnt, Vector3 a, Vector3 b, Vector3 c, float minX, float minZ, float cell, int res)
     {
         float ax = (a.X - minX) / cell, az = (a.Z - minZ) / cell;
         float bx = (b.X - minX) / cell, bz = (b.Z - minZ) / cell;
@@ -70,7 +75,7 @@ public static class MeshHeightBake
                 float w3 = 1f - w1 - w2;
                 if (w1 < -0.001f || w2 < -0.001f || w3 < -0.001f) continue;
                 float y = w1 * a.Y + w2 * b.Y + w3 * c.Y;
-                if (y > g[x, z]) g[x, z] = y;
+                g[x, z] += y; cnt[x, z]++;
             }
     }
 
