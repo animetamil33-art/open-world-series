@@ -123,6 +123,13 @@ public partial class Main : Node3D
         // authored-map import: read the flag before any terrain is queried. Off unless --owsmap is passed, in
         // which case nothing procedural changes and the height field comes from the image instead.
         MapImport.InitFromCmdline();
+        // this build is his city: the map is his big_map height field and the world is the city itself
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmenustart") < 0)
+        {
+            CityWorld.Active = true;
+            MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
+                          CityWorld.WaterY, -1200f, -1200f);
+        }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapcheck") >= 0) { MapImportCheck.Run(); GetTree().Quit(); return; }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslabels") >= 0) { MapLabels.Run(); GetTree().Quit(); return; }
         foreach (var a in OS.GetCmdlineUserArgs())
@@ -257,6 +264,7 @@ public partial class Main : Node3D
         LoadSettings();
         ApplySettings();
         WireUi();
+        if (CityWorld.Active && State == GameState.Menu) SetState(GameState.Game);
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owschunkpersist")>=0)AddChild(new ChunkPersistProbe{Game=this});
@@ -455,10 +463,14 @@ public partial class Main : Node3D
             // the dawn palette tints a green street blue and reads as water: in the city the sun stays
             // neutral and the ambient stays daylight, so his own vertex colours are what he sees
             Sun.LightColor = new Color("fff4e2");
-            Sun.LightEnergy = 1.15f;
-            _env.AmbientLightEnergy = 0.95f;
-            _env.TonemapExposure = 0.62f;
-            _env.AmbientLightSkyContribution = 0f;
+            Sun.LightEnergy = 1.25f;
+            // shadowed streets keep a real sky fill, or a canopy in shade reads as black
+            _env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
+            _env.AmbientLightSkyContribution = 0.55f;
+            _env.AmbientLightColor = new Color(0.82f, 0.86f, 0.92f);
+            _env.AmbientLightEnergy = 1.55f;
+            _env.ReflectedLightSource = Godot.Environment.ReflectionSource.Sky;
+            _env.TonemapExposure = 0.80f;
         }
         _clouds?.SetSkyTint(Lerp(_skyCloud));
         float night = 1f - Mathf.Clamp((LerpF(_skyAmb) - 0.28f) / (0.5f - 0.28f), 0f, 1f);
