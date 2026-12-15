@@ -33,6 +33,8 @@ public static class MapImport
         MetresPerPixel = metresPerPixel > 0 ? metresPerPixel : 1f;
         MinMetres = minMetres; MaxMetres = maxMetres; WaterY = waterY;
         OriginX = originX; OriginZ = originZ;
+        // the caller supplied the scale and the waterline, so Load() must not substitute the defaults for them
+        _scaleGiven = true; _waterGiven = true;
         return Load(path);
     }
 
@@ -197,6 +199,49 @@ public partial class MapImportShot : Node
         }
         if (_frames < 240) return;
         var p = Game.PlayerNode;
+        bool wantGlbBake = false;
+        foreach (var a0 in OS.GetCmdlineUserArgs()) if (a0.StartsWith("--owsbakeglb=")) wantGlbBake = true;
+        if (wantGlbBake)
+        {
+            string glb = null;
+            foreach (var a in OS.GetCmdlineUserArgs()) if (a.StartsWith("--owsbakeglb=")) glb = a.Substring(13);
+            var loaded = MapMeshLoad.Load(glb);
+            if (loaded == null) { GD.Print("OWSMAPGLB load failed"); GetTree().Quit(); return; }
+            AddChild(loaded);
+            // the box as the file gives it, unioned over the terrain nodes only
+            var box = new Aabb(); bool first = true;
+            void Box(Node n)
+            {
+                if (n is MeshInstance3D mi && mi.Mesh != null && n.Name.ToString().StartsWith("Terrain"))
+                {
+                    var b = mi.GlobalTransform * mi.GetAabb();
+                    if (first) { box = b; first = false; } else box = box.Merge(b);
+                }
+                foreach (var c in n.GetChildren()) Box(c);
+            }
+            Box(loaded);
+            GD.Print($"OWSMAPGLB aabbTerrain=({box.Position.X:F1},{box.Position.Y:F1},{box.Position.Z:F1})..({box.End.X:F1},{box.End.Y:F1},{box.End.Z:F1})");
+            const float size = 2000f; const int res = 1001;
+            float minX = -1000f, minZ = -1000f;
+            var grid = MeshHeightBake.Bake(loaded, minX, minZ, size, res);
+            var norm = MeshHeightBake.Finish(grid, res, out float lo, out float hi);
+            MeshHeightBake.Save(norm, res, "/downloads/bilal-height.png");
+            float stepMax = 0f; int sx = 0, sz = 0;
+            for (int i = 1; i < res; i++) for (int j = 0; j < res; j++)
+            {
+                float d = Mathf.Abs(norm[i, j] - norm[i - 1, j]) * (hi - lo);
+                if (d > stepMax) { stepMax = d; sx = i; sz = j; }
+            }
+            GD.Print($"OWSMAPGLB bake res={res} size={size:F0}m m/px={size / (res - 1):F1} range={lo:F2}..{hi:F2}m largestCellStep={stepMax:F2}m at ({minX + sx * size / (res - 1):F0},{minZ + sz * size / (res - 1):F0})");
+            foreach (var probe in new[] { (0f, 0f), (400f, -400f), (-700f, 650f) })
+            {
+                int ci = Mathf.Clamp(Mathf.RoundToInt((probe.Item1 - minX) / size * (res - 1)), 0, res - 1);
+                int cj = Mathf.Clamp(Mathf.RoundToInt((probe.Item2 - minZ) / size * (res - 1)), 0, res - 1);
+                GD.Print($"OWSMAPGLB height at ({probe.Item1:F0},{probe.Item2:F0}) = {lo + norm[ci, cj] * (hi - lo):F2}m");
+            }
+            GetTree().Quit();
+            return;
+        }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsroundtrip") >= 0)
         {
             // one run, one origin: bake the terrain under the player, import that image, then compare the two
@@ -316,7 +361,13 @@ public partial class MapImportShot : Node
 /// </summary>
 public static class MapAsset
 {
-    public const string AssetPath = "res://assets/maps/test-map.png";
+    // His map: baked from the GLB at 2 m per pixel over its own 2,000 m terrain footprint, 1 unit = 1 metre.
+    // The bake normalised the image, so the metre range it covered is carried here with it.
+    public const string AssetPath = "res://assets/maps/bilal-map.png";
+    public const float MapScale = 2.0f;        // metres per pixel in the baked image
+    public const float MapMin = -30.0f;        // the lowest point of his terrain
+    public const float MapMax = 315.78f;       // the highest point of his terrain
+    public const float MapWater = 0.0f;        // sea level, which his file reads as y = 0
     public const string WorldId = "assetmap";
 
     /// <summary>Register (or refresh) the shipped map as a world entry. Call once at startup, before any world is built.</summary>
@@ -341,7 +392,8 @@ public static class MapAsset
             GD.Print($"OWSMAPASSET shipped map could not be written out, skipping: {AssetPath}");
             return;
         }
-        if (!MapImport.Set(tmp, 0f, 0f, 40f, 0f, 0f, 0f))
+        // the baked image starts at his terrain's own corner, so its footprint sits at world (-1000,-1000)
+        if (!MapImport.Set(tmp, MapScale, MapMin, MapMax, MapWater, -1000f, -1000f))
         {
             GD.Print($"OWSMAPASSET shipped map failed to load, starting without it: {AssetPath}");
             return;
@@ -353,18 +405,23 @@ public static class MapAsset
         {
             entry = new OpenWorldSeries.WorldStore.WorldEntry
             {
-                id = WorldId, name = "Test Map", generator = 14, mode = "creative",
+                id = WorldId, name = "Bilal Map", generator = 14, mode = "creative",
+                // spawn at the map's own centre, which is land in his file, not at the game's default origin
+                spawnVersion = 1, spawnX = 0f, spawnZ = 0f, spawnYaw = 0f,
                 created = OpenWorldSeries.WorldStore.Now(),
             };
             idx.worlds.Add(entry);
             added = true;
         }
+        // refresh every time, not only when the entry is new: a spawn or a scale correction has to reach an
+        // entry that already exists in someone's world list
+        entry.spawnVersion = 1; entry.spawnX = 0f; entry.spawnZ = 0f;
         entry.mapPath = tmp;
         entry.mapScale = MapImport.MetresPerPixel;
         entry.mapMin = MapImport.MinMetres;
         entry.mapMax = MapImport.MaxMetres;
         entry.mapWater = MapImport.WaterY;
-        if (added) OpenWorldSeries.WorldStore.SaveIndex(idx);
+        OpenWorldSeries.WorldStore.SaveIndex(idx);
         GD.Print($"OWSMAPASSET registered id={entry.id} name={entry.name} generator={entry.generator} " +
                  $"asset={AssetPath} scale={entry.mapScale:F2}m/px water={entry.mapWater:F2} added={added} worlds={idx.worlds.Count}");
         // leave the process as it was: this world is entered only when the player picks it

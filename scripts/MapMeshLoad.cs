@@ -23,7 +23,11 @@ public static class MapMeshLoad
         }
         var doc = new GltfDocument();
         var state = new GltfState();
-        var err = doc.AppendFromFile(path, state);
+        // read the bytes ourselves: an absolute path outside res:// is not something AppendFromFile resolves
+        byte[] bytes;
+        try { bytes = System.IO.File.ReadAllBytes(path); }
+        catch (System.Exception e) { GD.Print($"OWSMAPMESH cannot read {path}: {e.Message}"); return null; }
+        var err = doc.AppendFromBuffer(bytes, path.GetBaseDir(), state);
         if (err != Error.Ok) { GD.Print($"OWSMAPMESH load failed={path} err={err}"); return null; }
         var scene = doc.GenerateScene(state) as Node3D;
         if (scene == null) { GD.Print($"OWSMAPMESH scene not a Node3D={path}"); return null; }
