@@ -226,14 +226,34 @@ public partial class CityTraffic : Node3D
                 float ds = Mathf.PosMod(other.S - car.S, route.Len);
                 if (ds > 0.1f && ds < gap) gap = ds;
             }
-            if (gap < 9f) target = Mathf.Min(target, Mathf.Max(0f, (gap - 4.5f) * 1.6f));
+            // hard spacing: never closer than 6 m bumper to bumper to the car ahead on this loop
+            float aheadGap = gap - 4.5f;
+            if (aheadGap < 6f) target = 0f;
+            if (gap < 12f) target = Mathf.Min(target, Mathf.Max(0f, (aheadGap - 6f) * 1.2f));
+            // and the same against him, measured in this car's own direction
+            float carGap = ahead - 4.5f;
+            if (carGap < 6f) target = 0f;
 
             float rate = target < car.Speed ? 9f : 3.5f;
             car.Speed = Mathf.MoveToward(car.Speed, target, rate * dt);
             if (car.Speed < 0.1f) car.Stuck += dt; else car.Stuck = 0f;
             if (car.Stuck > 4f) { car.Speed = 1.2f; car.Stuck = 0f; }   // keep the loop moving at a tight corner
             TravelledMetres += car.Speed * dt;
-            car.S = Mathf.PosMod(car.S + car.Speed * dt, route.Len);
+            float nextS = Mathf.PosMod(car.S + car.Speed * dt, route.Len);
+            // refuse the step if it would put the car inside the 6 m spacing
+            var nextAt = Sample(route, nextS, out var nextDir);
+            bool tooClose = false;
+            if (aheadGap < 6f) tooClose = true;
+            var nextToP = new Vector2(player.X, player.Z) - nextAt;
+            if (nextToP.Dot(nextDir) > 0f && nextToP.Length() - 4.5f < 6f) tooClose = true;
+            foreach (var other in _cars)
+            {
+                if (ReferenceEquals(other, car) || other.Route != car.Route) continue;
+                float ds = Mathf.PosMod(other.S - nextS, route.Len);
+                if (ds > 0.1f && ds < 10.5f) { tooClose = true; break; }
+            }
+            if (tooClose) { car.Speed = 0f; }
+            else car.S = nextS;
 
             var p2 = Sample(route, car.S, out var d2);
             var lane = LanePoint(p2, d2, 1.0f);
@@ -288,6 +308,20 @@ public partial class CityTraffic : Node3D
     }
 
     public bool IsWallAt(float x, float z) => WallAt(x, z);
+
+    /// <summary>Nearest point on a road centre line (a traffic loop), used to measure the pavement step.</summary>
+    public float NearestRoadPoint(Vector3 at, out Vector3 where)
+    {
+        float best = 1e9f; where = Vector3.Zero;
+        var q = new Vector2(at.X, at.Z);
+        foreach (var r in _routes)
+            foreach (var pt in r.P)
+            {
+                float d = pt.DistanceTo(q);
+                if (d < best) { best = d; where = new Vector3(pt.X, 0f, pt.Y); }
+            }
+        return best;
+    }
 
     public Vector2 FirstRoutePoint() => _routes.Count > 0 ? _routes[0].P[0] : Vector2.Zero;
 

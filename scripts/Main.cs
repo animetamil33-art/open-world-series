@@ -257,7 +257,7 @@ public partial class Main : Node3D
         AddChild(PlayerNode);
         World.Vegetation.GrassInteractor = PlayerNode;
         CityTraffic traffic = null;
-        if (CityWorld.Active) { AddChild(new CityCar { Game = this, Name = "CityCar" }); traffic = new CityTraffic { Game = this, Name = "CityTraffic" }; AddChild(traffic); GetNodeOrNull<CityCar>("CityCar").Traffic = traffic; }
+        if (CityWorld.Active) { AddChild(new CityCar { Game = this, Name = "CityCar" }); traffic = new CityTraffic { Game = this, Name = "CityTraffic" }; AddChild(traffic); GetNodeOrNull<CityCar>("CityCar").Traffic = traffic; AddChild(new CityPeople { Game = this, Name = "CityPeople" }); }
         PlayerNode.Landed += OnPlayerLanded;
         Ui = new GameUI { Name = "UI" };
         AddChild(Ui);
@@ -286,6 +286,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarshot") >= 0) AddChild(new CityCarShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarlife") >= 0) AddChild(new CityCarLife { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstrafficshot") >= 0) AddChild(new CityTrafficShot { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspeopleshot") >= 0) AddChild(new CityPeopleShot { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owschunkpersist")>=0)AddChild(new ChunkPersistProbe{Game=this});

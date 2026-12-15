@@ -1,0 +1,316 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+
+namespace OpenWorldSeries;
+
+/// <summary>People walking the pavements. Their walks are his road centre lines shifted 5.5 m to the side, so
+/// they are beside the road rather than in it, and their feet take the height of the ground under them, which
+/// on the pavement is his Town_Ground and not the road ribbon.</summary>
+public partial class CityPeople : Node3D
+{
+    public OpenWorldSeries.Main Game;
+    public int PersonCount => _people.Count;
+    public int TriangleCount { get; private set; }
+    public const int PerPersonTriangles = 6 * 12;   // torso, head, two legs, two arms
+
+    private sealed class Walk { public Vector2[] P; public float[] Cum; public float Len; }
+    private sealed class Person
+    {
+        public int Walk; public float S; public int Dir = 1; public float Speed;
+        public Node3D Body; public readonly List<MeshInstance3D> Legs = new();
+        public Vector3 Pos;
+    }
+
+    private readonly List<Walk> _walks = new();
+    private readonly List<Person> _people = new();
+    public const float RideHeight = 0.0f;
+
+    private static readonly Color[] Shirts =
+    {
+        new Color("c94f3d"), new Color("3b6ea5"), new Color("d8c48a"), new Color("4f7a52"), new Color("8a5f9e"),
+        new Color("d9d5cc"), new Color("2f3a45"),
+    };
+    private static readonly Color Skin = new Color("c98d6b");
+    private static readonly Color Trousers = new Color("2b3038");
+
+    public override void _Ready()
+    {
+        LoadWalks();
+        SpawnPeople(24);
+        GD.Print($"OWSPEOPLE walks={_walks.Count} walkMetres={WalkMetres:F0}m people={_people.Count} trisPerPerson={PerPersonTriangles} peopleTris={TriangleCount}");
+    }
+
+    public float WalkMetres { get; private set; }
+
+    public Vector2 FirstWalkPoint() => _walks.Count > 0 ? _walks[0].P[0] : Vector2.Zero;
+
+    public Vector2 DirAlongFirstWalk(float metres)
+    {
+        if (_walks.Count == 0) return Vector2.Up;
+        Sample(_walks[0], metres, out var d);
+        return d;
+    }
+
+    public Vector2 PointAlongFirstWalk(float metres)
+    {
+        if (_walks.Count == 0) return Vector2.Zero;
+        return Sample(_walks[0], metres, out _);
+    }
+
+    public Vector2 FirstWalkDir()
+    {
+        if (_walks.Count == 0) return Vector2.Up;
+        return (_walks[0].P[1] - _walks[0].P[0]).Normalized();
+    }
+
+    public float NearestDistance(Vector3 at)
+    {
+        float best = 1e9f;
+        foreach (var p in _people) best = Mathf.Min(best, p.Pos.DistanceTo(at));
+        return best;
+    }
+
+    /// <summary>Probe: move a person onto a spot so a frame can be taken with somebody close.</summary>
+    public void PlacePerson(int index, Vector2 at)
+    {
+        if (index >= _people.Count) return;
+        var p = _people[index];
+        var w = _walks[p.Walk];
+        int best = 0; float bestD = 1e9f;
+        for (int i = 0; i < w.P.Length; i++)
+        {
+            float d = at.DistanceTo(w.P[i]);
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        p.S = w.Cum[best];
+        p.Dir = 1;
+    }
+
+    private void LoadWalks()
+    {
+        var text = FileAccess.GetFileAsString("res://assets/city/people.json");
+        if (string.IsNullOrEmpty(text)) { GD.Print("OWSPEOPLE no people.json"); return; }
+        var json = Json.ParseString(text).AsGodotDictionary();
+        foreach (var w in json["paths"].AsGodotArray())
+        {
+            var arr = w.AsGodotArray();
+            if (arr.Count < 8) continue;
+            var pts = new Vector2[arr.Count];
+            for (int i = 0; i < arr.Count; i++)
+            {
+                var v = arr[i].AsGodotArray();
+                pts[i] = new Vector2((float)v[0].AsDouble(), (float)v[1].AsDouble());
+            }
+            var cum = new float[pts.Length];
+            float total = 0f;
+            for (int i = 1; i < pts.Length; i++) { total += pts[i].DistanceTo(pts[i - 1]); cum[i] = total; }
+            if (total < 30f) continue;
+            _walks.Add(new Walk { P = pts, Cum = cum, Len = total });
+            WalkMetres += total;
+        }
+    }
+
+    private Vector2 Sample(Walk w, float s, out Vector2 dir)
+    {
+        s = Mathf.Clamp(s, 0f, w.Len);
+        int i = 1;
+        while (i < w.Cum.Length - 1 && w.Cum[i] < s) i++;
+        float segLen = Mathf.Max(0.01f, w.Cum[i] - w.Cum[i - 1]);
+        float t = Mathf.Clamp((s - w.Cum[i - 1]) / segLen, 0f, 1f);
+        dir = (w.P[i] - w.P[i - 1]).Normalized();
+        return w.P[i - 1].Lerp(w.P[i], t);
+    }
+
+    private void SpawnPeople(int count)
+    {
+        if (_walks.Count == 0) return;
+        for (int c = 0; c < count; c++)
+        {
+            var w = _walks[c % _walks.Count];
+            var p = new Person
+            {
+                Walk = c % _walks.Count,
+                S = w.Len * ((c / _walks.Count) + 0.2f * ((c * 5) % 4) / 4f),
+                Dir = (c % 2 == 0) ? 1 : -1,
+                Speed = 1.1f + 0.1f * ((c * 3) % 5),
+            };
+            BuildBody(p, c);
+            _people.Add(p);
+        }
+        TriangleCount = _people.Count * PerPersonTriangles;
+    }
+
+    private void BuildBody(Person p, int index)
+    {
+        var root = new Node3D { Name = $"Person{index}" };
+        AddChild(root);
+        var shirt = new StandardMaterial3D { AlbedoColor = Shirts[index % Shirts.Length], Roughness = 0.8f };
+        var skin = new StandardMaterial3D { AlbedoColor = Skin, Roughness = 0.7f };
+        var trousers = new StandardMaterial3D { AlbedoColor = Trousers, Roughness = 0.85f };
+        Box(root, new Vector3(0.44f, 0.62f, 0.26f), new Vector3(0f, 1.06f, 0f), shirt);     // torso
+        Box(root, new Vector3(0.24f, 0.26f, 0.24f), new Vector3(0f, 1.50f, 0f), skin);      // head
+        var l1 = Box(root, new Vector3(0.15f, 0.75f, 0.17f), new Vector3(-0.11f, 0.38f, 0f), trousers);
+        var l2 = Box(root, new Vector3(0.15f, 0.75f, 0.17f), new Vector3(0.11f, 0.38f, 0f), trousers);
+        Box(root, new Vector3(0.12f, 0.55f, 0.14f), new Vector3(-0.28f, 1.05f, 0f), shirt); // arms
+        Box(root, new Vector3(0.12f, 0.55f, 0.14f), new Vector3(0.28f, 1.05f, 0f), shirt);
+        p.Body = root;
+        p.Legs.Add(l1); p.Legs.Add(l2);
+    }
+
+    private MeshInstance3D Box(Node3D parent, Vector3 size, Vector3 at, Material mat)
+    {
+        var mi = new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = mat, Position = at };
+        parent.AddChild(mi);
+        return mi;
+    }
+
+    private Vector3 PlayerPoint()
+    {
+        if (Game?.PlayerNode == null) return Vector3.Zero;
+        var car = Game.GetNodeOrNull<CityCar>("CityCar");
+        if (car != null && car.Driving) return car.Position;
+        return Game.PlayerNode.Position;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_people.Count == 0) return;
+        float dt = Mathf.Min((float)delta, 0.1f);
+        var player = PlayerPoint();
+        var traffic = Game?.GetNodeOrNull<CityTraffic>("CityTraffic");
+
+        foreach (var p in _people)
+        {
+            var w = _walks[p.Walk];
+            var at = Sample(w, p.S, out var dir);
+            if (p.Dir < 0) dir = -dir;
+
+            bool stop = false;
+            // his car: stop and face it rather than be walked through
+            var toCar = new Vector2(player.X, player.Z) - at;
+            if (toCar.Length() < 4.5f) stop = true;
+            // a traffic car in the way
+            if (!stop && traffic != null)
+            {
+                traffic.NearestDistance(new Vector3(at.X, 0f, at.Y), out var carAt);
+                if (new Vector2(carAt.X, carAt.Z).DistanceTo(at) < 3.5f) stop = true;
+            }
+            // another person right in front
+            if (!stop)
+            {
+                foreach (var other in _people)
+                {
+                    if (ReferenceEquals(other, p)) continue;
+                    var o = new Vector2(other.Pos.X, other.Pos.Z);
+                    var d = o - at;
+                    if (d.Length() < 1.3f && d.Dot(dir) > 0.2f) { stop = true; break; }
+                }
+            }
+
+            if (!stop)
+            {
+                p.S += p.Speed * dt * p.Dir;
+                if (p.S >= w.Len) { p.S = w.Len; p.Dir = -1; }
+                else if (p.S <= 0f) { p.S = 0f; p.Dir = 1; }
+            }
+
+            var q = Sample(w, p.S, out var d2);
+            if (p.Dir < 0) d2 = -d2;
+            float y = MapImport.HeightAt(q.X, q.Y);
+            p.Pos = new Vector3(q.X, y, q.Y);
+            p.Body.Position = p.Pos;
+            p.Body.Rotation = new Vector3(0f, Mathf.Atan2(-d2.X, -d2.Y), 0f);
+            if (!stop)
+                for (int i = 0; i < p.Legs.Count; i++)
+                    p.Legs[i].Position = new Vector3(p.Legs[i].Position.X, 0.38f, Mathf.Sin(p.S * 2.2f + i * Mathf.Pi) * 0.16f);
+        }
+    }
+
+    /// <summary>Measured: how far the ground under each person's feet sits below the road beside them, and how
+    /// many of them are on the road ribbon instead of the pavement. Road points come from the same centre lines
+    /// the walks were shifted off.</summary>
+    public string PavementReport(CityTraffic traffic)
+    {
+        int aboveKerb = 0, level = 0, belowRoad = 0, n = 0;
+        float sum = 0f, min = 99f, max = -99f;
+        foreach (var p in _people)
+        {
+            var feet = MapImport.HeightAt(p.Pos.X, p.Pos.Z);
+            var road = traffic.NearestRoadPoint(new Vector3(p.Pos.X, 0f, p.Pos.Z), out var rp);
+            if (rp == Vector3.Zero) continue;
+            float roadH = MapImport.HeightAt(rp.X, rp.Z);
+            float step = roadH - feet;
+            n++; sum += step;
+            if (step < -0.02f) aboveKerb++; else if (step > 0.02f) belowRoad++; else level++;
+            min = Mathf.Min(min, step); max = Mathf.Max(max, step);
+        }
+        return $"pavement people={n} meanFeetMinusRoad={-sum / Mathf.Max(1, n):F3}m min={-max:F3} max={-min:F3} " +
+               $"feetAboveRoad(kerbBand)={aboveKerb} levelWithRoad={level} feetBelowRoad={belowRoad}";
+    }
+}
+
+/// <summary>--owspeopleshot: stand him on the pavement at street level with people at walking distance.</summary>
+public partial class CityPeopleShot : Node
+{
+    public OpenWorldSeries.Main Game;
+    private int _frames;
+    private CityPeople _people;
+    private CityTraffic _traffic;
+    private bool _shot;
+
+    public override void _Process(double delta)
+    {
+        _frames++;
+        if (_frames == 2 && Game != null)
+        {
+            Game.SetState(OpenWorldSeries.GameState.Game);
+            WorldSeedManager.SetWorld(7, 14);
+            MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
+                          CityWorld.WaterY, -1200f, -1200f);
+            Game.DropSpawnCover();
+            _people = Game.GetNodeOrNull<CityPeople>("CityPeople");
+            _traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
+            Game.GameMinutes = 660;
+            // stand him on the first pavement walk, looking along it
+            // walk along until there is a clear view down the pavement, so the frame is a street and not a wall
+            var traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
+            var at = _people.PointAlongFirstWalk(0f);
+            var dir = _people.FirstWalkDir();
+            float bestS = 0f;
+            for (float s = 4f; s < 700f; s += 4f)
+            {
+                var cand = _people.PointAlongFirstWalk(s);
+                bool clear = true;
+                for (float look = 3f; look <= 14f && clear; look += 3f)
+                    if (traffic != null && traffic.IsWallAt(cand.X + dir.X * look, cand.Y + dir.Y * look)) clear = false;
+                if (clear) { bestS = s; at = cand; break; }
+            }
+            dir = _people.DirAlongFirstWalk(bestS);
+            Game.PlayerNode.Yaw = Mathf.Atan2(-dir.X, -dir.Y);
+            _people.PlacePerson(0, _people.PointAlongFirstWalk(bestS + 7f));
+            _people.PlacePerson(1, _people.PointAlongFirstWalk(bestS + 11f));
+            _people.PlacePerson(2, _people.PointAlongFirstWalk(bestS + 15f));
+            Game.PlayerNode.Position = new Vector3(at.X, MapImport.HeightAt(at.X, at.Y) + WorldSettings.EyeHeight, at.Y);
+            Game.PlayerNode.Yaw = Mathf.Atan2(-dir.X, -dir.Y);
+            Game.PlayerNode.Pitch = -0.04f;
+            GD.Print($"OWSPEOPLESHOT stand=({at.X:F1},{at.Y:F1}) dir=({dir.X:F2},{dir.Y:F2}) " +
+                     $"people={_people.PersonCount} trisPerPerson={CityPeople.PerPersonTriangles} peopleTris={_people.TriangleCount}");
+        }
+        if (_people == null) { if (_frames > 30) GetTree().Quit(); return; }
+        if (!_shot && _frames >= 150)
+        {
+            _shot = true;
+            var city = Game.GetNodeOrNull<CityTiles>("World/City");
+            GD.Print($"OWSPEOPLESHOT frame cityTris={city?.VisibleTriangles} trafficTris={_traffic?.TriangleCount} " +
+                     $"peopleTris={_people.TriangleCount} total={(city?.VisibleTriangles ?? 0) + (_traffic?.TriangleCount ?? 0) + _people.TriangleCount} " +
+                     $"people={_people.PersonCount} nearestPerson={_people.NearestDistance(Game.PlayerNode.GlobalPosition):F1}m");
+            GD.Print($"OWSPEOPLESHOT {_people.PavementReport(_traffic)}");
+            using var im = GetViewport().GetTexture().GetImage();
+            im.SavePng("/downloads/city-people.png");
+            GD.Print("OWSPEOPLESHOT saved /downloads/city-people.png");
+            GetTree().Quit();
+        }
+        if (_frames > 200) GetTree().Quit();
+    }
+}
