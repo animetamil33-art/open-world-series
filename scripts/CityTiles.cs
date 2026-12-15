@@ -58,8 +58,8 @@ public partial class CityTiles : Node3D
     /// at 4 m per cell. No triangle mesh is ever used for collision.</summary>
     private void BuildGroundCollider()
     {
-        const int n = 601;
-        const float step = CityWorld.MapSpan / (n - 1);
+        const int n = 1201;
+        const float step = CityWorld.MapSpan / (n - 1);   // one metre per cell: a height map cannot be scaled
         var data = new float[n * n];
         for (int z = 0; z < n; z++)
             for (int x = 0; x < n; x++)
@@ -67,7 +67,8 @@ public partial class CityTiles : Node3D
         var shape = new HeightMapShape3D { MapWidth = n, MapDepth = n, MapData = data };
         var body = new StaticBody3D { Name = "CityGround", CollisionLayer = 1, CollisionMask = 0 };
         body.AddChild(new CollisionShape3D { Shape = shape, Scale = new Vector3(step, 1f, step) });
-        body.Position = new Vector3(-CityWorld.MapSpan * 0.5f, 0f, -CityWorld.MapSpan * 0.5f);
+        // a height map is centred on its own origin, so it already spans the whole map from there
+        body.Position = Vector3.Zero;
         AddChild(body);
         GD.Print($"OWSCITY ground collider cells={n}x{n} step={step:F1}m");
     }
@@ -250,6 +251,14 @@ public partial class CityShot : Node
         var p = Game.PlayerNode;
         var city = Game.GetNodeOrNull<CityTiles>("World/City");
         float ground = Gen10Terrain.Height(p.X, p.Z);
+        var sp = WorldSpawnManager.SpawnPoint;
+        GD.Print($"OWSCITYSHOT spawnPoint=({sp.X:F2},{sp.Y:F2},{sp.Z:F2}) playerPos={p.Position}");
+        var space = Game.GetWorld3D().DirectSpaceState;
+        var q = PhysicsRayQueryParameters3D.Create(new Vector3(p.X, 60f, p.Z), new Vector3(p.X, -5f, p.Z), 0xFFFFFFFF);
+        var hit = space.IntersectRay(q);
+        GD.Print(hit.Count > 0
+            ? $"OWSCITYSHOT raycast hit y={((Vector3)hit["position"]).Y:F2} collider={((GodotObject)hit["collider"]).GetType().Name}"
+            : "OWSCITYSHOT raycast hit nothing");
         GD.Print($"OWSCITYSHOT player=({p.X:F1},{p.GlobalPosition.Y:F1},{p.Z:F1}) ground={ground:F2} water={CityWorld.WaterY:F1} " +
                  $"visiblePieces={city?.VisiblePieces} tris={city?.TriangleCount} fps={Engine.GetFramesPerSecond():F0}");
         if (!_shot)
