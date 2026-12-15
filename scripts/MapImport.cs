@@ -71,7 +71,18 @@ public static class MapImport
 
     public static bool Load(string path)
     {
-        var img = Image.LoadFromFile(path);
+        // the PNG's own bytes, not Godot's imported texture: the importer converts grey into a colour space of
+        // its own, so a height of 14 m came back as 94 m here and as nonsense on his phone. The bytes are the
+        // same everywhere.
+        var bytes = FileAccess.GetFileAsBytes(path);
+        var img = new Image();
+        bool raw = bytes != null && bytes.Length > 0 && img.LoadPngFromBuffer(bytes) == Error.Ok;
+        if (!raw)
+        {
+            // a packed build may carry only the imported texture: fall back to it rather than refuse the map
+            img = Image.LoadFromFile(path);
+            GD.Print($"OWSMAP raw png not packed, used the imported texture for {path}");
+        }
         if (img == null) { GD.Print($"OWSMAP load failed path={path}"); return false; }
         if (img.IsCompressed()) img.Decompress();
         img.Convert(Image.Format.Rgba8);

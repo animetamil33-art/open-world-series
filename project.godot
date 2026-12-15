@@ -2,8 +2,8 @@
 config_version=5
 
 [application]
-config/name="Open World Series"
-config/icon="res://assets/branding/icon.png"
+config/name="Bilal City"
+config/icon="res://assets/branding/city_icon.png"
 config/version="0.2.2-b151-cs1"
 run/main_scene="res://scenes/Boot.tscn"
 boot_splash/show_image=false

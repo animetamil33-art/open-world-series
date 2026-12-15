@@ -135,11 +135,19 @@ public partial class Main : Node3D
         foreach (var a in OS.GetCmdlineUserArgs())
             if (a.StartsWith("--owsmaplife=")) { MapLifecycle.Run(a.Substring("--owsmaplife=".Length)); GetTree().Quit(); return; }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsworldcheck") >= 0) { WorldCheck.Run(); GetTree().Quit(); return; }
-        // a map shipped inside the build becomes a world entry before anything is generated
-        MapAsset.Register();
+        // a map shipped inside the build becomes a world entry before anything is generated. Not in the
+        // city build: the only world that exists is his city.
+        if (!CityWorld.Active) MapAsset.Register();
         // worlds: pick the current world and its seed BEFORE generating terrain or trees
         _worldIdx = WorldStore.EnsureReady();
         _world = WorldStore.Current(_worldIdx);
+        if (CityWorld.Active)
+        {
+            // one world only. There is no other world to pick, and nothing for a fallback to land in.
+            _worldIdx.worlds.Clear();
+            _worldIdx.worlds.Add(_world);
+            _worldIdx.current = _world.id;
+        }
         // this build is the city: whatever world the index remembers, the map under it is his city
         if (CityWorld.Active)
         {
@@ -158,6 +166,14 @@ public partial class Main : Node3D
         if (!string.IsNullOrEmpty(_world.mapPath))
         {
             MapImport.Set(_world.mapPath, _world.mapScale, _world.mapMin, _world.mapMax, _world.mapWater);
+        }
+        // the city map is centred on the map origin and the world entry does not carry that: without it every
+        // height lookup was shifted half a map sideways, which put him on a hillside here and in the water on
+        // his phone instead of on the street.
+        if (CityWorld.Active)
+        {
+            MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
+                          CityWorld.WaterY, -CityWorld.MapSpan * 0.5f, -CityWorld.MapSpan * 0.5f);
         }
         // --owsassetshot: enter the world that ships with the build, so the proof comes from the packaged asset
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsassetshot") >= 0)
@@ -287,6 +303,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarlife") >= 0) AddChild(new CityCarLife { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstrafficshot") >= 0) AddChild(new CityTrafficShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspeopleshot") >= 0) AddChild(new CityPeopleShot { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscleanboot") >= 0) AddChild(new CleanBootProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owschunkpersist")>=0)AddChild(new ChunkPersistProbe{Game=this});
@@ -361,9 +378,27 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmove")>=0)AddChild(new MoveProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshead")>=0)AddChild(new HeadProbe{Game=this});
         ApplySave(_loadedSave, silent: true);
-        SetState(GameState.Menu);
-        if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
-        else BootToWorlds();
+        if (CityWorld.Active)
+        {
+            // a clean install opens in his city street: no title menu, no world list, nothing to choose
+            _worldIdx.pendingPlay = false;
+            if (Ui.MenuRoot != null) Ui.MenuRoot.Visible = false;
+            if (Ui.WorldsRoot != null) Ui.WorldsRoot.Visible = false;
+            SetState(GameState.Game);
+            Ui.CityShell();   // after SetState, which turns the survival HUD on again
+            // the spawn point was worked out before the map was on, so work it out again now and stand him there
+            WorldSpawnManager.ChooseFor(_world);
+            PlayerNode.Position = WorldSpawnManager.SpawnPoint;
+            PlayerNode.Yaw = WorldSpawnManager.SpawnYaw;
+            GD.Print($"OWSCITYSHELL name={ProjectSettings.GetSetting("application/config/name")} world='{_world.name}' " +
+                     $"map='{_world.mapPath}' gen={_world.generator} state={State}");
+        }
+        else
+        {
+            SetState(GameState.Menu);
+            if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
+            else BootToWorlds();
+        }
 
     }
 

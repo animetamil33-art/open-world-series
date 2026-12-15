@@ -24,8 +24,22 @@ public partial class GameUI : CanvasLayer
     public Crosshair Reticle;
     public HealthBar Health;
     public HungerBar Hunger;
-    public void SetHealth(float fraction,bool show){if(Health==null)return;Health.Fraction=fraction;Health.Visible=show&&Reticle!=null&&Reticle.Visible;}
-    public void SetHunger(float fraction,bool show){if(Hunger==null)return;Hunger.Fraction=fraction;Hunger.Visible=show&&Reticle!=null&&Reticle.Visible;}
+    /// <summary>This build is a city game, not the survival game: the health and hunger bars, the CHOP button,
+    /// the nine numbered slots and the wood counter have no place on screen.</summary>
+    public bool SurvivalHidden;
+    public void CityShell()
+    {
+        SurvivalHidden = true;
+        if (ChopBtn != null) ChopBtn.Visible = false;
+        if (CraftBtn != null) CraftBtn.Visible = false;
+        if (Hotbar != null) Hotbar.Visible = false;
+        if (Health != null) Health.Visible = false;
+        if (Hunger != null) Hunger.Visible = false;
+        if (WoodLabel != null) WoodLabel.Visible = false;
+        if (CrossLabel != null) CrossLabel.Visible = false;
+    }
+    public void SetHealth(float fraction,bool show){if(Health==null)return;Health.Fraction=fraction;Health.Visible=!SurvivalHidden&&show&&Reticle!=null&&Reticle.Visible;}
+    public void SetHunger(float fraction,bool show){if(Hunger==null)return;Hunger.Fraction=fraction;Hunger.Visible=!SurvivalHidden&&show&&Reticle!=null&&Reticle.Visible;}
     public void HurtFlash()=>Health?.Flash();
     // menu
     public Control MenuRoot, WorldsRoot;

@@ -376,10 +376,13 @@ public partial class Player : CharacterBody3D
     /// <summary>Terrain height, or a stair/upper-floor surface the player can step onto.</summary>
     public float GroundHeight(float x, float z)
     {
-        // generator 10 digs river beds, so the player stands on the carved ground, not the old surface above it
-        float t = WorldSeedManager.GeneratorVersion >= 10 ? Gen10Terrain.Height(x, z) : TerrainNoise.HeightAtFar(x, z);
+        // the city build stands on his own map. Without this the player walks on the procedural height field
+        // while the city is drawn somewhere else, which is how he ended up under a tree at the waterline.
+        float t = MapImport.Active
+            ? MapImport.HeightAt(x, z)
+            : (WorldSeedManager.GeneratorVersion >= 10 ? Gen10Terrain.Height(x, z) : TerrainNoise.HeightAtFar(x, z));
         var main = GetParent() as Main;
-        if (WorldSeedManager.GeneratorVersion >= 10 && main?.Structs != null
+        if (!MapImport.Active && WorldSeedManager.GeneratorVersion >= 10 && main?.Structs != null
             && main.Structs.FordSurface(x, z, out float ford) && Position.Y >= ford + 0.2f)
             t = Mathf.Max(t, ford);
         var b = main?.Build;

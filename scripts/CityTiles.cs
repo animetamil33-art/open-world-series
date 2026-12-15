@@ -17,7 +17,7 @@ public static class CityWorld
     public const float MetresPerPixel = 2.0f;
     public static readonly Vector3 Spawn = new Vector3(-180.0f, 14.56f, -11.5f);
     public const float SpawnYawDeg = 180.0f;  // down the street, which runs along Z here
-    public const string HeightMap = "res://assets/maps/city-surface.png";
+    public const string HeightMap = "res://assets/maps/city-surface.heightbin";   // PNG bytes, unimported so they pack as-is
     public const string TileDir = "res://assets/city/";
 }
 

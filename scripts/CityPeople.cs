@@ -298,7 +298,21 @@ public partial class CityPeopleShot : Node
                      $"people={_people.PersonCount} trisPerPerson={CityPeople.PerPersonTriangles} peopleTris={_people.TriangleCount}");
         }
         if (_people == null) { if (_frames > 30) GetTree().Quit(); return; }
-        if (!_shot && _frames >= 150)
+        if (_frames == 30)
+        {
+            // put three people where the camera is actually looking, so the frame shows them whatever the rig does
+            var cam = GetViewport().GetCamera3D();
+            if (cam != null)
+            {
+                var fwd = -cam.GlobalBasis.Z; fwd.Y = 0f; fwd = fwd.Normalized();
+                var eye = cam.GlobalPosition;
+                _people.PlacePerson(0, new Vector2(eye.X + fwd.X * 7f, eye.Z + fwd.Z * 7f));
+                _people.PlacePerson(1, new Vector2(eye.X + fwd.X * 11f, eye.Z + fwd.Z * 11f));
+                _people.PlacePerson(2, new Vector2(eye.X + fwd.X * 15f, eye.Z + fwd.Z * 15f));
+                GD.Print($"OWSPEOPLESHOT aim fwd=({fwd.X:F2},{fwd.Z:F2}) eye=({eye.X:F1},{eye.Z:F1})");
+            }
+        }
+        if (!_shot && _frames >= 90)
         {
             _shot = true;
             var city = Game.GetNodeOrNull<CityTiles>("World/City");
