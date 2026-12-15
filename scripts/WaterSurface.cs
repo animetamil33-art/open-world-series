@@ -145,7 +145,7 @@ void fragment(){
     /// <summary>b150: one foam band segment, on the WATER side of the waterline. a and b are the waterline
     /// crossing points; (wx,wz) is a point KNOWN TO BE IN THE WATER, used only to pick the inward direction.</summary>
     private static void FoamQuad(SurfaceTool fs, float ax, float ay, float az, float bx, float by, float bz,
-        float wx, float wz, float width)
+        float wx, float wz, float width, float wetDepth = 0.6f)
     {
         float dx = bx - ax, dz = bz - az;
         float len = Mathf.Sqrt(dx * dx + dz * dz);
@@ -165,10 +165,15 @@ void fragment(){
         width *= dk;
         float wA = width * (0.70f + 0.60f * BandField(ax, az));
         float wB = width * (0.70f + 0.60f * BandField(bx, bz));
-        // break-up: the waterline row itself brightens and dims along the shore, from 0.55 (below the ~0.85
-        // saturation threshold, so no white at all) to 1.0 (a white core). Smooth, so no straight-edged gaps.
-        float eA = 0.55f + 0.45f * EdgeField(ax, az);
-        float eB = 0.55f + 0.45f * EdgeField(bx, bz);
+        // break-up with true gaps: the waterline row's strength goes all the way to zero where the field is
+        // low, so some stretches have no foam at all, and back to 1 where it is high. Smooth, so a gap fades
+        // in and out instead of ending in a straight edge.
+        float bA = Mathf.SmoothStep(0.25f, 0.70f, EdgeField(ax, az));
+        float bB = Mathf.SmoothStep(0.25f, 0.70f, EdgeField(bx, bz));
+        // foam pools on the shallow side: the local water depth under the band brightens or damps it, which is
+        // what lets one bank carry a stronger line than the other without a second noise field.
+        float sh = Mathf.Clamp(1.05f - wetDepth * 0.5f, 0.60f, 1.0f);
+        float eA = bA * sh, eB = bB * sh;
         const float lift = 0.03f;                            // coplanar with the sheet would z-fight and lose
         var shallow = new Color(0.62f / Scale, 0.86f / Scale, 0.85f / Scale, 1f);   // the water shader's shallow
         // colour, divided by the HDR albedo scale so the inner edge renders identical to the water
@@ -185,14 +190,15 @@ void fragment(){
         float bx0 = bx + inx * wB * 0.12f, bz0 = bz + inz * wB * 0.12f;
         float ax1 = ax + inx * wA, az1 = az + inz * wA;
         float bx1 = bx + inx * wB, bz1 = bz + inz * wB;
-        var cA = new Color(eA, eA, eA, 1f);
-        var cB = new Color(eB, eB, eB, 1f);
+        // colour runs from the shallow water colour (invisible over water, a true gap) to pure white
+        var cA = shallow.Lerp(Colors.White, eA);
+        var cB = shallow.Lerp(Colors.White, eB);
         // 0.85 at the middle ring: below the ~0.85 saturation threshold of the 2.5 HDR albedo, so every
         // vertex past this ring is a gradient that never reaches white. The white core is thin by construction
         // and the band can stay wide enough to read at distance without becoming a road up close.
-        float rA = Mathf.Min(eA, 0.85f), rB = Mathf.Min(eB, 0.85f);
-        var cA0 = new Color(rA, rA, rA, 1f);
-        var cB0 = new Color(rB, rB, rB, 1f);
+        var mid = new Color(0.85f, 0.85f, 0.85f, 1f);
+        var cA0 = shallow.Lerp(mid, eA);
+        var cB0 = shallow.Lerp(mid, eB);
         // outer strip: waterline row -> 40 percent row
         V(ax, ay + lift, az, cA); V(bx, by + lift, bz, cB); V(bx0, by + lift, bz0, cB0);
         V(ax, ay + lift, az, cA); V(bx0, by + lift, bz0, cB0); V(ax0, ay + lift, az0, cA0);
@@ -295,7 +301,7 @@ void fragment() {
             float y1 = Mathf.Lerp(lvl[i0, j0], lvl[in1, jn1], t1);
             float x2 = x0 + (i0 + (ip1 - i0) * t2) * ex, z2 = z0 + (j0 + (jp1 - j0) * t2) * ez;
             float y2 = Mathf.Lerp(lvl[i0, j0], lvl[ip1, jp1], t2);
-            FoamQuad(fs, x1, y1, z1, x2, y2, z2, x0 + i0 * ex, z0 + j0 * ez, baseW);
+            FoamQuad(fs, x1, y1, z1, x2, y2, z2, x0 + i0 * ex, z0 + j0 * ez, baseW, dp[i0, j0]);
         }
     }
 
