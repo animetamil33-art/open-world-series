@@ -299,7 +299,9 @@ public partial class CityTraffic : Node3D
     }
 
     /// <summary>Probe: put a chosen car at a distance behind a point on its loop, driving toward it.</summary>
-    public void StageApproach(int index, Vector3 point, float behindMetres)
+    public void StageApproach(int index, Vector3 point, float behindMetres) => StageApproach(index, point, behindMetres, -1f);
+
+    public void StageApproach(int index, Vector3 point, float behindMetres, float startSpeed)
     {
         if (index >= _cars.Count) return;
         var car = _cars[index];
@@ -312,7 +314,7 @@ public partial class CityTraffic : Node3D
             if (d < bestD) { bestD = d; best = i; }
         }
         car.S = Mathf.PosMod(route.Cum[best] - behindMetres, route.Len);
-        car.Speed = car.Cruise;
+        car.Speed = startSpeed >= 0f ? startSpeed : car.Cruise;
         GD.Print($"OWSTRAFFIC staged car{index} on route{car.Route} at s={car.S:F0} aiming at a point {bestD:F0}m off the loop");
     }
 }
@@ -353,7 +355,7 @@ public partial class CityTrafficShot : Node
                 _car.Restore(route.X, route.Y, Mathf.RadToDeg(Mathf.Atan2(-dir.X, -dir.Y)));
                 Game.PlayerNode.Position = _car.Position;
                 _car.Enter();
-                _car.Autodrive = true;
+                _car.Autodrive = false;
             }
             // one car 25 m up the road so the frame has traffic in it
             _traffic.StageApproach(0, _stand, -25f);
@@ -368,8 +370,8 @@ public partial class CityTrafficShot : Node
         float d = _traffic.NearestDistance(cam, out var where);
         if (!_shot) _passMin = Mathf.Min(_passMin, d);
 
-        if (_frames == 112 && _car != null) _traffic.StageApproach(0, _car.Position, -12f);
-        if (!_shot && _frames >= 128)
+        if (_frames == 190 && _car != null) _traffic.StageApproach(0, _car.Position, -24f, 0f);
+        if (!_shot && _frames >= 205)
         {
             _shot = true;
             var city = Game.GetNodeOrNull<CityTiles>("World/City");
