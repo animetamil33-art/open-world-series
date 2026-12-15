@@ -139,6 +139,27 @@ public partial class MapImportShot : Node
         }
         if (_frames < 240) return;
         var p = Game.PlayerNode;
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsbake") >= 0)
+        {
+            // bake the terrain under the player into a height image, then read it back and compare with the
+            // height function, which is the round trip a 3D model would take
+            const int res = 129; const float size = 256f;
+            float minX = p.X - size * 0.5f, minZ = p.Z - size * 0.5f;
+            var grid = MeshHeightBake.Bake(GetTree().Root, minX, minZ, size, res);
+            var norm = MeshHeightBake.Finish(grid, res, out float lo, out float hi);
+            MeshHeightBake.Save(norm, res, "/tmp/ows-baked.png");
+            GD.Print($"OWSMAPBAKE range={lo:F2}..{hi:F2}m origin=({minX:F0},{minZ:F0}) size={size:F0}m res={res} m/px={size / (res - 1):F2}");
+            for (int k = 0; k < 5; k++)
+            {
+                int ci = 16 + k * 24, cj = 16 + k * 24;
+                float wx = minX + ci * size / (res - 1), wz = minZ + cj * size / (res - 1);
+                float fromImage = lo + norm[ci, cj] * (hi - lo);
+                float fromHeight = OpenWorldSeries.Gen10Terrain.Height(wx, wz);
+                GD.Print($"OWSMAPBAKE cmp ({wx:F0},{wz:F0}) image={fromImage:F2} height={fromHeight:F2} diff={fromImage - fromHeight:F2}");
+            }
+            GetTree().Quit();
+            return;
+        }
         float h = OpenWorldSeries.Gen10Terrain.Height(p.X, p.Z);
         float lvl = OpenWorldSeries.Gen10Terrain.WaterLevel(p.X, p.Z);
         bool wet = OpenWorldSeries.Gen10Terrain.Signed(p.X, p.Z) > 0.03;
