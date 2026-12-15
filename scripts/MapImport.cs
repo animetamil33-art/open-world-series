@@ -154,6 +154,25 @@ public partial class MapImportShot : Node
         }
         if (_frames < 240) return;
         var p = Game.PlayerNode;
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapcmp") >= 0)
+        {
+            // round trip, second half: the imported image against the procedural height, across the whole window
+            const float size = 256f; const int n = 129;
+            float minX = p.X - size * 0.5f, minZ = p.Z - size * 0.5f;
+            float worst = 0f; double sum = 0; int cnt2 = 0; float wxWorst = 0, wzWorst = 0;
+            for (int i = 0; i < n; i++) for (int j = 0; j < n; j++)
+            {
+                float wx = minX + i * size / (n - 1), wz = minZ + j * size / (n - 1);
+                float fromMap = MapImport.HeightAt(wx, wz);
+                float truth = (float)OpenWorldSeries.Gen10Terrain.HeightD(wx + OpenWorldSeries.WorldOrigin.X, wz + OpenWorldSeries.WorldOrigin.Z);
+                float d = Mathf.Abs(fromMap - truth);
+                sum += d; cnt2++;
+                if (d > worst) { worst = d; wxWorst = wx; wzWorst = wz; }
+            }
+            GD.Print($"OWSMAPCMP worst={worst:F2}m at ({wxWorst:F0},{wzWorst:F0}) mean={sum / Mathf.Max(1, cnt2):F2}m samples={cnt2} map={MapImport.Source}");
+            GetTree().Quit();
+            return;
+        }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsbake") >= 0)
         {
             // bake the terrain under the player into a height image, then read it back and compare with the
