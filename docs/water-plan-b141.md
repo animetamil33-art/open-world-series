@@ -84,3 +84,21 @@ colours), handed over between the two builders, not regenerated from width/phase
 side. Road ribbons are built at StructureField.Tracks.cs:93; the entrance at StructureField.Entrances.cs:102.
 Next step: have TrailRibbon return its final row (positions + colours) for road runs, keep it keyed by the road,
 and have the entrance emit that row as its own first row before the 7-column ribbon starts.
+
+## Engine facts: what the foam surface will and will not draw under GL Compatibility (b150, measured)
+Two dead ends cost an hour each, so they are recorded here before anyone tries them again. Both were measured on
+the foam surface only (surface 1 of 2 on the water mesh), in the same probe run and the same frame, with the water
+surface beside it drawing normally.
+
+1. Alpha transparency on the foam surface renders nothing. With `Transparency = Alpha` on the foam's
+   StandardMaterial3D the band disappeared completely and the log printed no error; with
+   `Transparency = Disabled` the same geometry drew (15,124 magenta pixels). The fade therefore rides in the
+   vertex colour as a blend into the water shader's shallow colour, never in alpha.
+2. A richer custom shader on the foam surface renders nothing, silently. A minimal `shader_type spatial` with
+   `ALBEDO = vec3(1)` drew 14,737 pixels. Adding uniforms, a varying, per-vertex work or `MODELVIEW_MATRIX`
+   drew zero pixels with no shader compile error in the log. The band is drawn with a stock
+   StandardMaterial3D (unshaded, vertex colour as albedo) for that reason, and `OWSFOAMMAT` prints the material's
+   real shading/transparency/cull state every build so the material in use is never assumed.
+
+Reading the two together: on this project's Compatibility renderer the reliable path for the foam is plain
+geometry, an opaque stock material, and colour carried in the vertex data.
