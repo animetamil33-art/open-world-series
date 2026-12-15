@@ -111,9 +111,9 @@ void fragment(){
 
     private static ShaderMaterial FoamMat(int kind)
     {
-        if (kind == 0) return _foamRiver ??= MakeFoam(0.40f, 0.010f, 2.2f, 1.00f);
-        if (kind == 1) return _foamLake ??= MakeFoam(0.55f, 0.012f, 2.8f, 0.85f);
-        return _foamSea ??= MakeFoam(0.75f, 0.014f, 3.5f, 0.70f);
+        if (kind == 0) return _foamRiver ??= MakeFoam(0.50f, 0.010f, 2.4f, 1.00f);
+        if (kind == 1) return _foamLake ??= MakeFoam(0.65f, 0.012f, 3.0f, 0.90f);
+        return _foamSea ??= MakeFoam(0.85f, 0.014f, 3.8f, 0.80f);
     }
 
     private static ShaderMaterial MakeFoam(float w, float gain, float cap, float bright)
@@ -213,12 +213,14 @@ void vertex() {
 
 void fragment() {
     vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    float edge = 1.0 - clamp(UV.x, 0.0, 1.0);
+    float e = clamp(UV.x, 0.0, 1.0);
     float n1 = h21(floor(wp.xz * 1.7));
-    float n2 = h21(floor(wp.xz * 0.43) + 17.0);
-    float breakup = smoothstep(0.10, 0.80, n1 * 0.55 + n2 * 0.65);
+    float n2 = h21(floor(wp.xz * 0.31) + 17.0);
+    // full white across the outer third of the band, then a fade: a plain power curve put the only bright
+    // pixel on the very edge, which is why the band measured as a gradient instead of a line.
+    float core = (1.0 - smoothstep(0.30, 1.0, e)) * smoothstep(0.16, 0.40, n2);
     ALBEDO = foam_colour;
-    ALPHA = clamp(pow(edge, 2.0) * mix(0.72, 1.0, breakup) * brightness, 0.0, 1.0);
+    ALPHA = clamp(core * mix(0.92, 1.0, n1) * brightness, 0.0, 1.0);
 }
 ";
 
