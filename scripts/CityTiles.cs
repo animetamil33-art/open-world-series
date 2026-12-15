@@ -186,6 +186,41 @@ public partial class CityTiles : Node3D
         }
     }
 
+    /// <summary>Startup check: the height the map reports at a point against the height his own road and town
+    /// geometry has there. If the two disagree the player is standing on a surface that is not the one drawn,
+    /// which is the fault that sent him to a shoreline on his phone.</summary>
+    public bool HeightCheck(Vector3 at, out float geometryY, out float mapY)
+    {
+        mapY = MapImport.HeightAt(at.X, at.Z);
+        geometryY = float.NegativeInfinity;
+        foreach (var p in _pieces)
+        {
+            if (p.Name != "Roads" && p.Name != "Town_Ground") continue;
+            if (new Vector2(p.Centre.X - at.X, p.Centre.Z - at.Z).Length() > 400f) continue;
+            if (p.Node.Mesh is not ArrayMesh mesh || mesh.GetSurfaceCount() == 0) continue;
+            for (int surf = 0; surf < mesh.GetSurfaceCount(); surf++)
+            {
+            var arrays = mesh.SurfaceGetArrays(surf);
+            var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var idx = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            var xf = p.Node.Transform;
+            for (int i = 0; i + 2 < idx.Length; i += 3)
+            {
+                var a = xf * verts[idx[i]];
+                var b = xf * verts[idx[i + 1]];
+                var c = xf * verts[idx[i + 2]];
+                float d = (b.Z - c.Z) * (a.X - c.X) + (c.X - b.X) * (a.Z - c.Z);
+                if (Mathf.Abs(d) < 1e-6f) continue;
+                float u = ((b.Z - c.Z) * (at.X - c.X) + (c.X - b.X) * (at.Z - c.Z)) / d;
+                float v = ((c.Z - a.Z) * (at.X - c.X) + (a.X - c.X) * (at.Z - c.Z)) / d;
+                if (u < 0f || v < 0f || u + v > 1f) continue;
+                geometryY = Mathf.Max(geometryY, a.Y + (b.Y - a.Y) * u + (c.Y - a.Y) * v);
+            }
+            }
+        }
+        return geometryY > float.NegativeInfinity;
+    }
+
     /// <summary>What the view costs now, split by his node names, and what pulling the trees back would save:
     /// trees inside 120 m stay whole, everything further is drawn at a quarter of its triangles.</summary>
     public string TierReport(Vector3 eye)

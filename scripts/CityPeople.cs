@@ -43,6 +43,58 @@ public partial class CityPeople : Node3D
 
     public float WalkMetres { get; private set; }
 
+    /// <summary>Probe: the pavement point with the longest clear view down the street, and its direction.</summary>
+    public bool BestViewPoint(CityTraffic traffic, out Vector2 pos, out Vector2 dir)
+    {
+        pos = Vector2.Zero; dir = Vector2.Up;
+        float best = 0f;
+        for (int w = 0; w < _walks.Count; w++)
+        {
+            var walk = _walks[w];
+            for (float s = 0f; s < walk.Len; s += 4f)
+            {
+                var p = Sample(walk, s, out var d);
+                int clear = 0;
+                for (float look = 4f; look <= 40f; look += 4f)
+                {
+                    var q = p + d * look;
+                    if (traffic != null && traffic.IsWallAt(q.X, q.Y)) break;
+                    clear++;
+                }
+                if (clear > best) { best = clear; pos = p; dir = d; }
+            }
+        }
+        return best > 3;
+    }
+
+    /// <summary>Probe: put a person on a chosen walk at a chosen distance along it.</summary>
+    public void PlacePersonAt(int index, int walk, float metres)
+    {
+        if (index >= _people.Count || walk >= _walks.Count) return;
+        _people[index].Walk = walk;
+        _people[index].S = Mathf.Clamp(metres, 0f, _walks[walk].Len);
+        _people[index].Dir = 1;
+    }
+
+    public int WalkCount => _walks.Count;
+
+    /// <summary>Index of the walk whose point is nearest to a position, and the distance along it there.</summary>
+    public int NearestWalkIndex(Vector2 at, out float along)
+    {
+        int best = 0; along = 0f; float bestD = 1e9f;
+        for (int w = 0; w < _walks.Count; w++)
+        {
+            var walk = _walks[w];
+            for (float s = 0f; s < walk.Len; s += 2f)
+            {
+                var p = Sample(walk, s, out _);
+                float d = p.DistanceTo(at);
+                if (d < bestD) { bestD = d; best = w; along = s; }
+            }
+        }
+        return best;
+    }
+
     public Vector2 FirstWalkPoint() => _walks.Count > 0 ? _walks[0].P[0] : Vector2.Zero;
 
     public Vector2 DirAlongFirstWalk(float metres)
@@ -273,24 +325,12 @@ public partial class CityPeopleShot : Node
             _traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
             Game.GameMinutes = 660;
             // stand him on the first pavement walk, looking along it
-            // walk along until there is a clear view down the pavement, so the frame is a street and not a wall
+            // stand where the pavement gives the longest clear view down the street, with people walking up it
             var traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
-            var at = _people.PointAlongFirstWalk(0f);
-            var dir = _people.FirstWalkDir();
-            float bestS = 0f;
-            for (float s = 4f; s < 700f; s += 4f)
-            {
-                var cand = _people.PointAlongFirstWalk(s);
-                bool clear = true;
-                for (float look = 3f; look <= 14f && clear; look += 3f)
-                    if (traffic != null && traffic.IsWallAt(cand.X + dir.X * look, cand.Y + dir.Y * look)) clear = false;
-                if (clear) { bestS = s; at = cand; break; }
-            }
-            dir = _people.DirAlongFirstWalk(bestS);
-            Game.PlayerNode.Yaw = Mathf.Atan2(-dir.X, -dir.Y);
-            _people.PlacePerson(0, _people.PointAlongFirstWalk(bestS + 7f));
-            _people.PlacePerson(1, _people.PointAlongFirstWalk(bestS + 11f));
-            _people.PlacePerson(2, _people.PointAlongFirstWalk(bestS + 15f));
+            _people.BestViewPoint(traffic, out var at, out var dir);
+            int walkIndex = _people.NearestWalkIndex(at, out float along);
+            for (int i = 0; i < 3; i++)
+                _people.PlacePersonAt(i, walkIndex, along + 8f + i * 6f);
             Game.PlayerNode.Position = new Vector3(at.X, MapImport.HeightAt(at.X, at.Y) + WorldSettings.EyeHeight, at.Y);
             Game.PlayerNode.Yaw = Mathf.Atan2(-dir.X, -dir.Y);
             Game.PlayerNode.Pitch = -0.04f;

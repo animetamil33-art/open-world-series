@@ -390,6 +390,19 @@ public partial class Main : Node3D
             WorldSpawnManager.ChooseFor(_world);
             PlayerNode.Position = WorldSpawnManager.SpawnPoint;
             PlayerNode.Yaw = WorldSpawnManager.SpawnYaw;
+            // startup assertion: the ground the map reports under the spawn must be the ground his geometry draws
+            var cityNode = GetNodeOrNull<CityTiles>("World/City");
+            if (cityNode != null)
+            {
+                var sp = WorldSpawnManager.SpawnPoint;
+                bool found = cityNode.HeightCheck(new Vector3(sp.X, 0f, sp.Z), out float gy, out float my);
+                float delta = found ? Mathf.Abs(gy - my) : 999f;
+                GD.Print($"OWSCITYASSERT spawn=({sp.X:F1},{sp.Z:F1}) mapHeight={my:F2} " +
+                         $"geometryHeight={(found ? gy.ToString("F2") : "none")} delta={delta:F2}m ok={found && delta <= 1f}");
+                if (!found || delta > 1f)
+                    GD.PushError($"OWSCITYASSERT FAIL the map and his geometry disagree by {delta:F1} m at the spawn: " +
+                                 $"the player would stand on ground that is not drawn under him");
+            }
             GD.Print($"OWSCITYSHELL name={ProjectSettings.GetSetting("application/config/name")} world='{_world.name}' " +
                      $"map='{_world.mapPath}' gen={_world.generator} state={State}");
         }
