@@ -16,8 +16,8 @@ public static class CityWorld
     public const float MapSpan = 2400f;
     public const float MetresPerPixel = 2.0f;
     public static readonly Vector3 Spawn = new Vector3(-180.0f, 14.56f, -11.5f);
-    public const float SpawnYawDeg = 108.3f;
-    public const string HeightMap = "res://assets/maps/city-height.png";
+    public const float SpawnYawDeg = 180.0f;  // down the street, which runs along Z here
+    public const string HeightMap = "res://assets/maps/city-surface.png";
     public const string TileDir = "res://assets/city/";
 }
 
@@ -291,6 +291,48 @@ public partial class CityShot : Node
         using var im = GetViewport().GetTexture().GetImage();
         im.SavePng("/downloads/city-street.png");
         GD.Print("OWSCITYSHOT saved /downloads/city-street.png");
+        GetTree().Quit();
+    }
+}
+
+/// <summary>--owscarshot: get into the car on a street, drive it, and photograph the view from behind it.</summary>
+public partial class CityCarShot : Node
+{
+    public OpenWorldSeries.Main Game;
+    private int _frames;
+    private CityCar _car;
+    private float _top;
+
+    public override void _Process(double delta)
+    {
+        _frames++;
+        if (_frames == 2 && Game != null)
+        {
+            Game.SetState(OpenWorldSeries.GameState.Game);
+            WorldSeedManager.SetWorld(7, 14);
+            // the city map is the one that must be active: an older world entry can load another map first
+            MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
+                          CityWorld.WaterY, -1200f, -1200f);
+            Game.DropSpawnCover();
+            _car = Game.GetNodeOrNull<CityCar>("CityCar");
+            if (_car != null)
+            {
+                _car.SnapToSurface();
+                Game.PlayerNode.Position = _car.Position;
+                _car.Enter();
+                _car.Autodrive = true;
+            }
+            else GD.Print("OWSCARSHOT no car in the world");
+        }
+        if (_car != null) _top = Mathf.Max(_top, Mathf.Abs(_car.Speed));
+        if (_frames < 60) return;
+        var p = Game.PlayerNode;
+        GD.Print($"OWSCARSHOT frames={_frames} car=({_car?.Position.X:F1},{_car?.Position.Y:F2},{_car?.Position.Z:F1}) " +
+                 $"speed={_car?.Speed:F2}m/s top={_top:F2}m/s ({_top * 3.6f:F0}km/h) driving={_car?.Driving} " +
+                 $"player=({p.X:F1},{p.GlobalPosition.Y:F1},{p.Z:F1}) fps={Engine.GetFramesPerSecond():F0}");
+        using var im = GetViewport().GetTexture().GetImage();
+        im.SavePng("/downloads/city-drive.png");
+        GD.Print("OWSCARSHOT saved /downloads/city-drive.png");
         GetTree().Quit();
     }
 }

@@ -140,6 +140,20 @@ public partial class Main : Node3D
         // worlds: pick the current world and its seed BEFORE generating terrain or trees
         _worldIdx = WorldStore.EnsureReady();
         _world = WorldStore.Current(_worldIdx);
+        // this build is the city: whatever world the index remembers, the map under it is his city
+        if (CityWorld.Active)
+        {
+            _world.mapPath = CityWorld.HeightMap;
+            _world.mapScale = CityWorld.MetresPerPixel;
+            _world.mapMin = CityWorld.HeightMin;
+            _world.mapMax = CityWorld.HeightMax;
+            _world.mapWater = CityWorld.WaterY;
+            _world.generator = 14;
+            _world.spawnVersion = 1;
+            _world.spawnX = CityWorld.Spawn.X;
+            _world.spawnZ = CityWorld.Spawn.Z;
+            _world.spawnYaw = Mathf.DegToRad(CityWorld.SpawnYawDeg);
+        }
         // a world entry that carries a map renders from that map; procedural worlds carry none and are untouched
         if (!string.IsNullOrEmpty(_world.mapPath))
         {
@@ -175,7 +189,9 @@ public partial class Main : Node3D
             WorldSeedManager.SetWorld(_world.seed, _world.generator);
             WorldSpawnManager.ChooseFor(_world);
             GD.Print($"OWSCITY boot world={_world.id} generator={_world.generator} genVersion={WorldSeedManager.GeneratorVersion} spawn={WorldSpawnManager.SpawnPoint}");
-            AddChild(new CityShot { Game = this });
+            AddChild(System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarshot") >= 0
+                ? new CityCarShot { Game = this }
+                : new CityShot { Game = this });
         }
         // --owsmapshot enters the world directly, the way the probes do, so an imported map can be photographed
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapshot") >= 0)
@@ -240,6 +256,7 @@ public partial class Main : Node3D
         PlayerNode = new Player { Name = "Player" };
         AddChild(PlayerNode);
         World.Vegetation.GrassInteractor = PlayerNode;
+        if (CityWorld.Active) AddChild(new CityCar { Game = this, Name = "CityCar" });
         PlayerNode.Landed += OnPlayerLanded;
         Ui = new GameUI { Name = "UI" };
         AddChild(Ui);
@@ -265,6 +282,7 @@ public partial class Main : Node3D
         ApplySettings();
         WireUi();
         if (CityWorld.Active && State == GameState.Menu) SetState(GameState.Game);
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarshot") >= 0) AddChild(new CityCarShot { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owschunkpersist")>=0)AddChild(new ChunkPersistProbe{Game=this});
