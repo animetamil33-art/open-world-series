@@ -158,10 +158,17 @@ void fragment(){
         if (inx * (wx - mx) + inz * (wz - mz) < 0f) { inx = -inx; inz = -inz; }
         // b150: no dropped quads. Width and edge brightness ride two smooth seeded fields, so the band thins,
         // thickens and dims gradually along the shore instead of vanishing in rectangular gaps.
+        // distance gate: the band's width is scaled by how far the camera is, so it holds a roughly constant
+        // width on screen. Without this the foreground is a road and the far shore is a hairline.
+        float dist = CameraDistance(ax, ay, az);
+        float dk = Mathf.Clamp(dist / 12f, 0.35f, 1.6f);
+        width *= dk;
         float wA = width * (0.70f + 0.60f * BandField(ax, az));
         float wB = width * (0.70f + 0.60f * BandField(bx, bz));
-        float eA = 0.90f + 0.10f * EdgeField(ax, az);       // stays above 225 in every channel
-        float eB = 0.90f + 0.10f * EdgeField(bx, bz);
+        // break-up: the waterline row itself brightens and dims along the shore, from 0.55 (below the ~0.85
+        // saturation threshold, so no white at all) to 1.0 (a white core). Smooth, so no straight-edged gaps.
+        float eA = 0.55f + 0.45f * EdgeField(ax, az);
+        float eB = 0.55f + 0.45f * EdgeField(bx, bz);
         const float lift = 0.03f;                            // coplanar with the sheet would z-fight and lose
         var shallow = new Color(0.62f / Scale, 0.86f / Scale, 0.85f / Scale, 1f);   // the water shader's shallow
         // colour, divided by the HDR albedo scale so the inner edge renders identical to the water
@@ -183,8 +190,9 @@ void fragment(){
         // 0.85 at the middle ring: below the ~0.85 saturation threshold of the 2.5 HDR albedo, so every
         // vertex past this ring is a gradient that never reaches white. The white core is thin by construction
         // and the band can stay wide enough to read at distance without becoming a road up close.
-        var cA0 = new Color(eA * 0.85f, eA * 0.85f, eA * 0.85f, 1f);
-        var cB0 = new Color(eB * 0.85f, eB * 0.85f, eB * 0.85f, 1f);
+        float rA = Mathf.Min(eA, 0.85f), rB = Mathf.Min(eB, 0.85f);
+        var cA0 = new Color(rA, rA, rA, 1f);
+        var cB0 = new Color(rB, rB, rB, 1f);
         // outer strip: waterline row -> 40 percent row
         V(ax, ay + lift, az, cA); V(bx, by + lift, bz, cB); V(bx0, by + lift, bz0, cB0);
         V(ax, ay + lift, az, cA); V(bx0, by + lift, bz0, cB0); V(ax0, ay + lift, az0, cA0);
@@ -192,6 +200,15 @@ void fragment(){
         V(ax0, ay + lift, az0, cA0); V(bx0, by + lift, bz0, cB0); V(bx1, by + lift, bz1, shallow);
         V(ax0, ay + lift, az0, cA0); V(bx1, by + lift, bz1, shallow); V(ax1, ay + lift, az1, shallow);
         _foamQuads++;
+    }
+
+    /// <summary>Distance from the active camera to a point, used to gate the band's width by screen scale.</summary>
+    private static float CameraDistance(float x, float y, float z)
+    {
+        var tree = Engine.GetMainLoop() as SceneTree;
+        var cam = tree?.Root?.GetViewport()?.GetCamera3D();
+        if (cam == null) return 12f;
+        return cam.GlobalPosition.DistanceTo(new Vector3(x, y, z));
     }
 
     /// <summary>Smooth 0..1 field over the world, two sine octaves, for the band's width.</summary>
@@ -436,7 +453,7 @@ void fragment() {
         st.Begin(Mesh.PrimitiveType.Triangles);
         var fs = new SurfaceTool();
         fs.Begin(Mesh.PrimitiveType.Triangles);
-        float baseW = 1.10f;              // b150 river band: a thin white core and a long fade into the water
+        float baseW = 0.45f;              // b150 river band: capped so the foreground never reads as a road
         int foam0 = _foamQuads;
         float ex = sizeX / seg, ez = sizeZ / seg;
         int n = seg + 1;
