@@ -304,6 +304,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstrafficshot") >= 0) AddChild(new CityTrafficShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspeopleshot") >= 0) AddChild(new CityPeopleShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscleanboot") >= 0) AddChild(new CleanBootProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owschunkpersist")>=0)AddChild(new ChunkPersistProbe{Game=this});

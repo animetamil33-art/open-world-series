@@ -222,7 +222,9 @@ public partial class Player : CharacterBody3D
         float rightX = cosY, rightZ = -sinY;
         float nx = Position.X + (fwdX * -ky + rightX * kx) * WorldSettings.MoveSpeed * dt;
         float nz = Position.Z + (fwdZ * -ky + rightZ * kx) * WorldSettings.MoveSpeed * dt;
-        float lim = WorldSeedManager.GeneratorVersion>=7?1e9f:WorldSeedManager.GeneratorVersion>=6?WorldSettings.Gen6PlayLimit:WorldSettings.FarPlayLimit;
+        // his city ends 20 m inside the 1,200 m half-span: he simply cannot walk past it
+        float lim = MapImport.Active ? CityWorld.PlayLimit
+            : (WorldSeedManager.GeneratorVersion>=7?1e9f:WorldSeedManager.GeneratorVersion>=6?WorldSettings.Gen6PlayLimit:WorldSettings.FarPlayLimit);
         nx = Mathf.Clamp(nx, -lim, lim);
         nz = Mathf.Clamp(nz, -lim, lim);
 
@@ -316,7 +318,12 @@ public partial class Player : CharacterBody3D
         if (!swimming && (Grounded || Position.Y < gy))
         {
             if (!Grounded) { Grounded = true; VelY = 0f; }
-            Position = new Vector3(Position.X, gy, Position.Z);
+            // follow the ground smoothly: a big difference is a real drop or a landing and snaps, the small
+            // per-frame changes that read as invisible stairs are eased out
+            float y = Mathf.Abs(gy - Position.Y) > 0.8f
+                ? gy
+                : Mathf.Lerp(Position.Y, gy, 1f - Mathf.Exp(-dt / 0.15f));
+            Position = new Vector3(Position.X, y, Position.Z);
         }
         Rotation = new Vector3(0, Yaw, 0);
 
@@ -369,6 +376,22 @@ public partial class Player : CharacterBody3D
         _fovOff = fovNew;
     }
 
+    /// <summary>His height bake is 8-bit over 180 m, so one grey level is 0.71 m: sampled raw, the ground comes
+    /// out in terraces and the camera steps up and down them. A five-tap average over 0.6 m turns those steps into
+    /// a slope, and the frame-to-frame filter below keeps the camera from jumping when the slope changes.</summary>
+    public static float SmoothMapHeight(float x, float z)
+    {
+        // 0.71 m per grey level is the whole problem, so the ground under his feet is averaged over 6 m: his
+        // streets are flat, so this costs nothing where he walks and removes the terraces everywhere else
+        const float r = 3f;
+        float sum = MapImport.HeightAt(x, z) * 4f;
+        sum += MapImport.HeightAt(x + r, z) + MapImport.HeightAt(x - r, z)
+             + MapImport.HeightAt(x, z + r) + MapImport.HeightAt(x, z - r);
+        sum += MapImport.HeightAt(x + r, z + r) + MapImport.HeightAt(x - r, z - r)
+             + MapImport.HeightAt(x + r, z - r) + MapImport.HeightAt(x - r, z + r);
+        return sum / 12f;
+    }
+
     private float _fovOff;
 
     /// <summary>Nearest living tree within reach that the player is looking at (JS rule).</summary>
@@ -378,8 +401,7 @@ public partial class Player : CharacterBody3D
     {
         // the city build stands on his own map. Without this the player walks on the procedural height field
         // while the city is drawn somewhere else, which is how he ended up under a tree at the waterline.
-        float t = MapImport.Active
-            ? MapImport.HeightAt(x, z)
+        float t = MapImport.Active ? SmoothMapHeight(x, z)
             : (WorldSeedManager.GeneratorVersion >= 10 ? Gen10Terrain.Height(x, z) : TerrainNoise.HeightAtFar(x, z));
         var main = GetParent() as Main;
         if (!MapImport.Active && WorldSeedManager.GeneratorVersion >= 10 && main?.Structs != null
