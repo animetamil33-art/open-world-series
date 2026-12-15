@@ -146,12 +146,13 @@ void fragment(){
             fs.SetUV(new Vector2(u, 0f));
             fs.AddVertex(new Vector3(x, y, z));
         }
-        V(ax, ay, az, 0f);
-        V(bx, by, bz, 0f);
-        V(b2x, by, b2z, 1f);
-        V(ax, ay, az, 0f);
-        V(b2x, by, b2z, 1f);
-        V(a2x, ay, a2z, 1f);
+        const float lift = 0.03f;   // coplanar with the sheet would z-fight and lose; 3 cm wins the depth test
+        V(ax, ay + lift, az, 0f);
+        V(bx, by + lift, bz, 0f);
+        V(b2x, by + lift, b2z, 1f);
+        V(ax, ay + lift, az, 0f);
+        V(b2x, by + lift, b2z, 1f);
+        V(a2x, ay + lift, a2z, 1f);
         _foamQuads++;
     }
 
@@ -204,7 +205,7 @@ void fragment() {
     float n2 = h21(floor(wp.xz * 0.43) + 17.0);
     float breakup = smoothstep(0.10, 0.80, n1 * 0.55 + n2 * 0.65);
     ALBEDO = foam_colour;
-    ALPHA = clamp(pow(edge, 1.6) * mix(0.45, 1.0, breakup) * brightness, 0.0, 1.0);
+    ALPHA = clamp(pow(edge, 2.0) * mix(0.72, 1.0, breakup) * brightness, 0.0, 1.0);
 }
 ";
 
