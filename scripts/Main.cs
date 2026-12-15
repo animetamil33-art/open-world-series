@@ -126,6 +126,8 @@ public partial class Main : Node3D
         foreach (var a in OS.GetCmdlineUserArgs())
             if (a.StartsWith("--owsmaplife=")) { MapLifecycle.Run(a.Substring("--owsmaplife=".Length)); GetTree().Quit(); return; }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsworldcheck") >= 0) { WorldCheck.Run(); GetTree().Quit(); return; }
+        // a map shipped inside the build becomes a world entry before anything is generated
+        MapAsset.Register();
         // worlds: pick the current world and its seed BEFORE generating terrain or trees
         _worldIdx = WorldStore.EnsureReady();
         _world = WorldStore.Current(_worldIdx);
@@ -133,6 +135,21 @@ public partial class Main : Node3D
         if (!string.IsNullOrEmpty(_world.mapPath))
         {
             MapImport.Set(_world.mapPath, _world.mapScale, _world.mapMin, _world.mapMax, _world.mapWater);
+        }
+        // --owsassetshot: enter the world that ships with the build, so the proof comes from the packaged asset
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsassetshot") >= 0)
+        {
+            var shipped = _worldIdx.worlds.Find(w => w.id == MapAsset.WorldId);
+            if (shipped != null)
+            {
+                _world = shipped;
+                // the map has to be switched on for the world we just chose, not for the one loaded a line earlier
+                if (!string.IsNullOrEmpty(shipped.mapPath))
+                    MapImport.Set(shipped.mapPath, shipped.mapScale, shipped.mapMin, shipped.mapMax, shipped.mapWater);
+                WorldSpawnManager.ChooseFor(_world);
+                AddChild(new MapImportShot{Game=this});
+            }
+            else GD.Print("OWSMAPASSET no shipped world to photograph");
         }
         // --owsmapshot enters the world directly, the way the probes do, so an imported map can be photographed
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapshot") >= 0)

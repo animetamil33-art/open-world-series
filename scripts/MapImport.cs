@@ -23,6 +23,9 @@ public static class MapImport
 
     private static float[] _h = System.Array.Empty<float>();   // 0..1 per pixel, row-major
 
+    /// <summary>Switch the import off again, so a registration pass leaves the process as it found it.</summary>
+    public static void Deactivate() { Active = false; }
+
     /// <summary>Activate the import from a world entry, with no command line involved.</summary>
     public static bool Set(string path, float metresPerPixel, float minMetres, float maxMetres, float waterY,
                            float originX = 0f, float originZ = 0f)
@@ -303,6 +306,69 @@ public partial class MapImportShot : Node
         im.SavePng("/downloads/b151-map-import.png");
         GD.Print("OWSMAPSHOT saved /downloads/b151-map-import.png");
         GetTree().Quit();
+    }
+}
+
+/// <summary>
+/// A map that ships inside the build, so a phone player gets it with no flags and no file picking. If the asset is
+/// there it is registered as a world entry next to World 1; if it is missing or will not load, the game starts
+/// exactly as it does today with one world and the reason goes to the log and nowhere else.
+/// </summary>
+public static class MapAsset
+{
+    public const string AssetPath = "res://assets/maps/test-map.png";
+    public const string WorldId = "assetmap";
+
+    /// <summary>Register (or refresh) the shipped map as a world entry. Call once at startup, before any world is built.</summary>
+    public static void Register()
+    {
+        Image img = null;
+        var tex = ResourceLoader.Exists(AssetPath) ? ResourceLoader.Load<Texture2D>(AssetPath) : null;
+        if (tex != null) img = tex.GetImage();
+        if (img == null && FileAccess.FileExists(AssetPath))
+        {
+            img = Image.LoadFromFile(AssetPath);        // an editor run, where the png is still a png
+        }
+        if (img == null)
+        {
+            GD.Print($"OWSMAPASSET no shipped map at {AssetPath}: starting with the worlds that already exist");
+            return;
+        }
+        if (img.IsCompressed()) img.Decompress();
+        var tmp = "/tmp/ows-asset-map.png";
+        if (img.SavePng(tmp) != Error.Ok)
+        {
+            GD.Print($"OWSMAPASSET shipped map could not be written out, skipping: {AssetPath}");
+            return;
+        }
+        if (!MapImport.Set(tmp, 0f, 0f, 40f, 0f, 0f, 0f))
+        {
+            GD.Print($"OWSMAPASSET shipped map failed to load, starting without it: {AssetPath}");
+            return;
+        }
+        var idx = OpenWorldSeries.WorldStore.EnsureReady();
+        var entry = idx.worlds.Find(w => w.id == WorldId);
+        bool added = false;
+        if (entry == null)
+        {
+            entry = new OpenWorldSeries.WorldStore.WorldEntry
+            {
+                id = WorldId, name = "Test Map", generator = 14, mode = "creative",
+                created = OpenWorldSeries.WorldStore.Now(),
+            };
+            idx.worlds.Add(entry);
+            added = true;
+        }
+        entry.mapPath = tmp;
+        entry.mapScale = MapImport.MetresPerPixel;
+        entry.mapMin = MapImport.MinMetres;
+        entry.mapMax = MapImport.MaxMetres;
+        entry.mapWater = MapImport.WaterY;
+        if (added) OpenWorldSeries.WorldStore.SaveIndex(idx);
+        GD.Print($"OWSMAPASSET registered id={entry.id} name={entry.name} generator={entry.generator} " +
+                 $"asset={AssetPath} scale={entry.mapScale:F2}m/px water={entry.mapWater:F2} added={added} worlds={idx.worlds.Count}");
+        // leave the process as it was: this world is entered only when the player picks it
+        MapImport.Deactivate();
     }
 }
 
