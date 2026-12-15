@@ -102,3 +102,21 @@ surface beside it drawing normally.
 
 Reading the two together: on this project's Compatibility renderer the reliable path for the foam is plain
 geometry, an opaque stock material, and colour carried in the vertex data.
+
+## Engine facts: the tonemap exposure grades every white down to grey (b150, measured)
+Main.cs builds the world environment with `TonemapMode = Linear` and `TonemapExposure = 0.48`, and line 379
+re-sets the exposure every frame from `_skyExp = {0.40, 0.40, 0.46, 0.48, 0.48, 0.44, 0.40, 0.40}` by time of
+day. Under a Linear tonemapper the exposure is a straight multiply before the sRGB encode, so an unshaded pure
+white surface renders 184, not 255. Measured, not inferred: a debug material of pure magenta (1,0,1) drawn on the
+foam surface at the river camera came back (184,0,184) with fog disabled, and (183,13,184) with the scene fog on,
+so the fog adds about 14 to the black channel on top of the exposure.
+
+That single number is why every white foam attempt read as a concrete kerb: the geometry and the material were
+correct and the frame was dimming them. A white that must land above 225 in every channel needs its colour scaled
+by at least 1/0.40 = 2.5, and the matching inner vertex colour must be divided by the same factor so the band's
+inner edge still renders exactly the water shader's shallow colour. The foam material now carries that scale
+(`Scale` in WaterSurface.cs) and `OWSFOAMMAT` prints the albedo it used.
+
+Consequence for the width: at a 2.5 albedo every vertex colour above about 0.85 saturates to 255, so the white
+core is much wider on screen than the vertex ramp suggests. Width has to be judged on the frame (median vertical
+white run, longest run), not on the geometry.

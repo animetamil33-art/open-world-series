@@ -145,7 +145,7 @@ void fragment(){
     /// <summary>b150: one foam band segment, on the WATER side of the waterline. a and b are the waterline
     /// crossing points; (cx,cz) is a DRY point just outside, used only to pick the inward direction.</summary>
     private static void FoamQuad(SurfaceTool fs, float ax, float ay, float az, float bx, float by, float bz,
-        float cx, float cz, float width)
+        float cx, float cz, float width, bool referenceIsWet = false)
     {
         float dx = bx - ax, dz = bz - az;
         float len = Mathf.Sqrt(dx * dx + dz * dz);
@@ -153,7 +153,9 @@ void fragment(){
         dx /= len; dz /= len;
         float inx = -dz, inz = dx;
         float mx = (ax + bx) * 0.5f, mz = (az + bz) * 0.5f;
-        if (inx * (cx - mx) + inz * (cz - mz) > 0f) { inx = -inx; inz = -inz; }   // point away from the dry side
+        // point the band at the water: toward a wet reference, away from a dry one
+        float side = inx * (cx - mx) + inz * (cz - mz);
+        if (referenceIsWet ? side > 0f : side < 0f) { inx = -inx; inz = -inz; }
         // b150: no dropped quads. Width and edge brightness ride two smooth seeded fields, so the band thins,
         // thickens and dims gradually along the shore instead of vanishing in rectangular gaps.
         float wA = width * (0.70f + 0.60f * BandField(ax, az));
@@ -273,7 +275,7 @@ void fragment() {
             float y1 = Mathf.Lerp(lvl[i0, j0], lvl[in1, jn1], t1);
             float x2 = x0 + (i0 + (ip1 - i0) * t2) * ex, z2 = z0 + (j0 + (jp1 - j0) * t2) * ez;
             float y2 = Mathf.Lerp(lvl[i0, j0], lvl[ip1, jp1], t2);
-            FoamQuad(fs, x1, y1, z1, x2, y2, z2, x0 + i0 * ex, z0 + j0 * ez, baseW);
+            FoamQuad(fs, x1, y1, z1, x2, y2, z2, x0 + i0 * ex, z0 + j0 * ez, baseW, referenceIsWet: true);
         }
     }
 
