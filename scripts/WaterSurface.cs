@@ -134,8 +134,8 @@ void fragment(){
         return mat;
     }
 
-    /// <summary>b149: one foam quad. a and b are the waterline crossing points; (cx,cz) is a wet point inside
-    /// the quad, used only to decide which side of the chord is water.</summary>
+    /// <summary>b150: one foam band segment, on the WATER side of the waterline. a and b are the waterline
+    /// crossing points; (cx,cz) is a DRY point just outside, used only to pick the inward direction.</summary>
     private static void FoamQuad(SurfaceTool fs, float ax, float ay, float az, float bx, float by, float bz,
         float cx, float cz, float width)
     {
@@ -145,33 +145,55 @@ void fragment(){
         dx /= len; dz /= len;
         float inx = -dz, inz = dx;
         float mx = (ax + bx) * 0.5f, mz = (az + bz) * 0.5f;
-        if (inx * (cx - mx) + inz * (cz - mz) < 0f) { inx = -inx; inz = -inz; }
-        // deterministic interruption: some stretches thin to nothing, from the same seeded field
-        float hx = Mathf.Sin((ax * 12.9898f + az * 78.233f)) * 43758.5453f;
-        float frac = hx - Mathf.Floor(hx);
-        if (frac < 0.22f) return;
-        float a2x = ax + inx * width, a2z = az + inz * width;
-        float b2x = bx + inx * width, b2z = bz + inz * width;
-        void V(float x, float y, float z, float u)
+        if (inx * (cx - mx) + inz * (cz - mz) > 0f) { inx = -inx; inz = -inz; }   // point away from the dry side
+        // b150: no dropped quads. Width and edge brightness ride two smooth seeded fields, so the band thins,
+        // thickens and dims gradually along the shore instead of vanishing in rectangular gaps.
+        float wA = width * (0.70f + 0.60f * BandField(ax, az));
+        float wB = width * (0.70f + 0.60f * BandField(bx, bz));
+        float eA = 0.90f + 0.10f * EdgeField(ax, az);       // stays above 225 in every channel
+        float eB = 0.90f + 0.10f * EdgeField(bx, bz);
+        const float lift = 0.03f;                            // coplanar with the sheet would z-fight and lose
+        var shallow = new Color(0.62f, 0.86f, 0.85f, 1f);    // exactly the water shader's shallow colour
+        void V(float x, float y, float z, Color c)
         {
             fs.SetNormal(new Vector3(inx, 0f, inz));
-            fs.SetUV(new Vector2(u, 0f));
-            // b150: the fade is baked into the vertex colour as a blend from foam white at the waterline to the
-            // shallow water colour at the inner edge, so the band needs no transparency and no custom shader.
-            // hold pure white over the outer 40 percent of the band, then blend into the shallow water colour
-            float k = Mathf.Clamp((u - 0.40f) / 0.60f, 0f, 1f);
-            var c = new Color(1f, 1f, 1f, 1f).Lerp(new Color(0.62f, 0.86f, 0.85f, 1f), k);
+            fs.SetUV(new Vector2(0f, 0f));
             fs.SetColor(c);
             fs.AddVertex(new Vector3(x, y, z));
         }
-        const float lift = 0.03f;   // coplanar with the sheet would z-fight and lose; 3 cm wins the depth test
-        V(ax, ay + lift, az, 0f);
-        V(bx, by + lift, bz, 0f);
-        V(b2x, by + lift, b2z, 1f);
-        V(ax, ay + lift, az, 0f);
-        V(b2x, by + lift, b2z, 1f);
-        V(a2x, ay + lift, a2z, 1f);
+        // three rows across the band: waterline (pure white), 40 percent in (still white), inner edge (shallow
+        // water colour). The white core is held over the outer 40 percent, then blends into the water.
+        float ax0 = ax + inx * wA * 0.40f, az0 = az + inz * wA * 0.40f;
+        float bx0 = bx + inx * wB * 0.40f, bz0 = bz + inz * wB * 0.40f;
+        float ax1 = ax + inx * wA, az1 = az + inz * wA;
+        float bx1 = bx + inx * wB, bz1 = bz + inz * wB;
+        var cA = new Color(eA, eA, eA, 1f);
+        var cB = new Color(eB, eB, eB, 1f);
+        var cA0 = new Color(eA * 0.985f, eA * 0.985f, eA * 0.985f, 1f);
+        var cB0 = new Color(eB * 0.985f, eB * 0.985f, eB * 0.985f, 1f);
+        // outer strip: waterline row -> 40 percent row
+        V(ax, ay + lift, az, cA); V(bx, by + lift, bz, cB); V(bx0, by + lift, bz0, cB0);
+        V(ax, ay + lift, az, cA); V(bx0, by + lift, bz0, cB0); V(ax0, ay + lift, az0, cA0);
+        // inner strip: 40 percent row -> inner edge in the shallow water colour
+        V(ax0, ay + lift, az0, cA0); V(bx0, by + lift, bz0, cB0); V(bx1, by + lift, bz1, shallow);
+        V(ax0, ay + lift, az0, cA0); V(bx1, by + lift, bz1, shallow); V(ax1, ay + lift, az1, shallow);
         _foamQuads++;
+    }
+
+    /// <summary>Smooth 0..1 field over the world, two sine octaves, for the band's width.</summary>
+    private static float BandField(float x, float z)
+    {
+        float a = 0.5f + 0.5f * Mathf.Sin(0.62f * x + 0.41f * z + 2.1f);
+        float b = 0.5f + 0.5f * Mathf.Sin(1.90f * x - 1.30f * z + 0.7f);
+        return Mathf.Clamp(a * 0.65f + b * 0.35f, 0f, 1f);
+    }
+
+    /// <summary>Smooth 0..1 field over the world, for the band's edge brightness.</summary>
+    private static float EdgeField(float x, float z)
+    {
+        float a = 0.5f + 0.5f * Mathf.Sin(0.37f * x - 0.53f * z + 4.4f);
+        float b = 0.5f + 0.5f * Mathf.Sin(1.10f * x + 0.90f * z + 1.3f);
+        return Mathf.Clamp(a * 0.7f + b * 0.3f, 0f, 1f);
     }
 
     /// <summary>b150: give the water mesh its two materials per surface. MaterialOverride on the node would
@@ -366,9 +388,9 @@ void fragment() {
                     }
                     if (nx == 2)
                     {
-                        float wcx = 0f, wcz = 0f; int nw = 0;
-                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] > 0) { wcx += x0 + ax[k] * ex; wcz += z0 + az[k] * ez; nw++; }
-                        if (nw > 0 && fs != null) FoamQuad(fs, fx0, fy0, fz0, fx1, fy1, fz1, wcx / nw, wcz / nw, baseW);
+                        float dcx = 0f, dcz = 0f; int nd = 0;
+                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] <= 0) { dcx += x0 + ax[k] * ex; dcz += z0 + az[k] * ez; nd++; }
+                        if (nd > 0 && fs != null) FoamQuad(fs, fx0, fy0, fz0, fx1, fy1, fz1, dcx / nd, dcz / nd, baseW);
                     }
                 }
                 for (int k = 1; k + 1 < m; k++)
@@ -389,7 +411,7 @@ void fragment() {
             Mesh = AttachFoam(st.Commit(), fs, hasFoam, 2),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
-        GD.Print($"OWSFOAM farRing quads={_foamQuads - foam0} tris={(_foamQuads - foam0) * 2} width={baseW:F2}");
+        GD.Print($"OWSFOAM farRing quads={_foamQuads - foam0} tris={(_foamQuads - foam0) * 4} width={baseW:F2}");
     }
 
     private static MeshInstance3D Build(float x0, float z0, float sizeX, float sizeZ, int seg, string name,
@@ -461,7 +483,7 @@ void fragment() {
                         else if (n2 == 1) { i1x = ix; i1z = iz + 1; i2x = ix + 1; i2z = iz + 1; }
                         else if (n2 == 2) { i1x = ix; i1z = iz; i2x = ix; i2z = iz + 1; }
                         else { i1x = ix + 1; i1z = iz; i2x = ix + 1; i2z = iz + 1; }
-                        float cxw = x0 + (ix + 0.5f) * ex, czw = z0 + (iz + 0.5f) * ez;
+                        float cxw = x0 + (jx + 0.5f) * ex, czw = z0 + (jz + 0.5f) * ez;   // dry neighbour centre
                         FoamQuad(fs, x0 + i1x * ex, lvl[i1x, i1z], z0 + i1z * ez,
                                      x0 + i2x * ex, lvl[i2x, i2z], z0 + i2z * ez, cxw, czw, baseW);
                     }
@@ -515,9 +537,9 @@ void fragment() {
                     }
                     if (nx == 2)
                     {
-                        float wcx = 0f, wcz = 0f; int nw = 0;
-                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] > 0) { wcx += x0 + ax[k] * ex; wcz += z0 + az[k] * ez; nw++; }
-                        if (nw > 0 && fs != null) FoamQuad(fs, fx0, fy0, fz0, fx1, fy1, fz1, wcx / nw, wcz / nw, baseW);
+                        float dcx = 0f, dcz = 0f; int nd = 0;
+                        for (int k = 0; k < 4; k++) if (sd[ax[k], az[k]] <= 0) { dcx += x0 + ax[k] * ex; dcz += z0 + az[k] * ez; nd++; }
+                        if (nd > 0 && fs != null) FoamQuad(fs, fx0, fy0, fz0, fx1, fy1, fz1, dcx / nd, dcz / nd, baseW);
                     }
                 }
                 for (int k = 1; k + 1 < m; k++)
@@ -530,7 +552,7 @@ void fragment() {
             }
         if (quads == 0) return null;
         bool hasFoam = _foamQuads > foam0;
-        if (hasFoam) GD.Print($"OWSFOAM {name} quads={_foamQuads - foam0} tris={(_foamQuads - foam0) * 2} width={baseW:F2}");
+        if (hasFoam) GD.Print($"OWSFOAM {name} quads={_foamQuads - foam0} tris={(_foamQuads - foam0) * 4} width={baseW:F2}");
         return new MeshInstance3D
         {
             Name = name,
