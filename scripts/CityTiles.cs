@@ -83,6 +83,9 @@ public partial class CityTiles : Node3D
             // his ground is a flat, matte surface: the default specular picked up the blue sky and turned
             // every grey-green street teal
             SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+            // his ground planes wind the other way round from Godot's front face, so they were culled and the
+            // sky's ground hemisphere showed through where the street should be
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
         _waterMat = new StandardMaterial3D
         {
@@ -152,6 +155,7 @@ public partial class CityTiles : Node3D
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             if (h.name == "Water") continue;
+            if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoterrain") >= 0 && h.name == "Terrain") continue;
             var mi = new MeshInstance3D
             {
                 Mesh = mesh,
@@ -239,14 +243,28 @@ public partial class CityShot : Node
         if (_frames == 2 && Game != null)
         {
             Game.SetState(OpenWorldSeries.GameState.Game);
-            Game.PlayerNode.Position = CityWorld.Spawn;
+            // the spawn manager already placed him on the city ground; only the facing is ours to set
             Game.PlayerNode.Yaw = Mathf.DegToRad(CityWorld.SpawnYawDeg);
+            WorldSeedManager.SetWorld(7, 14);
+            if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmagenta") >= 0 && Game._envProbe != null)
+            {
+                Game._envProbe.BackgroundMode = Godot.Environment.BGMode.Color;
+                Game._envProbe.BackgroundColor = new Color(1f, 0f, 1f);
+                Game._envProbe.Sky = null;
+            }
             Game.DropSpawnCover();
             // the decisive test main asked for: with the water plane gone, is the ground still teal?
             var water = FindWater(Game);
             if (water != null) { water.Visible = false; GD.Print($"OWSCITYSHOT water hidden at y={water.GlobalPosition.Y:F2}"); }
             else GD.Print("OWSCITYSHOT no water node found");
         }
+        if (_frames == 3 || _frames == 10 || _frames == 40 || _frames == 120)
+            GD.Print($"OWSCITYTRACE frame={_frames} playerY={Game.PlayerNode.Position.Y:F4} grounded={Game.PlayerNode.Grounded} " +
+                     $"gen={WorldSeedManager.GeneratorVersion} mapActive={MapImport.Active} " +
+                     $"gen10Height={Gen10Terrain.Height(Game.PlayerNode.X, Game.PlayerNode.Z):F3} " +
+                     $"farHeight={TerrainNoise.HeightAtFar(Game.PlayerNode.X, Game.PlayerNode.Z):F3} " +
+                     $"groundHeight={Game.PlayerNode.GroundHeight(Game.PlayerNode.X, Game.PlayerNode.Z):F3} " +
+                     $"eye={WorldSettings.EyeHeight:F2}");
         if (_frames < 200) return;
         var p = Game.PlayerNode;
         var city = Game.GetNodeOrNull<CityTiles>("World/City");

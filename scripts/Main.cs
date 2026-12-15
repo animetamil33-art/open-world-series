@@ -93,6 +93,7 @@ public partial class Main : Node3D
     // menu camera
     private Camera3D _menuCam;
     private Godot.Environment _env;
+    public Godot.Environment _envProbe => _env;
     private WaterGenerator _water;
     private double _elapsed;
     private readonly List<(ResourceGenerator tree, double start, double until, Vector2 dir)> _shaking = new();
@@ -164,7 +165,9 @@ public partial class Main : Node3D
                 spawnVersion = 1, spawnX = CityWorld.Spawn.X, spawnZ = CityWorld.Spawn.Z,
                 spawnYaw = Mathf.DegToRad(CityWorld.SpawnYawDeg),
             };
+            WorldSeedManager.SetWorld(_world.seed, _world.generator);
             WorldSpawnManager.ChooseFor(_world);
+            GD.Print($"OWSCITY boot world={_world.id} generator={_world.generator} genVersion={WorldSeedManager.GeneratorVersion} spawn={WorldSpawnManager.SpawnPoint}");
             AddChild(new CityShot { Game = this });
         }
         // --owsmapshot enters the world directly, the way the probes do, so an imported map can be photographed
@@ -446,6 +449,16 @@ public partial class Main : Node3D
             Sun.LightColor = Lerp(_skySun);
             Sun.LightEnergy = LerpF(_skySunE);
             Sun.RotationDegrees = new Vector3(LerpF(_skySunPitch), -33, 0);
+        }
+        if (CityWorld.Active && _env != null && Sun != null)
+        {
+            // the dawn palette tints a green street blue and reads as water: in the city the sun stays
+            // neutral and the ambient stays daylight, so his own vertex colours are what he sees
+            Sun.LightColor = new Color("fff4e2");
+            Sun.LightEnergy = 1.15f;
+            _env.AmbientLightEnergy = 0.95f;
+            _env.TonemapExposure = 0.62f;
+            _env.AmbientLightSkyContribution = 0f;
         }
         _clouds?.SetSkyTint(Lerp(_skyCloud));
         float night = 1f - Mathf.Clamp((LerpF(_skyAmb) - 0.28f) / (0.5f - 0.28f), 0f, 1f);
@@ -1498,7 +1511,10 @@ public partial class Main : Node3D
             }
             else if (d.hurt.TryGetValue(tr.Id.ToString(), out int hp)) tr.Hp = hp;
         }
-        PlayerNode.Position = new Vector3(d.x, TerrainNoise.HeightAtFar(d.x, d.z) + WorldSettings.EyeHeight, d.z);
+        // on an imported map the ground is the map, not the procedural field: standing him on the procedural
+        // height put him 7 m under his own city the moment a save was loaded
+        float gy = MapImport.Active ? MapImport.HeightAt(d.x, d.z) : TerrainNoise.HeightAtFar(d.x, d.z);
+        PlayerNode.Position = new Vector3(d.x, gy + WorldSettings.EyeHeight, d.z);
         if(Creative&&d.flying&&d.y.HasValue&&float.IsFinite(d.y.Value)){PlayerNode.Flying=true;PlayerNode.Grounded=false;PlayerNode.Position=new Vector3(d.x,Mathf.Clamp(d.y.Value,PlayerNode.Position.Y,2200),d.z);}
         PlayerNode.Yaw = d.yaw;
         PlayerNode.Pitch = d.pitch;

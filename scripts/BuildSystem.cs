@@ -301,7 +301,7 @@ static readonly Color Skirt=new("6b4a2c"),PlankA=new("b98a56"),PlankB=new("a97c4
  public override void _Process(double delta)
  {
   if(Game==null||BuildBtn==null)return;
-  bool show=Game.State==GameState.Game&&!Game.Ui.PauseRoot.Visible&&!Game.Ui.BackpackRoot.Visible&&!Game.Ui.SettingsRoot.Visible;
+  bool show=!CityWorld.Active&&Game.State==GameState.Game&&!Game.Ui.PauseRoot.Visible&&!Game.Ui.BackpackRoot.Visible&&!Game.Ui.SettingsRoot.Visible;
   BuildBtn.Visible=show;if(!show){if(Active)SetActive(false);return;}
   BuildBtn.Text=Active?"CLOSE":"BUILD";
   if(!Active)return;
