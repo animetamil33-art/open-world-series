@@ -294,7 +294,6 @@ public partial class Main : Node3D
         AddChild(Structs);
         Build=new BuildSystem{Name="Build",Game=this};AddChild(Build);
         Ui.Map.Who = PlayerNode; Ui.Map.Trees = World.Vegetation.Trees;
-        Ui.WoodLabel.Visible = false;
         LoadSettings();
         ApplySettings();
         WireUi();
@@ -304,6 +303,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstrafficshot") >= 0) AddChild(new CityTrafficShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspeopleshot") >= 0) AddChild(new CityPeopleShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscleanboot") >= 0) AddChild(new CleanBootProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnewui") >= 0) AddChild(new NewUiProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
@@ -689,8 +689,6 @@ public partial class Main : Node3D
         Ui.WorldSetup.Back.Pressed+=()=>Ui.WorldSetup.Hide();
         Ui.WorldSetup.Save.Pressed+=SaveWorldSetup;
         Ui.WorldSetup.DuplicateButton.Pressed+=DuplicateWorld;
-        Ui.DownBtn.ButtonDown+=()=>PlayerNode.FlyDown=true;Ui.DownBtn.ButtonUp+=()=>PlayerNode.FlyDown=false;
-        Ui.FlyBtn.Pressed+=()=>{if(Creative){PlayerNode.Flying=!PlayerNode.Flying;PlayerNode.VelY=0;RefreshHud();}};
         Ui.SettingsBtn.Pressed += () => Ui.SettingsRoot.Visible = true;
         Ui.ExitBtn.Pressed += () => Ui.ExitDlg.Visible = true;
         Ui.ExitNo.Pressed += () => Ui.ExitDlg.Visible = false;
@@ -711,15 +709,12 @@ public partial class Main : Node3D
             int idx = i;
             Ui.QualityBtns[i].Pressed += () => { _settings.quality = qv[idx]; ApplySettings(); SaveSettings(); };
         }
-        Ui.ChopBtn.Pressed += Chop;
         Ui.JumpBtn.ButtonDown += () => {PlayerNode.WantsJump = true;PlayerNode.FlyUp=true;};
         Ui.JumpBtn.ButtonUp+=()=>PlayerNode.FlyUp=false;
-        Ui.CraftBtn.Pressed += Craft;
         Build.BuildUi();
         Ui.BackpackRoot.Game=this;
         Ui.BackpackRoot.Craft.Pressed+=CraftPacked;
         Ui.BackpackRoot.Place.Pressed+=PlacePacked;
-        Ui.Quickbar.Chosen+=slot=>{if(State!=GameState.Game||Ui.PauseRoot.Visible||Ui.SettingsRoot.Visible||Ui.GameExitDlg.Visible||Ui.BackpackRoot.Visible)return;bool already=SelectedSlot==slot;SelectedSlot=slot;RefreshHud();if(already&&HotbarItems[slot]=="campfire")PlacePacked();};
         Ui.GearBtn.Pressed += () =>
         {
             // the gear icon opens the pause menu (PLAY / SAVE / SETTINGS / EXIT); its SETTINGS button then shows Settings alone
@@ -834,7 +829,7 @@ public partial class Main : Node3D
         var crate = Structs?.AimedCrate(PlayerNode.Cam, StrikeReach);
         if (crate != null) { OpenCrate(crate); return; }
         var door = Build?.AimedDoor(PlayerNode.Cam, 3.0f);
-        if (door != null) { Build.ToggleDoor(door); Ui.Reticle.Hit(); return; }
+        if (door != null) { Build.ToggleDoor(door); Ui.Reticle?.Hit(); return; }
         if (NearCampfire && Meats >= 1 && Mushrooms >= 1) { CookStew(); return; }
         if (NearCampfire && Meats >= 1) { CookMeat(); return; }
         if (NearCampfire && Flowers >= 3) { DyeFlame(); return; }
@@ -862,7 +857,7 @@ public partial class Main : Node3D
         PlayerNode.Kick(-0.04f, 0f, 0.05f);
         Fx.Burst(this, p, new Color("c8342a"), 6, 1.4f, 0.06f, 0.5f, Vector3.Up * 0.4f, 120f);
         Ui.Say($"Apple picked ({Apples} in bag)");
-        Ui.Reticle.Hit();
+        Ui.Reticle?.Hit();
         RefreshHud();
     }
 
@@ -882,7 +877,7 @@ public partial class Main : Node3D
         var col = kind == SpawnKind.Flower ? new Color("f2d14b") : new Color("c0392b");
         Fx.Burst(this, plant.GlobalPosition + Vector3.Up * 0.25f, col, 7, 1.6f, 0.05f, 0.5f, Vector3.Up * 0.5f, 120f);
         Ui.Say(kind == SpawnKind.Flower ? $"Flower picked ({Flowers} in bag)" : $"Mushroom picked ({Mushrooms} in bag)");
-        Ui.Reticle.Hit();
+        Ui.Reticle?.Hit();
         RefreshHud();
     }
 
@@ -1059,7 +1054,7 @@ public partial class Main : Node3D
         PlayerNode.Kick(-0.04f, 0f, 0.08f);
         if (axeHit) PlayerNode.SwingAxe();
         Fx.Burst(this, p, new Color("d8d2c4"), axeHit ? 12 : 7, 2.6f, 0.06f, 0.4f, away + Vector3.Up * 0.4f, 90f);
-        Ui.Reticle.Hit();
+        Ui.Reticle?.Hit();
         if (!axeHit && HasHealth) { Health = Mathf.Max(0f, Health - WorldRules.HandHurt); Ui.HurtFlash(); Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth); }
         if (killed)
         {
@@ -1107,7 +1102,7 @@ public partial class Main : Node3D
         if(axeHit){Fx.Burst(this, hitPos + toPlayer * 0.3f, new Color("e0c08a"), 8, 3.2f, 0.045f, 0.4f, toPlayer + Vector3.Up * 0.8f, 70f);PlayerNode.Kick(-0.03f,0f,0.12f);}
         Fx.Burst(this, hitPos + toPlayer * 0.15f, new Color("8a6a45"), 8, 2.2f, 0.12f, 0.5f, Vector3.Up * 0.3f + toPlayer * 0.3f, 90f, -1f);   // bark dust
         Fx.Burst(this, new Vector3(tr.X, hitPos.Y + 2.2f, tr.Z), new Color("5fae52"), axeHit?10:5, 1.6f, 0.07f, 0.9f, Vector3.Down * 0.3f, 160f, 2.5f);   // leaves shaken loose
-        Ui.Reticle.Hit();
+        Ui.Reticle?.Hit();
 
         if (tr.Hp <= 0)
         {
@@ -1138,7 +1133,7 @@ public partial class Main : Node3D
         Fx.Burst(this, centre + toPlayer * rock.Radius * 0.85f, new Color("9d9a92"), 6, 2f, 0.14f, 0.6f, Vector3.Up * 0.3f + toPlayer * 0.3f, 90f, -1f);   // dust
         
         PlayerNode.Kick(-0.03f, 0f, 0.12f);
-        Ui.Reticle.Hit();
+        Ui.Reticle?.Hit();
         if (rock.Hits >= PickupField.BoulderHits)
         {
             Fx.Burst(this, centre, new Color("a9a69e"), 30, 5f, 0.1f, 0.8f, Vector3.Up, 140f, -6f);
@@ -1161,7 +1156,7 @@ public partial class Main : Node3D
         if(it.Kind=="stone")Stone+=n;else Stick+=n;
         Pickups.Remove(it);
         Fx.Burst(this, it.Pos+Vector3.Up*0.15f, it.Kind=="stone"?new Color("b5b1a8"):new Color("a77c4d"), 8, 2.2f, 0.04f, 0.4f, Vector3.Up, 60f);
-        Ui.Reticle.Hit();
+        Ui.Reticle?.Hit();
         Ui.Say($"+{n} {it.Kind}");
         RefreshHud();
     }
@@ -1177,7 +1172,7 @@ public partial class Main : Node3D
         var p = c.GlobalPosition + Vector3.Up * 0.7f;
         Fx.Burst(this, p, new Color("c9a06a"), 10, 2.2f, 0.05f, 0.5f, Vector3.Up, 90f);
         PlayerNode.Kick(-0.04f, 0f, 0.06f);
-        Ui.Reticle.Hit();
+        Ui.Reticle?.Hit();
         Ui.Say($"+{c.LootWood} wood +{c.LootStone} stone +{c.LootStick} stick");
         RefreshHud();
     }
@@ -1307,7 +1302,7 @@ public partial class Main : Node3D
     {
         var feet = new Vector3(PlayerNode.X, TerrainNoise.HeightAtFar(PlayerNode.X, PlayerNode.Z) + 0.05f, PlayerNode.Z);
         if (impact > 5f) Fx.Burst(this, feet, new Color("c9b78d"), 10, 2.5f, 0.1f, 0.5f, Vector3.Up, 80f, -8f);
-        if (State == GameState.Game) Ui.Reticle.Kick(8f);
+        if (State == GameState.Game) Ui.Reticle?.Kick(8f);
     }
 
     public void Craft()
@@ -1395,12 +1390,6 @@ public partial class Main : Node3D
         NormalizeItems();
         if(PlayerNode?.AxeView!=null)PlayerNode.AxeView.Visible=AxeEquipped&&State==GameState.Game;
         if(PlayerNode?.PickView!=null)PlayerNode.PickView.Visible=PickaxeEquipped&&State==GameState.Game;
-        Ui.WoodLabel.Text = $"Wood: {Wood} / {WorldSettings.WoodNeed}";
-        Ui.SetWoodCount(Wood);
-        Ui.Quickbar.Refresh(this);Ui.BackpackRoot.Refresh();
-        Ui.FlyBtn.Visible=State==GameState.Game&&Creative;Ui.DownBtn.Visible=State==GameState.Game&&Creative&&PlayerNode.Flying;Ui.FlyBtn.Text=PlayerNode.Flying?"FLY: ON":"FLY: OFF";Ui.JumpBtn.Text=PlayerNode.Flying?"UP":"JUMP";
-        if (Wood != _lastWood) { _lastWood = Wood; Ui.BumpWood(); }
-        Ui.CraftBtn.Modulate = (Wood >= CraftCost) ? Colors.White : new Color(1, 1, 1, 0.35f);
     }
 
     private bool _rebasing;
@@ -1710,9 +1699,7 @@ public partial class Main : Node3D
         }
         else if (e is InputEventKey key && key.Pressed && !key.Echo)
         {
-            if (key.Keycode == Key.E) Chop();
-            else if (key.Keycode == Key.C) Craft();
-            else if (key.Keycode == Key.Escape) OpenPause();
+            if (key.Keycode == Key.Escape) OpenPause();
         }
     }
 
@@ -1805,26 +1792,18 @@ public partial class Main : Node3D
             int gm = (int)GameMinutes;
             Ui.SetClock(1 + gm / 1440, gm % 1440);
             UpdateSky(gm % 1440);
-            Ui.CoordinatesLabel.Visible=_world.showCoordinates;Ui.CoordinatesLabel.Text=$"XYZ {PlayerNode.X:0.0}, {PlayerNode.Position.Y:0.0}, {PlayerNode.Z:0.0}";
             Sun.Position = new Vector3(PlayerNode.X, 0, PlayerNode.Z);
-            // crosshair reacts to what the player is doing
-            var rt = Ui.Reticle;
             Pickups?.Tick(PlayerNode.Position,delta);
             Structs?.Tick(PlayerNode.Position,delta);
             var aimedPick = Pickups?.Aimed(PlayerNode.Cam);
             if (_strikeDue >= 0 && Time.GetTicksMsec() / 1000.0 >= _strikeDue) { _strikeDue = -1; Strike(); }
             var aimedRock = Pickups?.AimedBoulder(PlayerNode.Cam, StrikeReach);
             var aimedPlant = Streamer?.NearestPlant(PlayerNode.Cam, StrikeReach);
-            rt.Target = aimedPlant != null || aimedPick != null || aimedRock != null || PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach) != null;
             var aimedDoor = aimedPick == null ? Build?.AimedDoor(PlayerNode.Cam, 3.0f) : null;
-            if (aimedDoor != null) rt.Target = true;
             var aimedAnimal = NearestAnimalInView(StrikeReach);
-            if (aimedAnimal != null) rt.Target = true;
             var aimedTree = PlayerNode.NearestTreeInView(World.Vegetation.Trees, StrikeReach);
             var orchardTarget = Structs?.AimedOrchard(PlayerNode.Cam, StrikeReach);
-            if (orchardTarget?.Left > 0) rt.Target = true;
             bool aimedFruit = orchardTarget?.Left > 0 || (aimedTree != null && aimedTree.Registry && aimedTree.ApplesLeft > 0);
-            Ui.ChopBtn.Text = orchardTarget != null ? (orchardTarget.Left > 0 ? "PICK" : "EMPTY") : (AppleSelected || StewSelected || MeatSelected || CookedSelected) ? "EAT" : (NearCampfire && Meats >= 1 && Mushrooms >= 1) ? "STEW" : (NearCampfire && Meats >= 1) ? "COOK" : (NearCampfire && Flowers >= 3) ? "DYE" : aimedPlant != null ? "PICK" : aimedPick != null ? "TAKE" : aimedDoor != null ? (aimedDoor.Open ? "CLOSE" : "OPEN") : aimedRock != null ? "MINE" : aimedAnimal != null ? "HIT" : aimedFruit ? "PICK" : "CHOP";
             if (HasHealth && Health < WorldRules.MaxHealth && !Ui.BackpackRoot.Visible && Hunger > 0f) { Health = Mathf.Min(WorldRules.MaxHealth, Health + (float)delta * 0.4f); }
             double nowS = Time.GetTicksMsec() / 1000.0;
             if (CookReadyAt > 0 && nowS >= CookReadyAt) FinishCooking();
@@ -1832,7 +1811,6 @@ public partial class Main : Node3D
             TickHunger((float)delta, PlayerNode.Speed > 0.4f, actRate);
             Ui.SetHunger(Hunger / MaxHunger, HasHunger && State == GameState.Game);
             Ui.SetHealth(Health / WorldRules.MaxHealth, HasHealth);
-            rt.MoveSpread = PlayerNode.Speed * 1.1f + (PlayerNode.Grounded ? 0f : 9f);
             // splash when the player wades into the sea
             float splashLevel = WorldSettings.WaterY;
             bool wet = WorldSeedManager.GeneratorVersion >= 10

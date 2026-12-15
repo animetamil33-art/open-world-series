@@ -37,8 +37,8 @@ public partial class GameUI : CanvasLayer
         if (WoodLabel != null) WoodLabel.Visible = false;
         if (CrossLabel != null) CrossLabel.Visible = false;
     }
-    public void SetHealth(float fraction,bool show){if(Health==null)return;Health.Fraction=fraction;Health.Visible=!SurvivalHidden&&show&&Reticle!=null&&Reticle.Visible;}
-    public void SetHunger(float fraction,bool show){if(Hunger==null)return;Hunger.Fraction=fraction;Hunger.Visible=!SurvivalHidden&&show&&Reticle!=null&&Reticle.Visible;}
+    public void SetHealth(float fraction,bool show){if(Health==null)return;Health.Fraction=fraction;Health.Visible=!SurvivalHidden&&show;}
+    public void SetHunger(float fraction,bool show){if(Hunger==null)return;Hunger.Fraction=fraction;Hunger.Visible=!SurvivalHidden&&show;}
     public void HurtFlash()=>Health?.Flash();
     // menu
     public Control MenuRoot, WorldsRoot;
@@ -195,31 +195,7 @@ public partial class GameUI : CanvasLayer
         _hud.MouseFilter = Control.MouseFilterEnum.Ignore;
         AddChild(_hud);
 
-        WoodLabel = new Label { Text = "Wood: 0 / 5", MouseFilter = Control.MouseFilterEnum.Ignore };
-        WoodLabel.SetAnchorsPreset(Control.LayoutPreset.TopRight);
-        WoodLabel.Position = new Vector2(-170, 12);
-        WoodLabel.GrowHorizontal = Control.GrowDirection.Begin;
-        WoodLabel.AddThemeFontSizeOverride("font_size", 22);
-        WoodLabel.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.7f));
-        WoodLabel.AddThemeConstantOverride("shadow_offset_x", 1);
-        WoodLabel.AddThemeConstantOverride("shadow_offset_y", 2);
-        _hud.AddChild(WoodLabel);
-        CoordinatesLabel=new Label{Position=new Vector2(22,130),MouseFilter=Control.MouseFilterEnum.Ignore};CoordinatesLabel.AddThemeFontSizeOverride("font_size",18);CoordinatesLabel.AddThemeColorOverride("font_shadow_color",Colors.Black);CoordinatesLabel.AddThemeConstantOverride("shadow_offset_x",2);CoordinatesLabel.AddThemeConstantOverride("shadow_offset_y",2);_hud.AddChild(CoordinatesLabel);
 
-        CrossLabel = new Label { Text = "+", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        CrossLabel.SetAnchorsPreset(Control.LayoutPreset.Center);
-        CrossLabel.Position = new Vector2(-12, -22);
-        CrossLabel.AddThemeFontSizeOverride("font_size", 30);
-        CrossLabel.Modulate = new Color(1, 1, 1, 0.8f);
-        CrossLabel.MouseFilter = Control.MouseFilterEnum.Ignore;
-        _hud.AddChild(CrossLabel);
-        CrossLabel.Visible = false;   // replaced by the animated Crosshair below
-        Reticle = new Crosshair { Name = "Reticle" };
-        _hud.AddChild(Reticle);
-        Health = new HealthBar { Name = "HealthBar", Visible = false };
-        Hunger = new HungerBar { Name = "HungerBar", Visible = false };
-        _hud.AddChild(Health);
-        _hud.AddChild(Hunger);
 
         MsgLabel = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         MsgLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
@@ -244,30 +220,15 @@ public partial class GameUI : CanvasLayer
         StickBase.AddChild(StickKnob);
         _hud.AddChild(StickBase);
 
-        ChopBtn = MakeBtn("CHOP", new Color(0.14f, 0.28f, 0.42f, 0.6f), 18, 45);
-        ChopBtn.CustomMinimumSize = new Vector2(90, 90);
-        ChopBtn.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
-        ChopBtn.Position = new Vector2(-114, -236);
-        _hud.AddChild(ChopBtn);
-
-        CraftBtn = MakeBtn("CRAFT", new Color(0.14f, 0.28f, 0.42f, 0.6f), 18, 45);
-        CraftBtn.CustomMinimumSize = new Vector2(90, 90);
-        CraftBtn.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
-        CraftBtn.Position = new Vector2(-214, -124);
-        _hud.AddChild(CraftBtn);
-
         JumpBtn = MakeBtn("JUMP", new Color(0.12f, 0.32f, 0.22f, 0.6f), 18, 45);
         JumpBtn.CustomMinimumSize = new Vector2(90, 90);
         JumpBtn.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
         JumpBtn.Position = new Vector2(-214, -236);
         _hud.AddChild(JumpBtn);
 
-        FlyBtn=MakeBtn("FLY: OFF",new Color("15506b"),17);FlyBtn.SetAnchorsPreset(Control.LayoutPreset.BottomRight);FlyBtn.Position=new Vector2(-330,-310);FlyBtn.Size=new Vector2(126,55);_hud.AddChild(FlyBtn);
-        DownBtn=MakeBtn("DOWN",new Color("15506b"),17);DownBtn.SetAnchorsPreset(Control.LayoutPreset.BottomRight);DownBtn.Position=new Vector2(-330,-236);DownBtn.Size=new Vector2(100,70);_hud.AddChild(DownBtn);
-        foreach (var b in new[] { ChopBtn, CraftBtn, JumpBtn }) Fx.PressSquash(b);
+        foreach (var b in new[] { JumpBtn }) Fx.PressSquash(b);
 
         BuildTopRight();
-        BuildHotbar();
     }
 
     private Button IconBtn(HudIcon.Kind kind)
@@ -330,23 +291,13 @@ public partial class GameUI : CanvasLayer
 
         var cp = new Panel { MouseFilter = Control.MouseFilterEnum.Ignore };
         cp.SetAnchorsPreset(Control.LayoutPreset.TopRight);
-        cp.Position = new Vector2(-322, 108); cp.Size = new Vector2(148, 54);
+        cp.Position = new Vector2(-322, 108); cp.Size = new Vector2(148, 40);
         cp.AddThemeStyleboxOverride("panel", BtnStyle(new Color(0.05f, 0.09f, 0.2f, 0.72f), 12, 2, new Color(0.45f, 0.55f, 1f, 0.8f)));
-        DayLabel = new Label { Text = "Day 1", Position = new Vector2(14, 4), MouseFilter = Control.MouseFilterEnum.Ignore };
-        DayLabel.AddThemeFontSizeOverride("font_size", 17);
-        TimeLabel = new Label { Text = "06:30 AM", Position = new Vector2(14, 26), MouseFilter = Control.MouseFilterEnum.Ignore };
+        TimeLabel = new Label { Text = "06:30 AM", Position = new Vector2(14, 7), MouseFilter = Control.MouseFilterEnum.Ignore };
         TimeLabel.AddThemeFontSizeOverride("font_size", 19);
-        cp.AddChild(DayLabel); cp.AddChild(TimeLabel);
+        cp.AddChild(TimeLabel);
         ClockPanel = cp;
         _hud.AddChild(cp);
-    }
-
-    private void BuildHotbar()
-    {
-        Quickbar=new InventoryBar();Hotbar=Quickbar;
-        Hotbar.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
-        Hotbar.Position=new Vector2(-310,-74);Hotbar.Size=new Vector2(620,62);
-        _hud.AddChild(Hotbar);
     }
 
     private void BuildBackpack()
@@ -360,7 +311,6 @@ public partial class GameUI : CanvasLayer
     {
         int h24 = minuteOfDay / 60 % 24, m = minuteOfDay % 60;
         int h12 = h24 % 12 == 0 ? 12 : h24 % 12;
-        DayLabel.Text = $"Day {day}";
         TimeLabel.Text = $"{h12:00}:{m:00} {(h24 < 12 ? "AM" : "PM")}";
     }
 
@@ -381,15 +331,12 @@ public partial class GameUI : CanvasLayer
         scrim.MouseFilter = Control.MouseFilterEnum.Ignore;
         MenuRoot.AddChild(scrim);
 
-        var title = new Label { Text = "OPEN WORLD\nSERIES", Position = new Vector2(28, 24) };
+        var title = new Label { Text = "BILAL\nCITY", Position = new Vector2(28, 24) };
         title.AddThemeFontSizeOverride("font_size", 44);
         title.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.65f));
         title.AddThemeConstantOverride("shadow_offset_x", 2);
         title.AddThemeConstantOverride("shadow_offset_y", 3);
         MenuRoot.AddChild(title);
-        var tag = new Label { Text = "C# EDITION  ·  AN ORIGINAL OPEN-WORLD SURVIVAL DEMO", Position = new Vector2(30, 152), Modulate = new Color(1, 1, 1, 0.75f) };
-        tag.AddThemeFontSizeOverride("font_size", 13);
-        MenuRoot.AddChild(tag);
 
         var stack = new VBoxContainer();stack.SetAnchorsPreset(Control.LayoutPreset.CenterLeft);stack.Position=new Vector2(30,-100);stack.AddThemeConstantOverride("separation",12);
         PlayBtn=TitleButton("PLAY",0,"3b8616","c5f24e");SettingsBtn=TitleButton("SETTINGS",1,"173e56","7ba8be");ExitBtn=TitleButton("EXIT",2,"9c202d","f17474");
@@ -401,7 +348,7 @@ public partial class GameUI : CanvasLayer
         VersionTag.Position = new Vector2(30, -28);
         VersionTag.AddThemeFontSizeOverride("font_size", 13);
         MenuRoot.AddChild(VersionTag);
-        _menuContent.AddRange(new Control[] { title, tag, stack, VersionTag });
+        _menuContent.AddRange(new Control[] { title, stack, VersionTag });
         AddChild(MenuRoot);
         BuildWorlds();
     }
@@ -532,7 +479,7 @@ public partial class GameUI : CanvasLayer
         Fx.Pop(MsgLabel, 0.6f, 0.3f);
     }
 
-    public void BumpWood() => Fx.Pop(WoodLabel, 1.35f, 0.4f);
+    public void BumpWood() { if (WoodLabel != null) Fx.Pop(WoodLabel, 1.35f, 0.4f); }
 
     public override void _Process(double delta)
     {
@@ -542,17 +489,12 @@ public partial class GameUI : CanvasLayer
 
     public void SetHudVisible(bool v)
     {
-        CoordinatesLabel.Visible=false;
-        WoodLabel.Visible = false;   // wood now lives in hotbar slot 1
-        Map.Visible = v; ClockPanel.Visible = v; if (!SurvivalHidden) Hotbar.Visible = v;
-        CrossLabel.Visible = false;
-        Reticle.Visible = v;
-        JumpBtn.Visible = v;
-        ChopBtn.Visible = v;
-        CraftBtn.Visible = false;
-        GearBtn.Visible = v;
-        StickBase.Visible = v;
-        if (SurvivalHidden) CityShell();   // the city shell wins: no hotbar, no survival HUD, whatever state asked for
+        if (Map != null) Map.Visible = v;
+        if (ClockPanel != null) ClockPanel.Visible = v;
+        if (JumpBtn != null) JumpBtn.Visible = v;
+        if (GearBtn != null) GearBtn.Visible = v;
+        if (StickBase != null) StickBase.Visible = v;
+        if (SurvivalHidden) CityShell();   // the city shell wins, whatever state asked for
     }
 
     public void ResetStick()
