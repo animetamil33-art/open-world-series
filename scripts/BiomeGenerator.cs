@@ -146,7 +146,10 @@ public static class BiomeGenerator
     public static Color GroundColorAt(float x, float z, float h, float slope)
     {
         if (WorldSeedManager.GeneratorVersion < 8) return GroundColor(BiomeAt(x, z, h, slope));
-        if (h < 1.1f) return Sand;
+        // b150: no hard cut at the beach. Below 0.9 m the beach weight already saturates to pure sand, so the
+        // hard return only put a step in the colour at exactly 1.1 m, which is the hard line along the top of
+        // every beach. Letting the weights carry it blends sand into grass over the band.
+        if (h < 0.55f) return Sand;
         var w = Buf;
         Weights(x, z, h, slope, w);
         float r = 0f, g = 0f, b = 0f, total = 0f;

@@ -154,9 +154,14 @@ void fragment(){
         _foamQuads++;
     }
 
+    /// <summary>b150: give the water mesh its two materials per surface. MaterialOverride on the node would
+    /// override BOTH surfaces and the foam would be painted with the water shader, which is exactly how the
+    /// first b149 build drew a band nobody could see.</summary>
     private static Mesh AttachFoam(Mesh water, SurfaceTool fs, bool hasFoam, int kind)
     {
-        if (fs == null || !hasFoam || water is not ArrayMesh am) return water;
+        if (water is not ArrayMesh am) return water;
+        am.SurfaceSetMaterial(0, Mat());
+        if (fs == null || !hasFoam) return am;
         am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fs.CommitToArrays());
         am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, FoamMat(kind));
         return am;
@@ -353,7 +358,6 @@ void fragment() {
         {
             Name = "WaterFar",
             Mesh = AttachFoam(st.Commit(), fs, hasFoam, 2),
-            MaterialOverride = Mat(),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         });
         GD.Print($"OWSFOAM farRing quads={_foamQuads - foam0} tris={(_foamQuads - foam0) * 2} width={baseW:F2}");
@@ -482,7 +486,6 @@ void fragment() {
         {
             Name = name,
             Mesh = AttachFoam(st.Commit(), fs, hasFoam, 0),
-            MaterialOverride = Mat(),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
     }
