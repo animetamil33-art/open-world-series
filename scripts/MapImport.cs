@@ -159,6 +159,14 @@ public partial class MapImportShot : Node
             // bake the terrain under the player into a height image, then read it back and compare with the
             // height function, which is the round trip a 3D model would take
             const int res = 257; const float size = 256f;
+            // --owsbakemesh=<file>: bake an authored mesh from a file instead of the terrain in the scene
+            string meshArg = null;
+            foreach (var a in OS.GetCmdlineUserArgs()) if (a.StartsWith("--owsbakemesh=")) meshArg = a.Substring(14);
+            if (!string.IsNullOrEmpty(meshArg))
+            {
+                var loaded = MapMeshLoad.Load(meshArg);
+                if (loaded != null) { AddChild(loaded); loaded.GlobalPosition = new Vector3(p.X, 0f, p.Z); }
+            }
             float minX = p.X - size * 0.5f, minZ = p.Z - size * 0.5f;
             var grid = MeshHeightBake.Bake(GetTree().Root, minX, minZ, size, res);
             var norm = MeshHeightBake.Finish(grid, res, out float lo, out float hi);
