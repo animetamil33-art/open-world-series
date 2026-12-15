@@ -121,15 +121,17 @@ void fragment(){
         // b150: a plain material, not a custom shader. Two custom shader attempts on this surface rendered
         // nothing at all in the Compatibility renderer while a plain StandardMaterial3D drew it, so the band
         // is drawn by the path that is proven and the fade rides in the vertex colour alpha.
-        return new StandardMaterial3D
+        var mat = new StandardMaterial3D
         {
-            AlbedoColor = new Color(bright, bright, bright, 1f),
+            AlbedoColor = Colors.White,
             VertexColorUseAsAlbedo = true,
-            Transparency = BaseMaterial3D.TransparencyEnum.Disabled,   // DEBUG: opaque, is the band visible at all
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Disabled,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             DisableReceiveShadows = true,
         };
+        mat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+        GD.Print($"OWSFOAMMAT shading={mat.ShadingMode} albedo={mat.AlbedoColor} vertexAlbedo={mat.VertexColorUseAsAlbedo} transparency={mat.Transparency} cull={mat.CullMode}");
+        return mat;
     }
 
     /// <summary>b149: one foam quad. a and b are the waterline crossing points; (cx,cz) is a wet point inside
@@ -156,7 +158,9 @@ void fragment(){
             fs.SetUV(new Vector2(u, 0f));
             // b150: the fade is baked into the vertex colour as a blend from foam white at the waterline to the
             // shallow water colour at the inner edge, so the band needs no transparency and no custom shader.
-            var c = new Color(1f, 1f, 1f, 1f).Lerp(new Color(0.62f, 0.86f, 0.85f, 1f), Mathf.Clamp(u, 0f, 1f));
+            // hold pure white over the outer 40 percent of the band, then blend into the shallow water colour
+            float k = Mathf.Clamp((u - 0.40f) / 0.60f, 0f, 1f);
+            var c = new Color(1f, 1f, 1f, 1f).Lerp(new Color(0.62f, 0.86f, 0.85f, 1f), k);
             fs.SetColor(c);
             fs.AddVertex(new Vector3(x, y, z));
         }
