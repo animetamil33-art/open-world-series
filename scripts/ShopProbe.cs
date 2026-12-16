@@ -24,6 +24,39 @@ public partial class ShopProbe : Node
         _shops ??= Game.GetNodeOrNull<CityShops>("CityShops");
         if (_shops == null) { if (_f > 30) GetTree().Quit(); return; }
 
+        if (_fast)
+        {
+            // --owsshopclose: skip the search, stand in front of the board nearest the known street view and shoot once
+            if (_f == 25)
+            {
+                var p0 = Game.PlayerNode;
+                var anchor = new Vector3(-246.3f, 0f, -263.5f);
+                // the board nearest the street view that also faces it, so the close shot lands on the lettering
+                var at = _shops.BoardPositions[0];
+                var face = _shops.BoardFaces[0];
+                float bestScore = -9f;
+                for (int i = 0; i < _shops.BoardPositions.Count; i++)
+                {
+                    var b = _shops.BoardPositions[i];
+                    var f = _shops.BoardFaces[i];
+                    var toAnchor = new Vector2(anchor.X - b.X, anchor.Z - b.Z);
+                    float d = toAnchor.Length();
+                    if (d < 2f || d > 28f) continue;
+                    float dot = (f.X * toAnchor.X + f.Z * toAnchor.Y) / d;
+                    if (dot < 0.6f) continue;
+                    float score = dot - d * 0.01f;
+                    if (score > bestScore) { bestScore = score; at = b; face = f; }
+                }
+                var stand = at + face * 6.5f;
+                p0.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+                var look = at - p0.Position;
+                p0.Yaw = Mathf.Atan2(-look.X, -look.Z);
+                p0.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+                GD.Print($"OWSSHOPPROBE fast close board=({at.X:F1},{at.Z:F1}) stand=({stand.X:F1},{stand.Z:F1}) d={p0.Position.DistanceTo(at):F1}m");
+            }
+            if (_f == 31) { Shot("close"); _fast = false; GetTree().Quit(); }
+            return;
+        }
         if (_f == 20)
         {
             GD.Print($"OWSSHOPPROBE shops={_shops.ShopCount} boards={_shops.BoardPositions.Count}");
@@ -76,20 +109,31 @@ public partial class ShopProbe : Node
             }
             int idx = _shops.BoardPositions.IndexOf(at);
             var face = _shops.BoardFaces[idx >= 0 ? idx : 0];
-            var stand = at + face * 5.2f;
+            var stand = at - face * 6.5f;
             p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
             var look = at - p.Position;
             p.Yaw = Mathf.Atan2(-look.X, -look.Z);
             p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
             GD.Print($"OWSSHOPPROBE close board=({at.X:F1},{at.Z:F1}) d={p.Position.DistanceTo(at):F1}m");
-            Shot("close");
             _shots = 2;
+        }
+        if (_shots == 2 && _f % 2 == 0)
+        {
+            // let the viewport draw the moved camera before shooting
+            Shot("close");
+            _shots = 3;
             GetTree().Quit();
         }
         if (_f > 400) GetTree().Quit();
     }
 
     private int _shots;
+    private bool _fast;
+
+    public override void _Ready()
+    {
+        _fast = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0;
+    }
 
     private void BuildCandidates()
     {
