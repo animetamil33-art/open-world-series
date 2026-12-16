@@ -87,6 +87,9 @@ public partial class CityTiles : Node3D
         Diagnose = true;
         LoadAll(CityWorld.TileDir);
         BuildGroundCollider();
+        // the wall finish ships on: dominant-axis, which is the variant the probe measured at the same frame time as
+        // no finish at all, so the city does not cost a phone anything for its walls
+        ApplyWallMaterial(true, 0.72f);
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
     }
 
