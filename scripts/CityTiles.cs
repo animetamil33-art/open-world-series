@@ -253,6 +253,48 @@ public partial class CityTiles : Node3D
         return n;
     }
 
+    /// <summary>Trunk positions from the tree meshes themselves: the near-vertical triangles between ankle and
+    /// head height that stand within a metre of a point are a trunk, and every 0.6 m cell that holds one becomes a
+    /// cylinder for the collision pass. Trees are part of his imported map, so there is no other list to read.</summary>
+    public List<(Vector3 at, float radius)> TreeTrunks()
+    {
+        var found = new List<(Vector3, float)>();
+        var seen = new HashSet<(int, int)>();
+        foreach (var piece in _pieces)
+        {
+            if (piece.Name != "Trees" || piece.Node?.Mesh is not ArrayMesh mesh) continue;
+            var xf = piece.Node.GlobalTransform;
+            for (int surf = 0; surf < mesh.GetSurfaceCount(); surf++)
+            {
+                var arrays = mesh.SurfaceGetArrays(surf);
+                if (arrays.Count == 0) continue;
+                var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+                var idx = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                for (int i = 0; i + 2 < idx.Length; i += 3)
+                {
+                    var na = normals[idx[i]];
+                    if (Mathf.Abs(na.Y) > 0.45f) continue;              // horizontal faces are canopy, not trunk
+                    var a = xf * verts[idx[i]];
+                    var b = xf * verts[idx[i + 1]];
+                    var c = xf * verts[idx[i + 2]];
+                    float ground = MapImport.HeightAt(a.X, a.Z);
+                    if (a.Y < ground + 0.20f || a.Y > ground + 2.40f) continue;
+                    float span = Mathf.Max(
+                        Mathf.Max(Mathf.Abs(a.X - b.X), Mathf.Abs(a.Z - b.Z)),
+                        Mathf.Max(Mathf.Abs(a.X - c.X), Mathf.Abs(a.Z - c.Z)));
+                    if (span > 1.10f) continue;                          // too wide to be a trunk
+                    float cx = (a.X + b.X + c.X) / 3f, cz = (a.Z + b.Z + c.Z) / 3f;
+                    var key = (Mathf.RoundToInt(cx / 0.6f), Mathf.RoundToInt(cz / 0.6f));
+                    if (!seen.Add(key)) continue;
+                    found.Add((new Vector3(cx, ground, cz), Mathf.Clamp(span * 0.6f, 0.22f, 0.45f)));
+                }
+            }
+        }
+        GD.Print($"OWSTREET trunkCandidates={found.Count}");
+        return found;
+    }
+
     public bool HeightCheck(Vector3 at, out float geometryY, out float mapY)
     {
         mapY = MapImport.HeightAt(at.X, at.Z);

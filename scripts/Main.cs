@@ -272,7 +272,7 @@ public partial class Main : Node3D
         AddChild(PlayerNode);
         World.Vegetation.GrassInteractor = PlayerNode;
         CityTraffic traffic = null;
-        if (CityWorld.Active) { AddChild(new CityCar { Game = this, Name = "CityCar" }); traffic = new CityTraffic { Game = this, Name = "CityTraffic" }; AddChild(traffic); GetNodeOrNull<CityCar>("CityCar").Traffic = traffic; AddChild(new CityPeople { Game = this, Name = "CityPeople" }); AddChild(new CityBikes { Game = this, Name = "CityBikes" }); AddChild(new CitySignals { Game = this, Name = "CitySignals" }); AddChild(new CityShops { Game = this, Name = "CityShops" }); AddChild(new CityStreet { Game = this, Name = "CityStreet" }); AddChild(new CityHorns { Game = this, Name = "CityHorns" }); }
+        if (CityWorld.Active) { AddChild(new CityCar { Game = this, Name = "CityCar" }); traffic = new CityTraffic { Game = this, Name = "CityTraffic" }; AddChild(traffic); GetNodeOrNull<CityCar>("CityCar").Traffic = traffic; AddChild(new CityPeople { Game = this, Name = "CityPeople" }); AddChild(new CityBikes { Game = this, Name = "CityBikes" }); AddChild(new CitySignals { Game = this, Name = "CitySignals" }); AddChild(new CityShops { Game = this, Name = "CityShops" }); AddChild(new CityStreet { Game = this, Name = "CityStreet" }); AddChild(new CityCollision { Game = this, Name = "CityCollision" }); AddChild(new CityHorns { Game = this, Name = "CityHorns" }); }
         PlayerNode.Landed += OnPlayerLanded;
         Ui = new GameUI { Name = "UI" };
         AddChild(Ui);
