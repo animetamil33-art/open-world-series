@@ -295,6 +295,16 @@ public partial class Player : CharacterBody3D
             }
         }
 
+        // A low step in front of him: the pavement kerb and a shopfront step are under half a metre, and the
+        // capsule sits 0.13 m off the ground, so without this the ground collider stops him dead at every kerb and
+        // he can never reach a counter or a tea stall. Lift the sweep to the higher ground before it tests the move.
+        if (!swimming && Grounded)
+        {
+            float stepY = GroundHeight(nx, nz) + WorldSettings.EyeHeight;
+            float rise = stepY - ny;
+            if (rise > 0.02f && rise < 0.55f) ny = stepY;
+        }
+
         // Sweep the first-person body through solid trunks/rocks and push loose props.
         // A swept capsule avoids tunnelling on slow frames; slide the remainder
         // instead of snapping the camera.

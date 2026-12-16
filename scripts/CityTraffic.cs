@@ -42,7 +42,9 @@ public partial class CityTraffic : Node3D
         public MeshInstance3D Shadow;
         public float Stuck;
         public float HonkCool;
+        public float Hold;
         public bool Frozen;
+        /// <summary>Seconds the vehicle is held still because it could not push him anywhere safe.</summary>
         public readonly List<MeshInstance3D> Wheels = new();
         public Vector3 Pos;
     }
@@ -379,6 +381,7 @@ public partial class CityTraffic : Node3D
             float carGap = ahead - 4.5f;
             if (ahead > 0f && carGap < 6f) target = 0f;
 
+            if (car.Hold > 0f) { car.Hold -= dt; target = 0f; }
             float rate = target < car.Speed ? 9f : 3.5f;
             car.Speed = Mathf.MoveToward(car.Speed, target, rate * dt);
             if (car.Speed < 0.1f) car.Stuck += dt; else car.Stuck = 0f;
@@ -447,6 +450,7 @@ public partial class CityTraffic : Node3D
             foreach (var w in car.Wheels) w.RotateX(car.Speed * dt / 0.375f);
             car.Pos = pos;
         }
+        PushPlayer(dt);
     }
 
     /// <summary>True when the player's car would land on a traffic car.</summary>
@@ -537,6 +541,64 @@ public partial class CityTraffic : Node3D
         pos = Vector3.Zero; yaw = 0f;
         return false;
     }
+
+    /// <summary>The nearest moving vehicle to a point, with its heading and speed, for a probe that wants to walk
+    /// into one.</summary>
+    public bool NearestCar(Vector3 at, out Vector3 pos, out float yaw, out float speed, out int kind)
+    {
+        pos = Vector3.Zero; yaw = 0f; speed = 0f; kind = KindRickshaw;
+        float best = 1e9f;
+        foreach (var car in _cars)
+        {
+            if (car.Body == null) continue;
+            float d = car.Pos.DistanceTo(at);
+            if (d >= best) continue;
+            best = d; pos = car.Pos; yaw = car.Body.Rotation.Y; speed = car.Speed; kind = car.Kind;
+        }
+        return best < 1e8f;
+    }
+
+    public int PushedFrames { get; private set; }
+    public int PushBlockedFrames { get; private set; }
+
+    /// <summary>A vehicle that reaches him nudges him out of its way instead of driving through him. The nudge is
+    /// gentle (1.6 m/s at most) and sideways, along the shortest way out of the body. If the only way out is into a
+    /// wall, the vehicle is held still instead: he is never pushed into geometry.</summary>
+    private void PushPlayer(float dt)
+    {
+        var p = Game?.PlayerNode;
+        if (p == null) return;
+        _collision ??= Game?.GetNodeOrNull<CityCollision>("CityCollision");
+        foreach (var car in _cars)
+        {
+            if (car.Body == null) continue;
+            float yaw = car.Body.Rotation.Y;
+            var fwd = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
+            var right = new Vector3(-fwd.Z, 0f, fwd.X);
+            var d = p.Position - car.Pos;
+            d.Y = 0f;
+            float along = d.Dot(fwd), lateral = d.Dot(right);
+            float halfLen = car.Kind == KindBike ? 1.05f : car.Kind == KindRickshaw ? 1.55f : 2.25f;
+            float halfWid = car.Kind == KindBike ? 0.45f : car.Kind == KindRickshaw ? 0.78f : 0.90f;
+            if (Mathf.Abs(along) > halfLen + 0.40f || Mathf.Abs(lateral) > halfWid + 0.30f) continue;
+            float need = halfWid + 0.30f - Mathf.Abs(lateral);
+            if (need <= 0.001f) continue;
+            float side = lateral >= 0f ? 1f : -1f;
+            float step = Mathf.Min(need, 1.6f * dt);
+            var dest = p.Position + right * (side * step);
+            dest.Y = p.Position.Y;
+            if (_collision != null && _collision.InsideBuilding(dest, 0.35f))
+            {
+                car.Hold = 1.5f;                       // no room to move him aside: the vehicle waits instead
+                PushBlockedFrames++;
+                continue;
+            }
+            p.Position = dest;
+            PushedFrames++;
+        }
+    }
+
+    private CityCollision _collision;
 
     /// <summary>Every moving vehicle within a radius, for a probe that wants to photograph traffic.</summary>
     public void CarsNear(Vector3 from, float radius, List<Vector3> into)

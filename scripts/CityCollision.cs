@@ -23,6 +23,8 @@ public partial class CityCollision : Node3D
     /// <summary>The building footprints the collider was built from, kept so a probe measures against the same
     /// boxes rather than against a second guess at where the walls are.</summary>
     public readonly List<(Vector3 min, Vector3 max)> Buildings = new();
+    /// <summary>Trunk positions the collision pass made solid, so a probe can walk into one.</summary>
+    public readonly List<(Vector3 at, float radius)> Trees = new();
 
     private StaticBody3D _solids;
 
@@ -35,21 +37,22 @@ public partial class CityCollision : Node3D
         BuildStreet();
         BuildTrees();
         GD.Print($"OWSCOLLISION buildings={BuildingShapes} vehicles={VehicleShapes} stalls={StallShapes} " +
-                 $"poles={PoleShapes} props={PropShapes} steps={StepShapes} trees={TreeShapes} " +
+                 $"poles={PoleShapes} props={PropShapes} stepsWalkOver={StepShapes} trees={TreeShapes} " +
                  $"shapes={_solids.GetChildCount()}");
     }
 
-    private void Box(Vector3 centre, Vector3 size, float yaw = 0f)
+    private void Box(Vector3 centre, Vector3 size, float yaw = 0f, string name = "Solid")
     {
-        var shape = new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = centre };
+        var shape = new CollisionShape3D { Name = name, Shape = new BoxShape3D { Size = size }, Position = centre };
         if (yaw != 0f) shape.Rotation = new Vector3(0f, yaw, 0f);
         _solids.AddChild(shape);
     }
 
-    private void Cylinder(Vector3 centre, float radius, float height)
+    private void Cylinder(Vector3 centre, float radius, float height, string name = "Solid")
     {
         _solids.AddChild(new CollisionShape3D
         {
+            Name = name,
             Shape = new CylinderShape3D { Radius = radius, Height = height },
             Position = centre,
         });
@@ -70,7 +73,7 @@ public partial class CityCollision : Node3D
             Buildings.Add((min, max));
             // the box runs from the ground under the building to its roof, so nothing can be walked under or over
             var size = new Vector3(max.X - min.X, max.Y - min.Y + 4f, max.Z - min.Z);
-            Box(new Vector3((min.X + max.X) * 0.5f, (min.Y + max.Y) * 0.5f - 2f, (min.Z + max.Z) * 0.5f), size);
+            Box(new Vector3((min.X + max.X) * 0.5f, (min.Y + max.Y) * 0.5f - 2f, (min.Z + max.Z) * 0.5f), size, 0f, $"Building{BuildingShapes}");
             BuildingShapes++;
         }
     }
@@ -93,7 +96,7 @@ public partial class CityCollision : Node3D
             foreach (var (pos, yaw) in street.AutoSpots)
             {
                 // the parked autos are 1.44 wide and 2.89 long on the ground; the box is that plus a hand's width
-                Box(pos + new Vector3(0f, 0.85f, 0f), new Vector3(1.55f, 1.75f, 3.00f), yaw);
+                Box(pos + new Vector3(0f, 0.85f, 0f), new Vector3(1.55f, 1.75f, 3.00f), yaw, $"ParkedAuto{VehicleShapes}");
                 VehicleShapes++;
             }
         // the drivable car carries its own body, so it stays solid where he leaves it
@@ -120,34 +123,45 @@ public partial class CityCollision : Node3D
             {
                 // 2.4 m along the pavement, 1.3 m deep from the wall, tall enough to stop him
                 float yaw = Mathf.Atan2(along.X, along.Z);
-                Box(pos + new Vector3(0f, 1.05f, 0f), new Vector3(1.30f, 2.10f, 2.40f), yaw);
+                Box(pos + new Vector3(0f, 1.05f, 0f), new Vector3(1.30f, 2.10f, 2.40f), yaw, $"Stall{StallShapes}");
                 StallShapes++;
             }
+            int seen = street.PropParts.Count, skipped = 0, shown = 0;
             foreach (var (xf, shape) in street.PropParts)
             {
                 var scale = xf.Basis.Scale.Abs();
-                if (scale.X < 0.25f || scale.Z < 0.25f || scale.Y < 0.30f) continue;
+                if (shown++ < 3) GD.Print($"OWSCOLLISION samplePart shape={shape} scale=({scale.X:F2},{scale.Y:F2},{scale.Z:F2}) y={xf.Origin.Y:F2}");
+                // anything with a footprint and some height is something he can bump into; small goods on a step
+                // (bottles, trays) are left alone so he can walk along the step instead of being fenced out
+                if (scale.X < 0.18f || scale.Z < 0.18f || scale.Y < 0.18f) { skipped++; continue; }
                 float bottom = xf.Origin.Y - scale.Y * 0.5f;
-                if (bottom > 1.9f) continue;                       // overhead: an awning, not an obstacle
+                if (bottom > 1.9f) { skipped++; continue; }         // overhead: an awning, not an obstacle
                 float yaw = xf.Basis.GetEuler().Y;
-                Box(xf.Origin, new Vector3(scale.X, scale.Y, scale.Z), yaw);
+                Box(xf.Origin, new Vector3(scale.X, scale.Y, scale.Z), yaw, $"Prop{PropShapes}");
                 PropShapes++;
             }
+            int thin = 0;
+            foreach (var (xf2, shape2) in street.PropParts)
+            {
+                var sc = xf2.Basis.Scale.Abs();
+                if (Mathf.Min(sc.X, Mathf.Min(sc.Y, sc.Z)) < 0.18f) thin++;
+            }
+            GD.Print($"OWSCOLLISION partsSeen={seen} partsSkipped={skipped} thinParts={thin}");
         }
         var signals = Game?.GetNodeOrNull<CitySignals>("CitySignals");
         if (signals != null)
             foreach (var p in signals.PolePositions)
             {
-                Cylinder(p + new Vector3(0f, 1.55f, 0f), 0.14f, 3.1f);
+                Cylinder(p + new Vector3(0f, 1.55f, 0f), 0.14f, 3.1f, $"Pole{PoleShapes}");
                 PoleShapes++;
             }
         var shops = Game?.GetNodeOrNull<CityShops>("CityShops");
         if (shops != null)
             foreach (var (pos, face, along, width) in shops.OpenFronts)
             {
-                float yaw = Mathf.Atan2(along.X, along.Z);
-                var at = pos + face * 0.45f;
-                Box(new Vector3(at.X, pos.Y + 0.17f, at.Z), new Vector3(0.90f, 0.35f, width), yaw);
+                // the step itself stays walk-over on purpose: it is 0.35 m of slab at his feet and the walking
+                // body's capsule sits 0.13 m off the ground, so a solid step stops him at every shopfront and he
+                // can never reach a counter or a tea stall. The goods standing on the step are solid instead.
                 StepShapes++;
             }
     }
@@ -158,7 +172,8 @@ public partial class CityCollision : Node3D
         if (city == null) return;
         foreach (var (at, radius) in city.TreeTrunks())
         {
-            Cylinder(at + new Vector3(0f, 1.3f, 0f), radius, 2.6f);
+            Cylinder(at + new Vector3(0f, 1.3f, 0f), radius, 2.6f, $"Tree{TreeShapes}");
+            Trees.Add((at, radius));
             TreeShapes++;
         }
     }

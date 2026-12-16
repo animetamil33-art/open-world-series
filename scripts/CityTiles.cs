@@ -258,8 +258,10 @@ public partial class CityTiles : Node3D
     /// cylinder for the collision pass. Trees are part of his imported map, so there is no other list to read.</summary>
     public List<(Vector3 at, float radius)> TreeTrunks()
     {
-        var found = new List<(Vector3, float)>();
-        var seen = new HashSet<(int, int)>();
+        // a trunk side is a tall narrow quad, so a candidate must be narrow across, span some height, and share its
+        // column with at least one other candidate: that drops the leaf cards, which are wide, short and alone
+        var cells = new Dictionary<(int, int), (float lo, float hi, int n, float cx, float cz, float r)>();
+        int raw = 0;
         foreach (var piece in _pieces)
         {
             if (piece.Name != "Trees" || piece.Node?.Mesh is not ArrayMesh mesh) continue;
@@ -273,25 +275,36 @@ public partial class CityTiles : Node3D
                 var idx = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
                 for (int i = 0; i + 2 < idx.Length; i += 3)
                 {
-                    var na = normals[idx[i]];
-                    if (Mathf.Abs(na.Y) > 0.45f) continue;              // horizontal faces are canopy, not trunk
+                    if (Mathf.Abs(normals[idx[i]].Y) > 0.60f) continue;    // horizontal faces are canopy
                     var a = xf * verts[idx[i]];
                     var b = xf * verts[idx[i + 1]];
                     var c = xf * verts[idx[i + 2]];
                     float ground = MapImport.HeightAt(a.X, a.Z);
-                    if (a.Y < ground + 0.20f || a.Y > ground + 2.40f) continue;
-                    float span = Mathf.Max(
+                    float lo = Mathf.Min(a.Y, Mathf.Min(b.Y, c.Y)), hi = Mathf.Max(a.Y, Mathf.Max(b.Y, c.Y));
+                    if (hi < ground + 0.35f || lo > ground + 1.85f) continue;
+                    float spanXZ = Mathf.Max(
                         Mathf.Max(Mathf.Abs(a.X - b.X), Mathf.Abs(a.Z - b.Z)),
                         Mathf.Max(Mathf.Abs(a.X - c.X), Mathf.Abs(a.Z - c.Z)));
-                    if (span > 1.10f) continue;                          // too wide to be a trunk
+                    if (spanXZ > 0.90f) continue;                           // too wide to be a trunk side
+                    if (hi - lo > 2.4f) continue;                           // one face spanning the whole tree
+                    raw++;
                     float cx = (a.X + b.X + c.X) / 3f, cz = (a.Z + b.Z + c.Z) / 3f;
-                    var key = (Mathf.RoundToInt(cx / 0.6f), Mathf.RoundToInt(cz / 0.6f));
-                    if (!seen.Add(key)) continue;
-                    found.Add((new Vector3(cx, ground, cz), Mathf.Clamp(span * 0.6f, 0.22f, 0.45f)));
+                    var key = (Mathf.RoundToInt(cx / 0.9f), Mathf.RoundToInt(cz / 0.9f));
+                    if (cells.TryGetValue(key, out var e))
+                        cells[key] = (Mathf.Min(e.lo, lo), Mathf.Max(e.hi, hi), e.n + 1,
+                                      (e.cx * e.n + cx) / (e.n + 1), (e.cz * e.n + cz) / (e.n + 1), Mathf.Max(e.r, spanXZ * 0.5f));
+                    else cells[key] = (lo, hi, 1, cx, cz, spanXZ * 0.5f);
                 }
             }
         }
-        GD.Print($"OWSTREET trunkCandidates={found.Count}");
+        var found = new List<(Vector3, float)>();
+        foreach (var kv in cells)
+        {
+            var e = kv.Value;
+            if (e.n < 2 || e.hi - e.lo < 0.9f) continue;                    // a real trunk, not a leaf card
+            found.Add((new Vector3(e.cx, MapImport.HeightAt(e.cx, e.cz), e.cz), Mathf.Clamp(e.r, 0.20f, 0.42f)));
+        }
+        GD.Print($"OWSTREET trunkTriangles={raw} trunkCells={cells.Count} trunks={found.Count}");
         return found;
     }
 
