@@ -272,7 +272,7 @@ public partial class Main : Node3D
         AddChild(PlayerNode);
         World.Vegetation.GrassInteractor = PlayerNode;
         CityTraffic traffic = null;
-        if (CityWorld.Active) { AddChild(new CityCar { Game = this, Name = "CityCar" }); traffic = new CityTraffic { Game = this, Name = "CityTraffic" }; AddChild(traffic); GetNodeOrNull<CityCar>("CityCar").Traffic = traffic; AddChild(new CityPeople { Game = this, Name = "CityPeople" }); AddChild(new CityBikes { Game = this, Name = "CityBikes" }); AddChild(new CitySignals { Game = this, Name = "CitySignals" }); AddChild(new CityShops { Game = this, Name = "CityShops" }); AddChild(new CityHorns { Game = this, Name = "CityHorns" }); }
+        if (CityWorld.Active) { AddChild(new CityCar { Game = this, Name = "CityCar" }); traffic = new CityTraffic { Game = this, Name = "CityTraffic" }; AddChild(traffic); GetNodeOrNull<CityCar>("CityCar").Traffic = traffic; AddChild(new CityPeople { Game = this, Name = "CityPeople" }); AddChild(new CityBikes { Game = this, Name = "CityBikes" }); AddChild(new CitySignals { Game = this, Name = "CitySignals" }); AddChild(new CityShops { Game = this, Name = "CityShops" }); AddChild(new CityStreet { Game = this, Name = "CityStreet" }); AddChild(new CityHorns { Game = this, Name = "CityHorns" }); }
         PlayerNode.Landed += OnPlayerLanded;
         Ui = new GameUI { Name = "UI" };
         AddChild(Ui);
@@ -304,7 +304,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owssavecheck") >= 0) AddChild(new SaveCityProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsvehicles") >= 0) AddChild(new VehicleProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslife") >= 0) AddChild(new LifeProbe { Game = this });
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshops") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0) AddChild(new ShopProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshops") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsstreet") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0) AddChild(new ShopProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});

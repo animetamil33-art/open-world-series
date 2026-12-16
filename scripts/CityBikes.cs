@@ -76,9 +76,9 @@ public partial class CityBikes : Node3D
                 bool near = false;
                 foreach (var u in used) if (u.DistanceTo(p) < 30f) { near = true; break; }
                 if (near) continue;
-                if (RowCount >= 26) break;
+                if (RowCount >= 4) break;
                 seed = seed * 1103515245 + 12345;
-                int count = 4 + Math.Abs(seed >> 16) % 5;
+                int count = 4;                 // his full model costs 40,658 triangles each: four to a row, four rows
                 // parked perpendicular to the pavement, front wheel toward the road, shoulder to shoulder
                 var across = new Vector2(dir.Y, -dir.X);
                 // side by side ALONG the pavement, each cycle's front wheel toward the road
@@ -107,7 +107,7 @@ public partial class CityBikes : Node3D
         foreach (var b in _bikes) byColour[b.colour].Add((b.pos, b.yaw));
         for (int c = 0; c < Colours.Length; c++)
         {
-            var art = VehicleArt.GetLow(Colours[c]);
+            var art = VehicleArt.Get(Colours[c]);
             if (art == null) { GD.Print($"OWSBIKES missing {Colours[c]}"); continue; }
             var list = byColour[c];
             if (list.Count == 0) continue;
@@ -126,6 +126,8 @@ public partial class CityBikes : Node3D
             }
             AddChild(new MultiMeshInstance3D { Name = "Parked_" + Colours[c], Multimesh = mm });
             ParkedTriangles += art.Triangles * list.Count;
+            GD.Print($"OWSBIKES model={Colours[c]} tris={art.Triangles} box=({art.Box.Size.X:F2},{art.Box.Size.Y:F2},{art.Box.Size.Z:F2})m " +
+                     $"instances={list.Count}");
         }
         ParkedCount = _bikes.Count;
     }

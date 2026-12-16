@@ -24,6 +24,22 @@ public partial class ShopProbe : Node
         _shops ??= Game.GetNodeOrNull<CityShops>("CityShops");
         if (_shops == null) { if (_f > 30) GetTree().Quit(); return; }
 
+        if (_spawn)
+        {
+            if (_f == 20) SpawnView();
+            if (_f == 24) Shot("spawn");
+            if (_f == 26) AimAtNearestAuto();
+            if (_f == 30) { Shot("spawnauto"); _spawn = false; GetTree().Quit(); }
+            return;
+        }
+        if (_street)
+        {
+            if (_f == 20) { StreetView(); ApplyStreet(0); }
+            if (_f == 24) { Shot("pavement1"); ApplyStreet(1); }
+            if (_f == 28) { Shot("pavement2"); ApplyStreet(2); }
+            if (_f == 32) { Shot("pavement3"); _street = false; GetTree().Quit(); }
+            return;
+        }
         if (_fast)
         {
             // --owsshopclose: skip the search, stand in front of the board nearest the known street view and shoot once
@@ -129,10 +145,95 @@ public partial class ShopProbe : Node
 
     private int _shots;
     private bool _fast;
+    private bool _street;
+    private bool _spawn;
+    private Vector3 _nearestAuto;
+    private float _nearestAutoDistance;
 
     public override void _Ready()
     {
         _fast = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0;
+        _street = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsstreet") >= 0;
+        _spawn = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0;
+    }
+
+    /// <summary>--owsspawn: what he sees the moment the city opens, and how far the nearest parked auto is.</summary>
+    private void SpawnView()
+    {
+        var p = Game.PlayerNode;
+        var street = Game.GetNodeOrNull<CityStreet>("CityStreet");
+        _nearestAutoDistance = 1e9f;
+        if (street != null)
+            foreach (var a in street.AutoPositions)
+            {
+                float d = a.DistanceTo(p.Position);
+                if (d < _nearestAutoDistance) { _nearestAutoDistance = d; _nearestAuto = a; }
+            }
+        GD.Print($"OWSSPAWNPROBE spawn=({CityWorld.Spawn.X:F1},{CityWorld.Spawn.Z:F1}) player=({p.Position.X:F1},{p.Position.Y:F2},{p.Position.Z:F1}) " +
+                 $"yaw={p.Yaw:F2} autos={(street != null ? street.AutoPositions.Count : -1)} nearestAuto={_nearestAutoDistance:F1}m");
+    }
+
+    private void AimAtNearestAuto()
+    {
+        if (_nearestAutoDistance > 900f) return;
+        var p = Game.PlayerNode;
+        var look = _nearestAuto + new Vector3(0f, 1.0f, 0f) - p.Position;
+        p.Yaw = Mathf.Atan2(-look.X, -look.Z);
+        p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+        GD.Print($"OWSSPAWNPROBE turned to the auto at ({_nearestAuto.X:F1},{_nearestAuto.Z:F1})");
+    }
+
+    /// <summary>--owsstreet: find a tea stall with an auto parked at the kerb beside it and take three views from
+    /// the road, so the stall, its chairs, the auto and the goods on the shop's step are all in one frame.</summary>
+    private readonly List<(Vector3 eye, Vector3 target)> _streetViews = new();
+
+    private void StreetView()
+    {
+        var street = Game.GetNodeOrNull<CityStreet>("CityStreet");
+        if (street == null || street.Stalls.Count == 0 || street.AutoPositions.Count == 0)
+        {
+            GD.Print($"OWSSTREETPROBE nothing to shoot street={(street != null)} " +
+                     $"stalls={(street != null ? street.Stalls.Count : -1)} autos={(street != null ? street.AutoPositions.Count : -1)}");
+            return;
+        }
+        int best = 0;
+        float bestD = 1e9f;
+        for (int i = 0; i < street.Stalls.Count; i++)
+            foreach (var a in street.AutoPositions)
+            {
+                float d = street.Stalls[i].pos.DistanceTo(a);
+                if (d < bestD) { bestD = d; best = i; }
+            }
+        var stall = street.Stalls[best];
+        var shopAt = best < street.StallShops.Count ? street.StallShops[best] : stall.pos;
+        var target = (stall.pos + shopAt) * 0.5f + stall.face * 0.4f + new Vector3(0f, 1.1f, 0f);
+        var space = Game.GetWorld3D().DirectSpaceState;
+        foreach (float off in new[] { -3.5f, 0f, 3.5f })
+        {
+            foreach (float outDistance in new[] { 8f, 6.5f, 10f })
+            {
+                var at = stall.pos + stall.face * outDistance + stall.along * off;
+                var eye = new Vector3(at.X, MapImport.HeightAt(at.X, at.Z) + WorldSettings.EyeHeight, at.Z);
+                var q = PhysicsRayQueryParameters3D.Create(eye, target, 1);
+                q.HitFromInside = false;
+                if (space.IntersectRay(q).Count > 0) continue;
+                _streetViews.Add((eye, target));
+                break;
+            }
+        }
+        GD.Print($"OWSSTREETPROBE stall=({stall.pos.X:F1},{stall.pos.Z:F1}) auto={bestD:F1}m views={_streetViews.Count} " +
+                 $"stalls={street.Stalls.Count} autos={street.AutoPositions.Count}");
+    }
+
+    private void ApplyStreet(int index)
+    {
+        if (_streetViews.Count == 0) return;
+        var view = _streetViews[Mathf.Min(index, _streetViews.Count - 1)];
+        var p = Game.PlayerNode;
+        p.Position = view.eye;
+        var look = view.target - p.Position;
+        p.Yaw = Mathf.Atan2(-look.X, -look.Z);
+        p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
     }
 
     private void BuildCandidates()

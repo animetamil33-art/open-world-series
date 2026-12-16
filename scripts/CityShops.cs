@@ -6,7 +6,10 @@ namespace OpenWorldSeries;
 
 /// <summary>Shopfronts in Tamil along the streets he walks: a shutter or an open doorway with goods, a step at
 /// the kerb and the board above it. Boards are fitted to the wall they hang on and never run past it, and a
-/// building too narrow to carry a legible board is skipped rather than given a floating sign.</summary>
+/// building too narrow to carry a legible board is skipped rather than given a floating sign. The goods on the
+/// step are the shop's own trade - trays for a bakery, a fruit crate for a fruit shop, sacks and cartons for
+/// provisions - and every panel, slat, sack and crate is one instance in a MultiMesh, so the whole street of
+/// fronts costs a couple of dozen draw calls.</summary>
 public partial class CityShops : Node3D
 {
     public OpenWorldSeries.Main Game;
@@ -14,9 +17,15 @@ public partial class CityShops : Node3D
     public int BacklitCount { get; private set; }
     public int OpenCount { get; private set; }
     public int ClosedCount { get; private set; }
+    public int PartGroups { get; private set; }
+    public int PartInstances { get; private set; }
     public readonly List<Vector3> BoardPositions = new();
     public readonly List<Vector3> BoardFaces = new();
     public readonly List<float> BoardWidths = new();
+    /// <summary>The fronts that stand open, so the street can put a tea stall in front of a real shop.</summary>
+    public readonly List<(Vector3 pos, Vector3 face, Vector3 along, float width)> OpenFronts = new();
+
+    private enum GoodsKind { None, Trays, Fruit, Sack, Packets, Pipes, Cloth, Bottles, Case }
 
     private sealed class Kind
     {
@@ -24,22 +33,23 @@ public partial class CityShops : Node3D
         public Color Board;
         public Color Ink;
         public bool Backlit;
+        public GoodsKind Goods;
     }
 
     private static readonly Kind[] Kinds =
     {
-        new() { Tamil = "காபி கடை",          Board = new Color("f3e3b0"), Ink = new Color("b3251c"), Backlit = false },
-        new() { Tamil = "பேக்கரி",            Board = new Color("fbf7ee"), Ink = new Color("6d2b16"), Backlit = false },
-        new() { Tamil = "பழக்கடை",            Board = new Color("1f7a3a"), Ink = new Color("fdf6d8"), Backlit = false },
-        new() { Tamil = "மொபைல் கடை",         Board = new Color("1b3f8f"), Ink = new Color("ffffff"), Backlit = true  },
-        new() { Tamil = "மளிகை கடை",          Board = new Color("f2c230"), Ink = new Color("22160a"), Backlit = false },
-        new() { Tamil = "வன்பொருள் கடை",      Board = new Color("4a4f57"), Ink = new Color("f4f4f0"), Backlit = false },
-        new() { Tamil = "தையல்கடை",           Board = new Color("f0d3dd"), Ink = new Color("7a1d3d"), Backlit = false },
-        new() { Tamil = "மருந்தகம்",          Board = new Color("f7f7f2"), Ink = new Color("0f7a3d"), Backlit = true  },
-        new() { Tamil = "சாப்பாட்டு ஹோட்டல்",  Board = new Color("e8b52a"), Ink = new Color("9d1a12"), Backlit = true  },
-        new() { Tamil = "சலூன்",              Board = new Color("12457a"), Ink = new Color("f6f6f2"), Backlit = false },
-        new() { Tamil = "தங்க நகைகள்",        Board = new Color("6b1113"), Ink = new Color("f0cf6a"), Backlit = true  },
-        new() { Tamil = "ஏடிஎம்",             Board = new Color("10233d"), Ink = new Color("ffffff"), Backlit = true  },
+        new() { Tamil = "காபி கடை",          Board = new Color("f3e3b0"), Ink = new Color("b3251c"), Backlit = false, Goods = GoodsKind.Trays },
+        new() { Tamil = "பேக்கரி",            Board = new Color("fbf7ee"), Ink = new Color("6d2b16"), Backlit = false, Goods = GoodsKind.Trays },
+        new() { Tamil = "பழக்கடை",            Board = new Color("1f7a3a"), Ink = new Color("fdf6d8"), Backlit = false, Goods = GoodsKind.Fruit },
+        new() { Tamil = "மொபைல் கடை",         Board = new Color("1b3f8f"), Ink = new Color("ffffff"), Backlit = true,  Goods = GoodsKind.Packets },
+        new() { Tamil = "மளிகை கடை",          Board = new Color("f2c230"), Ink = new Color("22160a"), Backlit = false, Goods = GoodsKind.Sack },
+        new() { Tamil = "வன்பொருள் கடை",      Board = new Color("4a4f57"), Ink = new Color("f4f4f0"), Backlit = false, Goods = GoodsKind.Pipes },
+        new() { Tamil = "தையல்கடை",           Board = new Color("f0d3dd"), Ink = new Color("7a1d3d"), Backlit = false, Goods = GoodsKind.Cloth },
+        new() { Tamil = "மருந்தகம்",          Board = new Color("f7f7f2"), Ink = new Color("0f7a3d"), Backlit = true,  Goods = GoodsKind.Bottles },
+        new() { Tamil = "சாப்பாட்டு ஹோட்டல்",  Board = new Color("e8b52a"), Ink = new Color("9d1a12"), Backlit = true,  Goods = GoodsKind.Trays },
+        new() { Tamil = "சலூன்",              Board = new Color("12457a"), Ink = new Color("f6f6f2"), Backlit = false, Goods = GoodsKind.Bottles },
+        new() { Tamil = "தங்க நகைகள்",        Board = new Color("6b1113"), Ink = new Color("f0cf6a"), Backlit = true,  Goods = GoodsKind.Case },
+        new() { Tamil = "ஏடிஎம்",             Board = new Color("10233d"), Ink = new Color("ffffff"), Backlit = true,  Goods = GoodsKind.None },
     };
 
     private static readonly Color[] CrateColours =
@@ -60,6 +70,7 @@ public partial class CityShops : Node3D
         LoadWalls();
         LoadWalks();
         BuildShops();
+        BuildParts();
         GD.Print($"OWSSHOPS shops={ShopCount} open={OpenCount} shuttered={ClosedCount} backlit={BacklitCount} " +
                  $"kinds={Kinds.Length} font={(_font != null ? "NotoSansTamil-Bold" : "MISSING")}");
     }
@@ -180,6 +191,9 @@ public partial class CityShops : Node3D
                 BoardPositions.Add(new Vector3(boardAt.X, y + 3.05f, boardAt.Y));
                 BoardFaces.Add(new Vector3(faceDir.X, 0f, faceDir.Y));
                 BoardWidths.Add(width);
+                if (open)
+                    OpenFronts.Add((new Vector3(boardAt.X, y, boardAt.Y), new Vector3(faceDir.X, 0f, faceDir.Y),
+                                    new Vector3(along.X, 0f, along.Y), width));
                 ShopCount++;
                 if (kind.Backlit) BacklitCount++;
                 if (open) OpenCount++; else ClosedCount++;
@@ -187,10 +201,76 @@ public partial class CityShops : Node3D
         }
     }
 
+    // ---- instanced street parts: one unit mesh per shape, one MultiMesh per shape + colour ----
+
+    private static readonly Dictionary<string, PrimitiveMesh> Shapes = new();
+
+    private static PrimitiveMesh UnitShape(string shape)
+    {
+        if (Shapes.TryGetValue(shape, out var cached)) return cached;
+        PrimitiveMesh mesh = shape switch
+        {
+            "cyl" => new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.5f, Height = 1f, RadialSegments = 10, Rings = 1 },
+            "cone" => new CylinderMesh { TopRadius = 0.1f, BottomRadius = 0.5f, Height = 1f, RadialSegments = 10, Rings = 1 },
+            "sph" => new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 8, Rings = 5 },
+            _ => new BoxMesh { Size = Vector3.One },
+        };
+        Shapes[shape] = mesh;
+        return mesh;
+    }
+
+    private readonly Dictionary<string, (string shape, Color col, string finish, List<Transform3D> xf)> _parts = new();
+
+    /// <summary>One instance of a street part. The size is carried in the transform's scale, so a thousand
+    /// crates, slats and sacks of the same colour cost one draw call between them.</summary>
+    private void Part(string shape, Color col, Transform3D shop, Vector3 localPos, Vector3 size,
+                      Vector3 euler = default, string finish = "matt")
+    {
+        string key = shape + "|" + col.ToHtml() + "|" + finish;
+        if (!_parts.TryGetValue(key, out var group))
+        {
+            group = (shape, col, finish, new List<Transform3D>());
+            _parts[key] = group;
+        }
+        var basis = shop.Basis * Basis.FromEuler(euler).Scaled(size);
+        group.xf.Add(new Transform3D(basis, shop * localPos));
+    }
+
+    private void BuildParts()
+    {
+        int groups = 0, instances = 0;
+        foreach (var kv in _parts)
+        {
+            var group = kv.Value;
+            if (group.xf.Count == 0) continue;
+            var mm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                Mesh = UnitShape(group.shape),
+                InstanceCount = group.xf.Count,
+            };
+            for (int i = 0; i < group.xf.Count; i++) mm.SetInstanceTransform(i, group.xf[i]);
+            bool metal = group.finish == "metal";
+            var mat = new StandardMaterial3D
+            {
+                AlbedoColor = group.col,
+                Roughness = metal ? 0.45f : 0.88f,
+                Metallic = metal ? 0.35f : 0f,
+            };
+            AddChild(new MultiMeshInstance3D { Name = $"Parts{groups}", Multimesh = mm, MaterialOverride = mat });
+            groups++;
+            instances += group.xf.Count;
+        }
+        PartGroups = groups;
+        PartInstances = instances;
+        GD.Print($"OWSSHOPS parts groups={groups} instances={instances}");
+    }
+
     private void BuildFront(Kind kind, Vector3 at, Vector3 face, Vector3 along, float width, bool open, int noise)
     {
         var root = new Node3D { Name = $"Shop{ShopCount}", Position = at, Rotation = new Vector3(0f, Mathf.Atan2(face.X, face.Z), 0f) };
         AddChild(root);
+        var shop = root.Transform;
         float shopWidth = width + 0.6f;
         // the board, painted or lit from inside
         var boardMat = new StandardMaterial3D
@@ -240,61 +320,155 @@ public partial class CityShops : Node3D
         });
         // the shopfront itself, under the board
         float openingWidth = shopWidth - 0.5f, openingHeight = 2.5f;
+        var inside = new Color("14171b");
+        Part("box", inside, shop, new Vector3(0f, 1.35f, -0.05f), new Vector3(openingWidth, openingHeight, 0.08f));
         if (open)
-        {
-            var inside = new StandardMaterial3D { AlbedoColor = new Color("14171b"), Roughness = 1f };
-            root.AddChild(new MeshInstance3D
-            {
-                Mesh = new BoxMesh { Size = new Vector3(openingWidth, openingHeight, 0.08f) },
-                MaterialOverride = inside,
-                Position = new Vector3(0f, 1.35f, -0.05f),
-            });
-            // goods stacked at the door
-            int crates = 2 + noise % 3;
-            for (int i = 0; i < crates; i++)
-            {
-                float cw = 0.45f + (noise >> (i + 2)) % 3 * 0.12f;
-                float cx = -openingWidth * 0.5f + 0.45f + i * (openingWidth - 0.9f) / Mathf.Max(1, crates - 1);
-                var crate = new MeshInstance3D
-                {
-                    Mesh = new BoxMesh { Size = new Vector3(cw, cw * 0.8f, cw * 0.9f) },
-                    MaterialOverride = new StandardMaterial3D { AlbedoColor = CrateColours[(noise + i) % CrateColours.Length], Roughness = 0.9f },
-                    Position = new Vector3(cx, cw * 0.4f + 0.12f, 0.32f),
-                };
-                root.AddChild(crate);
-            }
-        }
+            Goods(kind, shop, openingWidth, noise);
         else
-        {
-            // a closed roller shutter, ribbed, with its box above
-            var shutterMat = new StandardMaterial3D { AlbedoColor = new Color("8f9499"), Roughness = 0.55f, Metallic = 0.35f };
-            root.AddChild(new MeshInstance3D
-            {
-                Mesh = new BoxMesh { Size = new Vector3(openingWidth, openingHeight, 0.06f) },
-                MaterialOverride = shutterMat,
-                Position = new Vector3(0f, 1.35f, 0.02f),
-            });
-            var ribMat = new StandardMaterial3D { AlbedoColor = new Color("767b80"), Roughness = 0.6f, Metallic = 0.3f };
-            for (int i = 0; i < 9; i++)
-                root.AddChild(new MeshInstance3D
-                {
-                    Mesh = new BoxMesh { Size = new Vector3(openingWidth, 0.05f, 0.05f) },
-                    MaterialOverride = ribMat,
-                    Position = new Vector3(0f, 0.25f + i * 0.27f, 0.06f),
-                });
-            root.AddChild(new MeshInstance3D
-            {
-                Mesh = new BoxMesh { Size = new Vector3(openingWidth + 0.2f, 0.28f, 0.16f) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("3b4046"), Roughness = 0.7f },
-                Position = new Vector3(0f, 2.68f, 0.06f),
-            });
-        }
+            Shutter(shop, openingWidth, openingHeight);
         // the step at the kerb, so the shop sits on the pavement rather than floating on the wall
-        root.AddChild(new MeshInstance3D
+        Part("box", new Color("9a9a94"), shop, new Vector3(0f, 0.08f, 0.45f), new Vector3(shopWidth + 0.2f, 0.16f, 0.85f));
+    }
+
+    /// <summary>A closed front: a steel panel ribbed with a lit slat over a dark groove, a bottom rail, side
+    /// guides and the box the shutter rolls into, so it reads as shut rather than as a blank wall.</summary>
+    private void Shutter(Transform3D shop, float w, float h)
+    {
+        Part("box", new Color("8b9197"), shop, new Vector3(0f, 1.35f, 0.02f), new Vector3(w, h, 0.06f), default, "metal");
+        for (int i = 0; i < 10; i++)
         {
-            Mesh = new BoxMesh { Size = new Vector3(shopWidth + 0.2f, 0.16f, 0.85f) },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("9a9a94"), Roughness = 0.9f },
-            Position = new Vector3(0f, 0.08f, 0.45f),
-        });
+            float y = 0.24f + i * 0.245f;
+            Part("box", new Color("aab1b7"), shop, new Vector3(0f, y, 0.058f), new Vector3(w - 0.03f, 0.075f, 0.03f), default, "metal");
+            Part("box", new Color("565c62"), shop, new Vector3(0f, y + 0.12f, 0.05f), new Vector3(w - 0.03f, 0.05f, 0.02f));
+        }
+        Part("box", new Color("4a5056"), shop, new Vector3(0f, 0.1f, 0.06f), new Vector3(w, 0.13f, 0.09f), default, "metal");
+        Part("box", new Color("3b4046"), shop, new Vector3(0f, 2.66f, 0.06f), new Vector3(w + 0.2f, 0.28f, 0.18f), default, "metal");
+        foreach (float side in new[] { -1f, 1f })
+            Part("box", new Color("4a5056"), shop, new Vector3(side * (w * 0.5f - 0.02f), 1.35f, 0.06f), new Vector3(0.07f, h, 0.1f), default, "metal");
+    }
+
+    /// <summary>The goods on the step, chosen by what the shop sells.</summary>
+    private void Goods(Kind kind, Transform3D shop, float w, int noise)
+    {
+        float y0 = 0.16f, z = 0.5f;
+        float half = Mathf.Max(0.22f, w * 0.5f - 0.42f);
+        switch (kind.Goods)
+        {
+            case GoodsKind.Trays:
+                Trays(shop, new Vector3(-half, y0, z));
+                Carton(shop, new Vector3(half, y0, z));
+                break;
+            case GoodsKind.Fruit:
+                FruitCrate(shop, new Vector3(-half, y0, z), noise);
+                Sack(shop, new Vector3(half, y0, z));
+                break;
+            case GoodsKind.Sack:
+                Sack(shop, new Vector3(-half, y0, z));
+                Sack(shop, new Vector3(0f, y0, z + 0.06f));
+                Carton(shop, new Vector3(half, y0, z));
+                break;
+            case GoodsKind.Packets:
+                PacketRow(shop, new Vector3(0f, y0, z), noise);
+                break;
+            case GoodsKind.Pipes:
+                Pipes(shop, new Vector3(0f, y0, z));
+                Carton(shop, new Vector3(half, y0, z));
+                break;
+            case GoodsKind.Cloth:
+                ClothRolls(shop, new Vector3(0f, y0, z), noise);
+                break;
+            case GoodsKind.Bottles:
+                Bottles(shop, new Vector3(0f, y0, z), noise);
+                break;
+            case GoodsKind.Case:
+                GlassCase(shop, new Vector3(0f, y0, z));
+                PacketRow(shop, new Vector3(-half, y0, z), noise);
+                break;
+        }
+    }
+
+    /// <summary>A stack of flat bread trays with a few buns on the top one.</summary>
+    private void Trays(Transform3D shop, Vector3 at)
+    {
+        for (int i = 0; i < 5; i++)
+            Part("box", new Color("b6bbc0"), shop, at + new Vector3(0f, 0.03f + i * 0.055f, 0f),
+                 new Vector3(0.66f, 0.05f, 0.46f), default, "metal");
+        for (int i = 0; i < 4; i++)
+            Part("sph", new Color("c98b4b"), shop, at + new Vector3(-0.21f + i * 0.14f, 0.33f, 0.02f),
+                 new Vector3(0.13f, 0.1f, 0.13f));
+    }
+
+    private void Carton(Transform3D shop, Vector3 at)
+    {
+        Part("box", new Color("b98b52"), shop, at + new Vector3(0f, 0.18f, 0f), new Vector3(0.46f, 0.36f, 0.4f));
+        Part("box", new Color("e4d6b8"), shop, at + new Vector3(0f, 0.365f, 0f), new Vector3(0.47f, 0.02f, 0.09f));
+    }
+
+    /// <summary>A jute sack, full and tied at the neck.</summary>
+    private void Sack(Transform3D shop, Vector3 at)
+    {
+        var jute = new Color("c2a878");
+        Part("cyl", jute, shop, at + new Vector3(0f, 0.24f, 0f), new Vector3(0.38f, 0.48f, 0.38f));
+        Part("cone", jute, shop, at + new Vector3(0f, 0.53f, 0f), new Vector3(0.26f, 0.14f, 0.26f));
+        Part("box", new Color("9c8558"), shop, at + new Vector3(0f, 0.6f, 0f), new Vector3(0.07f, 0.03f, 0.07f));
+    }
+
+    /// <summary>A crate of round fruit heaped above the rim.</summary>
+    private void FruitCrate(Transform3D shop, Vector3 at, int noise)
+    {
+        var wood = CrateColours[noise % CrateColours.Length];
+        Part("box", wood, shop, at + new Vector3(0f, 0.17f, 0f), new Vector3(0.54f, 0.34f, 0.44f));
+        Part("box", wood.Lerp(Colors.Black, 0.25f), shop, at + new Vector3(0f, 0.34f, 0f), new Vector3(0.56f, 0.03f, 0.46f));
+        var fruit = noise % 3 == 0 ? new Color("d8452c") : noise % 3 == 1 ? new Color("e8c22a") : new Color("5e8f2e");
+        for (int i = 0; i < 6; i++)
+        {
+            float x = -0.16f + (i % 3) * 0.16f, zz = -0.09f + (i / 3) * 0.18f;
+            Part("sph", fruit, shop, at + new Vector3(x, 0.4f, zz), new Vector3(0.14f, 0.14f, 0.14f));
+        }
+    }
+
+    /// <summary>A rack of standing packets, the way a mobile or provision shop stacks its stock.</summary>
+    private void PacketRow(Transform3D shop, Vector3 at, int noise)
+    {
+        Part("box", new Color("6d5238"), shop, at + new Vector3(0f, 0.36f, 0f), new Vector3(0.9f, 0.05f, 0.3f));
+        var cols = new[] { new Color("d33b2f"), new Color("2f6fb3"), new Color("e0b52c"), new Color("3f8a45") };
+        for (int i = 0; i < 6; i++)
+            Part("box", cols[(noise + i) % cols.Length], shop, at + new Vector3(-0.35f + i * 0.14f, 0.49f, 0f),
+                 new Vector3(0.11f, 0.22f, 0.05f));
+    }
+
+    /// <summary>A bundle of pipe lengths lying across the step.</summary>
+    private void Pipes(Transform3D shop, Vector3 at)
+    {
+        var steel = new Color("9aa0a6");
+        for (int i = 0; i < 3; i++)
+            Part("cyl", steel, shop, at + new Vector3(0f, 0.13f + i * 0.11f, 0f), new Vector3(0.1f, 0.92f, 0.1f),
+                 new Vector3(0f, 0f, Mathf.Pi * 0.5f), "metal");
+    }
+
+    /// <summary>Bolts of cloth standing on end, the tailor's stock.</summary>
+    private void ClothRolls(Transform3D shop, Vector3 at, int noise)
+    {
+        var cols = new[] { new Color("b8323a"), new Color("2f6f4f"), new Color("c9a227"), new Color("2b4f8a") };
+        for (int i = 0; i < 4; i++)
+            Part("cyl", cols[(noise + i) % cols.Length], shop,
+                 at + new Vector3(-0.27f + i * 0.18f, 0.14f + (i % 2) * 0.2f, 0f),
+                 new Vector3(0.13f, 0.86f, 0.13f), new Vector3(0f, 0f, Mathf.Pi * 0.5f));
+    }
+
+    /// <summary>A row of medicine or lotion bottles on the step.</summary>
+    private void Bottles(Transform3D shop, Vector3 at, int noise)
+    {
+        var cols = new[] { new Color("d9d2b6"), new Color("8a5b2a"), new Color("b23a2c"), new Color("e8e3d0") };
+        for (int i = 0; i < 5; i++)
+            Part("cyl", cols[(noise + i) % cols.Length], shop, at + new Vector3(-0.3f + i * 0.15f, 0.13f, 0f),
+                 new Vector3(0.09f, 0.26f, 0.09f));
+    }
+
+    /// <summary>A lit glass display case, for the jeweller.</summary>
+    private void GlassCase(Transform3D shop, Vector3 at)
+    {
+        Part("box", new Color("3a3f46"), shop, at + new Vector3(0f, 0.2f, 0f), new Vector3(0.8f, 0.4f, 0.4f));
+        Part("box", new Color("bcd3dd"), shop, at + new Vector3(0f, 0.44f, 0f), new Vector3(0.82f, 0.1f, 0.42f));
     }
 }
