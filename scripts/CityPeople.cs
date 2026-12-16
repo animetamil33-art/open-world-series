@@ -22,6 +22,7 @@ public partial class CityPeople : Node3D
         public MeshInstance3D Head; public float Wait; public float Phase;
         public Vector3 Pos;
         public bool Pinned; public Vector2 Pin;
+        public float YOffset;
     }
 
     private readonly List<Walk> _walks = new();
@@ -40,6 +41,7 @@ public partial class CityPeople : Node3D
     {
         LoadWalks();
         SpawnPeople(44);
+        SpawnStreetLife();
         GD.Print($"OWSPEOPLE walks={_walks.Count} walkMetres={WalkMetres:F0}m people={_people.Count} trisPerPerson={PerPersonTriangles} peopleTris={TriangleCount}");
     }
 
@@ -251,6 +253,56 @@ public partial class CityPeople : Node3D
         TriangleCount = _people.Count * PerPersonTriangles;
     }
 
+    /// <summary>People standing about and a couple sitting on a shopfront step, so the pavement is a street
+    /// rather than a treadmill of walkers.</summary>
+    private void SpawnStreetLife()
+    {
+        int standing = 0;
+        for (int i = 3; i < _walks.Count && standing < 16; i += 17)
+        {
+            var w = _walks[i];
+            var at = Sample(w, w.Len * 0.5f, out var dir);
+            if (at.Length() > 480f) continue;
+            var person = new Person { Walk = i, Speed = 0f, Pinned = true, Pin = at, Phase = i * 2.3f };
+            BuildBody(person, 100 + standing);
+            person.Body.Rotation = new Vector3(0f, Mathf.Atan2(dir.X, dir.Y) + (standing % 3 - 1) * 1.1f, 0f);
+            _people.Add(person);
+            standing++;
+        }
+        int couples = 0;
+        for (int i = 9; i < _walks.Count && couples < 3; i += 31)
+        {
+            var w = _walks[i];
+            var at = Sample(w, w.Len * 0.42f, out var dir);
+            if (at.Length() > 420f) continue;
+            var across = new Vector2(dir.Y, -dir.X);
+            var stepAt = at + across * 1.5f;
+            var step = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(1.9f, 0.42f, 0.55f) },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("8d8578"), Roughness = 0.9f },
+                Position = new Vector3(stepAt.X, MapImport.HeightAt(stepAt.X, stepAt.Y) + 0.21f, stepAt.Y),
+                Rotation = new Vector3(0f, Mathf.Atan2(dir.X, dir.Y), 0f),
+            };
+            AddChild(step);
+            for (int k = 0; k < 2; k++)
+            {
+                var pin = stepAt - across * (k == 0 ? 0.42f : -0.42f) * -1f;
+                var p = new Person { Speed = 0f, Pinned = true, Pin = pin, Phase = 5f * k, YOffset = 0.42f - 0.78f };
+                BuildBody(p, 200 + couples * 2 + k);
+                p.Body.Rotation = new Vector3(0f, Mathf.Atan2(across.X, across.Y), 0f);
+                foreach (var leg in p.Legs)
+                {
+                    leg.RotationDegrees = new Vector3(-82f, 0f, 0f);
+                    leg.Position = new Vector3(leg.Position.X, leg.Position.Y + 0.33f, leg.Position.Z + 0.28f);
+                }
+                _people.Add(p);
+            }
+            couples++;
+        }
+        GD.Print($"OWSPEOPLE streetlife standing={standing} sittingCouples={couples} total={_people.Count}");
+    }
+
     private void BuildBody(Person p, int index)
     {
         var root = new Node3D { Name = $"Person{index}" };
@@ -296,7 +348,7 @@ public partial class CityPeople : Node3D
             {
                 float py = MapImport.HeightAt(p.Pin.X, p.Pin.Y);
                 p.Pos = new Vector3(p.Pin.X, py, p.Pin.Y);
-                p.Body.Position = p.Pos;
+                p.Body.Position = p.Pos + new Vector3(0f, p.YOffset, 0f);
                 continue;
             }
             var w = _walks[p.Walk];

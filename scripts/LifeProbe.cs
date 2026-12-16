@@ -3,88 +3,91 @@ using System;
 
 namespace OpenWorldSeries;
 
-/// <summary>--owslife: horns and signals. Counts the junctions, the horns actually fired and the voices sounding,
-/// then photographs an auto waiting at a red light with whoever is on the crossing.</summary>
+/// <summary>--owslife: a two minute window on the street. Counts the horns that actually sounded and what caused
+/// each one, then sets the camera on a junction that is red and waits for an auto held there with someone on the
+/// crossing before it takes the picture.</summary>
 public partial class LifeProbe : Node
 {
     public OpenWorldSeries.Main Game;
     private int _f;
-    private int _shot;
+    private double _t;
+    private bool _staged;
+    private Vector3 _junction;
+    private int _shots;
+    private int _waited;
 
     public override void _Process(double delta)
     {
         _f++;
+        _t += delta;
         var signals = Game.GetNodeOrNull<CitySignals>("CitySignals");
         var horns = Game.GetNodeOrNull<CityHorns>("CityHorns");
         var traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
         var people = Game.GetNodeOrNull<CityPeople>("CityPeople");
-        if (_f == 20 || _f == 60 || _f == 100)
+
+        if (_f % 30 == 0 && _t < 130)
+            GD.Print($"OWSLIFE t={_t:F0}s honks={horns?.HonksFired} far={horns?.SuppressedFar} rate={horns?.SuppressedRate} red={horns?.HonkRedLight} held={horns?.HonkHeldUp} " +
+                     $"bike={horns?.HonkBike} busy={horns?.HonkBusy} suppressed={horns?.HonksSuppressed} " +
+                     $"signals={signals?.SignalCount} redNow={signals?.RedCount()} redsAhead={traffic?.RedsAheadCount()} people={people?.PersonCount}");
+
+        // counting run: stop when the window is full
+        if (_t >= 120 && !_staged)
         {
-            int near70 = 0, near150 = 0;
-            if (traffic != null)
-                for (int i = 0; i < 14; i++)
-                {
-                    if (!traffic.NearestOfKind(CityTraffic.KindRickshaw, Game.PlayerNode.Position, out var w, out _)) break;
-                    float d = w.DistanceTo(Game.PlayerNode.Position);
-                    if (d < 70f) near70++;
-                    if (d < 150f) near150++;
-                    break;
-                }
-            if (traffic != null)
-            {
-                float nd = traffic.NearestDistance(Game.PlayerNode.Position, out var nw);
-                GD.Print($"OWSLIFE nearestdist={nd:F1}m at=({nw.X:F0},{nw.Z:F0})");
-            }
+            GD.Print($"OWSLIFE WINDOW citySeconds={_t:F1} honks={horns?.HonksFired} red={horns?.HonkRedLight} held={horns?.HonkHeldUp} " +
+                     $"bike={horns?.HonkBike} busy={horns?.HonkBusy} suppressedFar={horns?.SuppressedFar} suppressedRate={horns?.SuppressedRate} " +
+                     $"honksPerMinute={(horns != null ? horns.HonksFired / _t * 60.0 : 0):F1} frames={_f}");
+            GetTree().Quit();
         }
-        if (_f == 20 || _f == 60 || _f == 100)
-            GD.Print($"OWSLIFE f={_f} signals={signals?.SignalCount} red={signals?.RedCount()} honks={horns?.HonksFired} " +
-                     $"voices={horns?.VoiceCount} stream='{horns?.StreamInfo}' people={people?.PersonCount} traffic={traffic?.CarCount}");
-        if (_f == 30 && horns != null)
+        // stage the photograph at the nearest junction that is red right now
+        if (!_staged && _t > 25 && signals != null && System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslifeshot") >= 0)
         {
-            var p = Game.PlayerNode;
-            var ahead = p.Position - new Vector3(0f, 0f, 6f);
-            horns.Honk(ahead, 1f);
-            GD.Print($"OWSLIFE forced honk at player, honks={horns.HonksFired}");
-        }
-        if (_f == 34 && horns != null)
-        {
-            int sounding = horns.PlayingVoices(out var at);
-            GD.Print($"OWSLIFE after forced honk sounding={sounding} total={horns.HonksFired} driver={AudioServer.GetDriverName()}");
-        }
-        if (_f == 104)
-        {
-            Vector3 at = Vector3.Zero;
-            int playing = horns != null ? horns.PlayingVoices(out at) : 0;
-            GD.Print($"OWSLIFE sounding={playing} at=({at.X:F1},{at.Z:F1}) honksTotal={horns?.HonksFired}");
-            // the auto nearest a junction, for the photograph
-            Vector3 best = Vector3.Zero; bool found = false; float bestScore = 1e9f;
-            if (traffic != null && signals != null)
+            if (signals.NearestRed(Game.PlayerNode.Position, out var junction, out var crossing))
             {
-                for (int i = 0; i < 14; i++)
-                {
-                    if (!traffic.NearestOfKind(CityTraffic.KindRickshaw, Game.PlayerNode.Position, out var where, out var facing)) break;
-                    if (!found) { best = where; found = true; }
-                    break;
-                }
-            }
-            if (found)
-            {
+                _staged = true;
+                _junction = junction;
                 var p = Game.PlayerNode;
-                var side = new Vector3(1f, 0f, 0.35f).Normalized();
-                var stand = best + side * 7.5f;
+                var dir = (p.Position - junction);
+                dir.Y = 0f;
+                if (dir.Length() < 1f) dir = new Vector3(1f, 0f, 0f);
+                dir = dir.Normalized();
+                var stand = junction + dir * 20f;
                 p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
-                var look = best + new Vector3(0f, 0.8f, 0f) - p.Position;
+                var look = junction + new Vector3(0f, 3.2f, 0f) - p.Position;
                 p.Yaw = Mathf.Atan2(-look.X, -look.Z);
                 p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
-                GD.Print($"OWSLIFE shot stand=({p.Position.X:F1},{p.Position.Z:F1}) auto=({best.X:F1},{best.Z:F1})");
+                GD.Print($"OWSLIFE staged junction=({junction.X:F1},{junction.Z:F1}) stand=({p.Position.X:F1},{p.Position.Z:F1}) " +
+                         $"distance={p.Position.DistanceTo(junction):F1}m crossing=({crossing.X:F1},{crossing.Y:F1})");
             }
         }
-        if (_f == 108 || _f == 116 || _f == 124)
+        if (_staged && _t > 25)
         {
-            using var im = Game.GetViewport().GetTexture().GetImage();
-            im.SavePng($"/downloads/city-life-{++_shot}.png");
-            GD.Print($"OWSLIFE saved /downloads/city-life-{_shot}.png");
+            _waited++;
+            if (_waited % 8 == 0 || _waited == 1)
+            {
+                float slow = traffic != null ? traffic.SlowestRickshawNear(_junction, 24f, out var autoAt) : 99f;
+                float person = people != null ? people.NearestPersonDistance(_junction) : 99f;
+                GD.Print($"OWSLIFE wait t={_t:F0}s slowestAuto={slow:F2}m/s personNearJunction={person:F1}m shots={_shots}");
+                if (slow < 1.5f && person < 9f && _shots == 0)
+                {
+                    Shot("redauto");
+                    _shots = 1;
+                }
+            }
+            if (_waited == 30 && _shots == 0)
+            {
+                GD.Print("OWSLIFE no auto-and-crossing moment inside the window, taking the junction as it stands");
+                Shot("redauto");
+                _shots = 1;
+            }
+            if (_waited == 40) GetTree().Quit();
         }
-        if (_f > 130) GetTree().Quit();
+        if (_t > 200) GetTree().Quit();
+    }
+
+    private void Shot(string name)
+    {
+        using var im = Game.GetViewport().GetTexture().GetImage();
+        im.SavePng("/downloads/city-life-" + name + ".png");
+        GD.Print($"OWSLIFE saved /downloads/city-life-{name}.png");
     }
 }

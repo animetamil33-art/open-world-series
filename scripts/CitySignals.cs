@@ -23,7 +23,7 @@ public partial class CitySignals : Node3D
     private const float CycleSeconds = 18f;
     private const float GreenSeconds = 9f;
     private const float AmberSeconds = 2f;
-    private const int MaxSignals = 36;
+    private const int MaxSignals = 40;
 
     private static readonly Color LitRed = new("ff3b30");
     private static readonly Color LitAmber = new("ffb300");
@@ -36,8 +36,35 @@ public partial class CitySignals : Node3D
         GD.Print($"OWSSIGNALS signals={SignalCount} cycle={CycleSeconds:F0}s green={GreenSeconds:F0}s amber={AmberSeconds:F0}s red={CycleSeconds - GreenSeconds - AmberSeconds:F0}s");
     }
 
+    /// <summary>Points along the traffic loops, so a junction is only signalled where the autos actually drive.</summary>
+    private readonly List<Vector2> _routePoints = new();
+
+    private void LoadRoutePoints()
+    {
+        var text = FileAccess.GetFileAsString("res://assets/city/traffic.json");
+        if (string.IsNullOrEmpty(text)) return;
+        var json = Json.ParseString(text).AsGodotDictionary();
+        foreach (var r in json["routes"].AsGodotArray())
+        {
+            var arr = r.AsGodotArray();
+            for (int i = 1; i < arr.Count; i += 2)
+            {
+                var v = arr[i].AsGodotArray();
+                _routePoints.Add(new Vector2((float)v[0].AsDouble(), (float)v[1].AsDouble()));
+            }
+        }
+    }
+
+    private bool OnARoute(Vector2 p, float within)
+    {
+        if (_routePoints.Count == 0) return true;
+        foreach (var q in _routePoints) if (q.DistanceTo(p) <= within) return true;
+        return false;
+    }
+
     private void BuildSignals()
     {
+        LoadRoutePoints();
         var text = FileAccess.GetFileAsString("res://assets/city/people.json");
         if (string.IsNullOrEmpty(text)) return;
         var json = Json.ParseString(text).AsGodotDictionary();
@@ -47,7 +74,7 @@ public partial class CitySignals : Node3D
         var poleMat = new StandardMaterial3D { AlbedoColor = new Color("2c3238"), Roughness = 0.7f };
         var boxMesh = new BoxMesh { Size = new Vector3(0.34f, 0.95f, 0.26f) };
         var boxMat = new StandardMaterial3D { AlbedoColor = new Color("14181b"), Roughness = 0.8f };
-        var lampMesh = new SphereMesh { Radius = 0.09f, Height = 0.18f, RadialSegments = 10, Rings = 6 };
+        var lampMesh = new CylinderMesh { TopRadius = 0.17f, BottomRadius = 0.17f, Height = 0.06f, RadialSegments = 14 };
         int index = 0;
         foreach (var c in json["crossings"].AsGodotArray())
         {
@@ -62,7 +89,8 @@ public partial class CitySignals : Node3D
             var v1 = arr[at].AsGodotArray();
             var p = new Vector2((float)v0[0].AsDouble(), (float)v0[1].AsDouble());
             var q = new Vector2((float)v1[0].AsDouble(), (float)v1[1].AsDouble());
-            if (p.Length() > 520f) continue;
+            if (p.Length() > 560f) continue;
+            if (!OnARoute(p, 11f)) continue;      // only where the vehicles drive, or the light is decoration
             var across = (q - p).Normalized();
             if (across.LengthSquared() < 0.5f) continue;
             // the pole stands at the kerb end of the crossing, so it reads as a signal for that stripe
@@ -83,9 +111,16 @@ public partial class CitySignals : Node3D
         }
     }
 
-    private static MeshInstance3D Lamp(Node3D parent, SphereMesh mesh, Vector3 at)
+    private static MeshInstance3D Lamp(Node3D parent, CylinderMesh mesh, Vector3 at)
     {
-        var lamp = new MeshInstance3D { Mesh = mesh, Position = at, MaterialOverride = new StandardMaterial3D { AlbedoColor = DarkLamp } };
+        // a flat lens facing the road, drawn unshaded so its colour reads at twenty metres instead of picking up the sky
+        var lamp = new MeshInstance3D
+        {
+            Mesh = mesh,
+            Position = at,
+            RotationDegrees = new Vector3(90f, 0f, 0f),
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = DarkLamp, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+        };
         parent.AddChild(lamp);
         return lamp;
     }
@@ -106,12 +141,14 @@ public partial class CitySignals : Node3D
     private static void Paint(MeshInstance3D lamp, Color colour)
     {
         if (lamp.MaterialOverride is StandardMaterial3D mat && mat.AlbedoColor == colour) return;
+        bool lit = colour != DarkLamp;
         lamp.MaterialOverride = new StandardMaterial3D
         {
-            AlbedoColor = colour,
-            EmissionEnabled = colour != DarkLamp,
+            AlbedoColor = lit ? colour : DarkLamp,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            EmissionEnabled = lit,
             Emission = colour,
-            EmissionEnergyMultiplier = 1.6f,
+            EmissionEnergyMultiplier = lit ? 2.6f : 0f,
         };
     }
 
@@ -126,9 +163,25 @@ public partial class CitySignals : Node3D
             float ahead = to.Dot(dir);
             if (ahead <= 0.2f || ahead > reach) continue;
             float side = Mathf.Abs(to.X * dir.Y - to.Y * dir.X);
-            if (side < 8.5f) return true;
+            if (side < 10f) return true;
         }
         return false;
+    }
+
+    /// <summary>Probe: the junction nearest a point and whether it is red, with the crossing point.</summary>
+    public bool NearestRed(Vector3 at, out Vector3 where, out Vector2 crossing)
+    {
+        where = Vector3.Zero; crossing = Vector2.Zero;
+        float best = 1e9f; bool found = false;
+        foreach (var s in _signals)
+        {
+            if ((float)((_t + s.Offset) % CycleSeconds) < GreenSeconds + AmberSeconds) continue;
+            var p = new Vector3(s.P.X, MapImport.HeightAt(s.P.X, s.P.Y), s.P.Y);
+            float d = p.DistanceTo(at);
+            if (d >= best) continue;
+            best = d; where = p; crossing = s.P; found = true;
+        }
+        return found;
     }
 
     /// <summary>Probe: how many junctions are red at this moment.</summary>

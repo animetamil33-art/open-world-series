@@ -298,7 +298,8 @@ public partial class CityTraffic : Node3D
                 if (_horns == null) _horns = Game?.GetNodeOrNull<CityHorns>("CityHorns");
                 if (_horns != null)
                 {
-                    bool heldUp = car.Speed < 0.7f && gap < 14f;
+                    // standing still in traffic at all: held up behind something, or waiting at a red light
+                    bool heldUp = car.Speed < 0.8f;
                     bool passingBike = false;
                     if (!heldUp)
                         foreach (var other in _cars)
@@ -313,14 +314,15 @@ public partial class CityTraffic : Node3D
                         int near = 0;
                         foreach (var other in _cars)
                             if (!ReferenceEquals(other, car) && other.Pos.DistanceTo(car.Pos) < 25f) near++;
-                        busy = near >= 1 && GD.Randf() < 0.01f;
+                        busy = near >= 1 && GD.Randf() < 0.02f;
                     }
                     // waiting at a red light is the other place an auto sounds its horn here
-                    bool atRed = !heldUp && !passingBike && car.Speed < 1.2f && _signals != null && _signals.RedAhead(at, dir);
+                    bool atRed = !heldUp && !passingBike && car.Speed < 1.5f && _signals != null && _signals.RedAhead(at, dir, 14f);
                     if (heldUp || passingBike || busy || atRed)
                     {
-                        _horns.Honk(car.Pos, 0.94f + 0.12f * Mathf.Abs(Mathf.Sin(car.S * 0.37f)));
-                        car.HonkCool = heldUp ? 5f : passingBike ? 9f : atRed ? 7f : 11f;
+                        string cause = atRed ? "red" : heldUp ? "held" : passingBike ? "bike" : "busy";
+                        _horns.Honk(car.Pos, 0.94f + 0.12f * Mathf.Abs(Mathf.Sin(car.S * 0.37f)), cause);
+                        car.HonkCool = atRed ? 6f : heldUp ? 5f : passingBike ? 9f : 11f;
                     }
                 }
             }
@@ -395,6 +397,34 @@ public partial class CityTraffic : Node3D
             best = d; where = car.Pos; facing = -car.Body.GlobalTransform.Basis.Z; found = true;
         }
         return found;
+    }
+
+    /// <summary>Probe: how many vehicles currently have a red light close ahead on their own lane.</summary>
+    public int RedsAheadCount()
+    {
+        if (_signals == null) return 0;
+        int n = 0;
+        foreach (var car in _cars)
+        {
+            if (car.Kind == KindBike) continue;
+            var route = _routes[car.Route];
+            var at = Sample(route, car.S, out var dir);
+            if (_signals.RedAhead(at, dir, 14f)) n++;
+        }
+        return n;
+    }
+
+    /// <summary>Slowest rickshaw within a radius, for the probe: an auto waiting at a red light.</summary>
+    public float SlowestRickshawNear(Vector3 at, float radius, out Vector3 where)
+    {
+        float best = 1e9f; where = Vector3.Zero;
+        foreach (var car in _cars)
+        {
+            if (car.Kind != KindRickshaw) continue;
+            if (car.Pos.DistanceTo(at) > radius) continue;
+            if (car.Speed < best) { best = car.Speed; where = car.Pos; }
+        }
+        return best;
     }
 
     /// <summary>Nearest traffic car to a point, for the probe.</summary>

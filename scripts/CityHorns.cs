@@ -11,13 +11,20 @@ public partial class CityHorns : Node3D
 {
     public OpenWorldSeries.Main Game;
     public int HonksFired { get; private set; }
+    public int HonkRedLight { get; private set; }
+    public int HonkHeldUp { get; private set; }
+    public int HonkBike { get; private set; }
+    public int HonkBusy { get; private set; }
+    public int HonksSuppressed { get; private set; }
+    public int SuppressedFar { get; private set; }
+    public int SuppressedRate { get; private set; }
     public int VoiceCount => _voices.Count;
     public string StreamInfo { get; private set; } = "none";
 
     private readonly List<AudioStreamPlayer3D> _voices = new();
     private readonly List<double> _recent = new();
     private const int MaxPerTwoSeconds = 3;
-    private const float HearingRange = 150f;
+    private const float HearingRange = 260f;
 
     public override void _Ready()
     {
@@ -29,7 +36,7 @@ public partial class CityHorns : Node3D
             {
                 Stream = horn,
                 UnitSize = 16f,
-                MaxDistance = 110f,
+                MaxDistance = 220f,
                 VolumeDb = -4f,
                 AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseSquareDistance,
             };
@@ -42,22 +49,26 @@ public partial class CityHorns : Node3D
     }
 
     /// <summary>One horn at a vehicle, if he could hear it and the mix has room.</summary>
-    public void Honk(Vector3 at, float pitch)
+    public void Honk(Vector3 at, float pitch, string cause = "test")
     {
         if (_voices.Count == 0 || _voices[0].Stream == null) return;
         var player = Game?.PlayerNode;
-        if (player != null && at.DistanceTo(player.Position) > HearingRange) return;
+        if (player != null && at.DistanceTo(player.Position) > HearingRange) { HonksSuppressed++; SuppressedFar++; return; }
         double now = Time.GetTicksMsec() / 1000.0;
         _recent.RemoveAll(t => now - t > 2.0);
-        if (_recent.Count >= MaxPerTwoSeconds) return;
+        if (_recent.Count >= MaxPerTwoSeconds) { HonksSuppressed++; SuppressedRate++; return; }
         AudioStreamPlayer3D voice = null;
         foreach (var v in _voices) if (!v.Playing) { voice = v; break; }
-        if (voice == null) return;
+        if (voice == null) { HonksSuppressed++; return; }
         voice.Position = at + new Vector3(0f, 0.8f, 0f);
         voice.PitchScale = pitch;
         voice.Play();
         _recent.Add(now);
         HonksFired++;
+        if (cause == "red") HonkRedLight++;
+        else if (cause == "held") HonkHeldUp++;
+        else if (cause == "bike") HonkBike++;
+        else if (cause == "busy") HonkBusy++;
     }
 
     /// <summary>Probe: how many voices are sounding right now, and where the loudest one is.</summary>
