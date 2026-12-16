@@ -47,6 +47,21 @@ public partial class CityPeople : Node3D
 
     public float WalkMetres { get; private set; }
 
+    /// <summary>Probe: put a person on a crossing point, facing a direction, for a photograph.</summary>
+    public bool PlacePersonAt(Vector2 at, Vector2 facing)
+    {
+        foreach (var p in _people)
+        {
+            if (!p.Pinned) continue;
+            p.Pin = at;
+            p.YOffset = 0f;
+            p.Body.Rotation = new Vector3(0f, Mathf.Atan2(facing.X, facing.Y), 0f);
+            foreach (var leg in p.Legs) { leg.RotationDegrees = Vector3.Zero; }
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>How far the nearest walking person is from a point, for clean photographs and placement checks.</summary>
     public float NearestPersonDistance(Vector3 at)
     {

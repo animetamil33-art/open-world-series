@@ -38,25 +38,43 @@ public partial class LifeProbe : Node
                      $"honksPerMinute={(horns != null ? horns.HonksFired / _t * 60.0 : 0):F1} frames={_f}");
             GetTree().Quit();
         }
-        // stage the photograph at the nearest junction that is red right now
-        if (!_staged && _t > 25 && signals != null && System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslifeshot") >= 0)
+        // take the photograph deliberately: find a red junction near him, hold an auto at it and put a person
+        // on the crossing, then shoot it from the pavement at 18 m
+        if (!_staged && _t > 22 && signals != null && traffic != null && people != null &&
+            System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslifeshot") >= 0)
         {
             if (signals.NearestRed(Game.PlayerNode.Position, out var junction, out var crossing))
             {
-                _staged = true;
-                _junction = junction;
                 var p = Game.PlayerNode;
-                var dir = (p.Position - junction);
-                dir.Y = 0f;
-                if (dir.Length() < 1f) dir = new Vector3(1f, 0f, 0f);
-                dir = dir.Normalized();
-                var stand = junction + dir * 20f;
-                p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
-                var look = junction + new Vector3(0f, 3.2f, 0f) - p.Position;
-                p.Yaw = Mathf.Atan2(-look.X, -look.Z);
-                p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
-                GD.Print($"OWSLIFE staged junction=({junction.X:F1},{junction.Z:F1}) stand=({p.Position.X:F1},{p.Position.Z:F1}) " +
-                         $"distance={p.Position.DistanceTo(junction):F1}m crossing=({crossing.X:F1},{crossing.Y:F1})");
+                bool placed = false;
+                Vector3 stand = Vector3.Zero;
+                for (int k = 0; k < 12 && !placed; k++)
+                {
+                    float ang = k * Mathf.Pi / 6f;
+                    var off = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * (18f + (k % 2) * 4f);
+                    var candidate = junction + off;
+                    if (traffic.IsWallAt(candidate.X, candidate.Z)) continue;
+                    if (MapImport.HeightAt(candidate.X, candidate.Z) < WorldSettings.WaterY + 0.5f) continue;
+                    stand = candidate; placed = true;
+                }
+                if (placed)
+                {
+                    _staged = true;
+                    _junction = junction;
+                    // the auto waiting at the stop line, nose toward the junction
+                    var toJunction = new Vector3(junction.X - stand.X, 0f, junction.Z - stand.Z).Normalized();
+                    var autoAt = junction - toJunction * 7.5f;
+                    autoAt.Y = MapImport.HeightAt(autoAt.X, autoAt.Z) + 0.015f;
+                    bool froze = traffic.FreezeRickshawAt(autoAt, toJunction);
+                    bool stood = people.PlacePersonAt(crossing, new Vector2(-toJunction.Z, toJunction.X));
+                    p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+                    var look = junction + new Vector3(0f, 1.9f, 0f) - p.Position;
+                    p.Yaw = Mathf.Atan2(-look.X, -look.Z);
+                    p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+                    GD.Print($"OWSLIFE staged junction=({junction.X:F1},{junction.Z:F1}) autoFrozen={froze} personPlaced={stood} " +
+                             $"stand=({p.Position.X:F1},{p.Position.Z:F1}) distance={p.Position.DistanceTo(junction):F1}m");
+                }
+                else GD.Print("OWSLIFE no clear stand point around that junction");
             }
         }
         if (_staged && _t > 25)

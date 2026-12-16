@@ -41,6 +41,7 @@ public partial class CityTraffic : Node3D
         public StaticBody3D Solid;
         public float Stuck;
         public float HonkCool;
+        public bool Frozen;
         public readonly List<MeshInstance3D> Wheels = new();
         public Vector3 Pos;
     }
@@ -246,6 +247,7 @@ public partial class CityTraffic : Node3D
 
         foreach (var car in _cars)
         {
+            if (car.Frozen) continue;
             var route = _routes[car.Route];
             var at = Sample(route, car.S, out var dir);
 
@@ -397,6 +399,24 @@ public partial class CityTraffic : Node3D
             best = d; where = car.Pos; facing = -car.Body.GlobalTransform.Basis.Z; found = true;
         }
         return found;
+    }
+
+    /// <summary>Probe: hold an auto at a point, facing a direction, so a photograph can be taken of it waiting.</summary>
+    public bool FreezeRickshawAt(Vector3 at, Vector3 facing)
+    {
+        Car best = null; float bestD = 1e9f;
+        foreach (var car in _cars)
+        {
+            if (car.Kind != KindRickshaw || car.Body == null) continue;
+            float d = car.Pos.DistanceTo(at);
+            if (d < bestD) { bestD = d; best = car; }
+        }
+        if (best == null) return false;
+        best.Frozen = true;
+        best.Body.Position = at;
+        best.Body.Rotation = new Vector3(0f, Mathf.Atan2(facing.X, facing.Z), 0f);
+        best.Pos = at;
+        return true;
     }
 
     /// <summary>Probe: how many vehicles currently have a red light close ahead on their own lane.</summary>

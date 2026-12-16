@@ -72,9 +72,9 @@ public partial class CitySignals : Node3D
         if (!json.ContainsKey("crossings")) return;
         var poleMesh = new BoxMesh { Size = new Vector3(0.12f, 3.1f, 0.12f) };
         var poleMat = new StandardMaterial3D { AlbedoColor = new Color("2c3238"), Roughness = 0.7f };
-        var boxMesh = new BoxMesh { Size = new Vector3(0.34f, 0.95f, 0.26f) };
+        var boxMesh = new BoxMesh { Size = new Vector3(0.78f, 2.05f, 0.30f) };
         var boxMat = new StandardMaterial3D { AlbedoColor = new Color("14181b"), Roughness = 0.8f };
-        var lampMesh = new CylinderMesh { TopRadius = 0.17f, BottomRadius = 0.17f, Height = 0.06f, RadialSegments = 14 };
+        var lampMesh = new CylinderMesh { TopRadius = 0.30f, BottomRadius = 0.30f, Height = 0.05f, RadialSegments = 16 };
         int index = 0;
         foreach (var c in json["crossings"].AsGodotArray())
         {
@@ -96,15 +96,17 @@ public partial class CitySignals : Node3D
             // the pole stands at the kerb end of the crossing, so it reads as a signal for that stripe
             var poleAt = p + across * 3.4f;
             float y = MapImport.HeightAt(poleAt.X, poleAt.Y);
+            // the lenses face the road they control, not a fixed world direction
             var root = new Node3D { Name = $"Signal{index}", Position = new Vector3(poleAt.X, y, poleAt.Y) };
+            root.Rotation = new Vector3(0f, Mathf.Atan2(-across.X, -across.Y), 0f);
             AddChild(root);
             root.AddChild(new MeshInstance3D { Mesh = poleMesh, MaterialOverride = poleMat, Position = new Vector3(0f, 1.55f, 0f) });
             var box = new MeshInstance3D { Mesh = boxMesh, MaterialOverride = boxMat, Position = new Vector3(0f, 3.15f, 0f) };
             root.AddChild(box);
             var sig = new Sig { P = p, Offset = (index * 7) % 18 };
-            sig.Red = Lamp(root, lampMesh, new Vector3(0f, 3.45f, 0.14f));
-            sig.Amber = Lamp(root, lampMesh, new Vector3(0f, 3.15f, 0.14f));
-            sig.Green = Lamp(root, lampMesh, new Vector3(0f, 2.85f, 0.14f));
+            sig.Red = Lamp(root, lampMesh, new Vector3(0f, 3.62f, 0.18f));
+            sig.Amber = Lamp(root, lampMesh, new Vector3(0f, 3.15f, 0.18f));
+            sig.Green = Lamp(root, lampMesh, new Vector3(0f, 2.68f, 0.18f));
             _signals.Add(sig);
             SignalCount++;
             index++;
@@ -148,7 +150,7 @@ public partial class CitySignals : Node3D
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             EmissionEnabled = lit,
             Emission = colour,
-            EmissionEnergyMultiplier = lit ? 2.6f : 0f,
+            EmissionEnergyMultiplier = lit ? 4.0f : 0f,
         };
     }
 
