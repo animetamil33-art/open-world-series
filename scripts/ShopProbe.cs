@@ -110,6 +110,23 @@ public partial class ShopProbe : Node
             if (_f == 28) { Shot("car"); _portrait = false; GetTree().Quit(); }
             return;
         }
+        if (_rear)
+        {
+            // straight up the tail of the car, then the tail of an auto: no three-quarter angle to hide behind
+            var traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
+            if (_f == 22 && traffic != null)
+            {
+                if (traffic.FirstOfKind(CityTraffic.KindCar, out var cpos, out float cyaw))
+                    StandBehind(cpos, cyaw, 5.4f, 0.85f, "carrear");
+                else GD.Print("OWSREARSHOT no car");
+            }
+            if (_f == 26) Shot("carrear");
+            if (_f == 30 && traffic != null && traffic.FirstOfKind(CityTraffic.KindRickshaw, out var apos, out float ayaw))
+                StandBehind(apos, ayaw, 4.2f, 1.05f, "autorear");
+            if (_f == 34) Shot("autorear");
+            if (_f == 40) { _rear = false; GetTree().Quit(); }
+            return;
+        }
         if (_open)
         {
             if (_f == 20)
@@ -265,6 +282,7 @@ public partial class ShopProbe : Node
     private bool _spawn;
     private bool _open;
     private bool _portrait;
+    private bool _rear;
     private bool _triplanar;
     private float _frameBefore, _frameAfter;
     private float _phaseTime, _baseMs, _ms3, _ms1;
@@ -305,6 +323,7 @@ public partial class ShopProbe : Node
         _open = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsopenshot") >= 0;
         _portrait = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarportrait") >= 0;
         _triplanar = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstriplanar") >= 0;
+        _rear = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsrearshot") >= 0;
     }
 
     /// <summary>--owsspawn: what he sees the moment the city opens, and how far the nearest parked auto is.</summary>
@@ -454,6 +473,22 @@ public partial class ShopProbe : Node
             n++;
         }
         return n;
+    }
+
+    private string _rearShotName = "";
+
+    /// <summary>Stand directly behind a vehicle, on its own centre line, and look at a point on its body.</summary>
+    private void StandBehind(Vector3 pos, float yaw, float distance, float height, string tag)
+    {
+        var fwd = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
+        var stand = pos - fwd * distance;
+        var p = Game.PlayerNode;
+        p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+        var look = pos + new Vector3(0f, height, 0f) - p.Position;
+        p.Yaw = Mathf.Atan2(-look.X, -look.Z);
+        p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+        // two shots per probe: the first frame settles the camera, the second is the one that is kept
+        GD.Print($"OWSREARSHOT {tag} at=({pos.X:F1},{pos.Z:F1}) stand=({stand.X:F1},{stand.Z:F1}) d={distance:F1}m eye={p.Position.Y:F2}");
     }
 
     private void Shot(string name)

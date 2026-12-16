@@ -39,6 +39,7 @@ public partial class CityTraffic : Node3D
         public float Cruise;
         public Node3D Body;
         public StaticBody3D Solid;
+        public MeshInstance3D Shadow;
         public float Stuck;
         public float HonkCool;
         public bool Frozen;
@@ -182,22 +183,28 @@ public partial class CityTraffic : Node3D
         AddChild(root);
         // a contact shadow under every vehicle: a soft dark patch on the road, which grounds it more than any
         // reflection we could afford on a phone
-        var shadowSize = car.Kind == KindBike ? new Vector2(0.9f, 2.1f)
-                       : car.Kind == KindRickshaw ? new Vector2(1.7f, 3.2f)
-                       : new Vector2(2.0f, 4.6f);
-        root.AddChild(new MeshInstance3D
+        // the patch is wider than the body on purpose: from behind, a shadow no wider than the car is hidden by
+        // the car itself, which is why the first version read as no shadow at all
+        var shadowSize = car.Kind == KindBike ? new Vector2(1.3f, 2.3f)
+                       : car.Kind == KindRickshaw ? new Vector2(2.3f, 3.5f)
+                       : new Vector2(2.6f, 4.9f);
+        var shadowMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/contact_shadow.gdshader") };
+        shadowMat.SetShaderParameter("opacity", 0.46f);
+        shadowMat.SetShaderParameter("softness", 0.34f);
+        // the plane's UV runs across X and along Z, so the ellipse is stretched along the vehicle's length
+        shadowMat.SetShaderParameter("squash", new Vector2(1.0f, 1.0f));
+        // the shadow rides with the root, which carries the vehicle's heading, so it always turns with the car;
+        // it sits 5 cm up, above the road's own bumps, which keeps it off the depth buffer's fighting range
+        var shadow = new MeshInstance3D
         {
             Name = "ContactShadow",
             Mesh = new PlaneMesh { Size = shadowSize },
-            MaterialOverride = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0f, 0f, 0f, 0.30f),
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            },
-            Position = new Vector3(0f, 0.035f, 0f),
-        });
+            MaterialOverride = shadowMat,
+            Position = new Vector3(0f, 0.05f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        root.AddChild(shadow);
+        car.Shadow = shadow;
         if (car.Kind == KindRickshaw || car.Kind == KindBike)
         {
             string file = car.Kind == KindRickshaw ? "rickshaw" : CityBikes.Colours[index % CityBikes.Colours.Length];
@@ -260,12 +267,23 @@ public partial class CityTraffic : Node3D
     private readonly List<Vector3> _proofStart = new();
     private bool _proofSampled;
     private bool _proofDone;
+    private int _proofWanted;
 
     public override void _Process(double delta)
     {
         if (_cars.Count == 0) return;
         float dt = Mathf.Min((float)delta, 0.1f);
         var player = PlayerPoint();
+        // the 12-second traffic proof costs real wall-clock time on a software renderer, so a probe run that only
+        // wants a photograph skips it: any --ows* probe arg other than the proof's own turns it off
+        if (_proofWanted == 0)
+        {
+            _proofWanted = -1;
+            foreach (var a in OS.GetCmdlineUserArgs())
+                if (a.StartsWith("--ows") && a != "--owstrafficproof") { _proofWanted = 2; break; }
+            if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstrafficproof") >= 0) _proofWanted = 1;
+        }
+        if (_proofWanted == 2) { _proofDone = true; }
         if (!_proofDone)
         {
             _proofClock += dt;

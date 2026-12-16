@@ -10,6 +10,8 @@ public partial class CitySignals : Node3D
 {
     public OpenWorldSeries.Main Game;
     public int SignalCount { get; private set; }
+    /// <summary>Where every signal pole stands, so it can be made solid.</summary>
+    public readonly List<Vector3> PolePositions = new();
 
     private sealed class Sig
     {
@@ -98,6 +100,7 @@ public partial class CitySignals : Node3D
             float y = MapImport.HeightAt(poleAt.X, poleAt.Y);
             // the lenses face the road they control, not a fixed world direction
             var root = new Node3D { Name = $"Signal{index}", Position = new Vector3(poleAt.X, y, poleAt.Y) };
+            PolePositions.Add(root.Position);
             root.Rotation = new Vector3(0f, Mathf.Atan2(-across.X, -across.Y), 0f);
             AddChild(root);
             root.AddChild(new MeshInstance3D { Mesh = poleMesh, MaterialOverride = poleMat, Position = new Vector3(0f, 1.55f, 0f) });

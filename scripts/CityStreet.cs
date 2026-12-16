@@ -43,6 +43,7 @@ public partial class CityStreet : Node3D
         BuildAutos();
         PlaceDogs();
         BuildParts();
+        AutoSpots.AddRange(_autoSpots);
         GD.Print($"OWSSTREET autos={ParkedAutos} stalls={StallCount} chairs={ChairCount} dogs={DogCount} " +
                  $"groups={PartGroups} instances={PartInstances}");
     }
@@ -140,6 +141,7 @@ public partial class CityStreet : Node3D
                 InstanceCount = group.xf.Count,
             };
             for (int i = 0; i < group.xf.Count; i++) mm.SetInstanceTransform(i, group.xf[i]);
+            foreach (var xf in group.xf) PropParts.Add((xf, group.shape));
             bool metal = group.finish == "metal";
             var mat = new StandardMaterial3D
             {
@@ -158,6 +160,11 @@ public partial class CityStreet : Node3D
     // ---- parked autos ----
 
     private readonly List<(Vector3 pos, float yaw)> _autoSpots = new();
+    /// <summary>The parked autos as placed, so the collision pass can give each one a body that matches it.</summary>
+    public readonly List<(Vector3 pos, float yaw)> AutoSpots = new();
+    /// <summary>Every street part instance (crate, sack, carton, chair, box) with its unit shape, so the
+    /// collision pass can make the ones he can bump into solid.</summary>
+    public readonly List<(Transform3D xf, string shape)> PropParts = new();
 
     private void CollectAutoSpots()
     {
