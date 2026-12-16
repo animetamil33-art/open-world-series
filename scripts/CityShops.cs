@@ -171,7 +171,11 @@ public partial class CityShops : Node3D
                 // a house is not a shop: a commercial frontage is wide, and anything narrower is left alone
                 if (span < 7.0f) continue;
                 var centre = wallAt + along * ((right - left) * 0.5f);
-                var boardAt = centre - across * 0.9f;
+                // the shopfront has to hang on a wall that is really there: a building with depth behind the
+                // board, not a footprint cell with nothing built on it
+                if (!WallAt(centre.X + across.X * 2.0f, centre.Y + across.Y * 2.0f)) continue;
+                if (!WallAt(centre.X + across.X * 3.5f, centre.Y + across.Y * 3.5f)) continue;
+                var boardAt = centre - across * 0.35f;
                 float y = MapImport.HeightAt(boardAt.X, boardAt.Y);
                 if (y < WorldSettings.WaterY + 0.6f) continue;
                 bool clash = false;
@@ -183,6 +187,14 @@ public partial class CityShops : Node3D
                 // the board fits inside the wall, and if that leaves it too small to read, the shop is skipped
                 float width = Mathf.Min(span - 1.0f, 3.4f + noise % 4 * 0.4f);
                 if (width < 2.8f) continue;
+                // every metre of the board's width must be against wall, both ends included
+                bool backed = true;
+                for (float k = -0.5f; k <= 0.5f && backed; k += 0.25f)
+                {
+                    var p = centre + along * (width * k);
+                    if (!WallAt(p.X, p.Y)) backed = false;
+                }
+                if (!backed) continue;
                 var kind = Kinds[kindIndex % Kinds.Length];
                 kindIndex++;
                 bool open = (noise / 7) % 2 == 0;
