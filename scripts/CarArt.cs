@@ -37,70 +37,80 @@ public static class CarArt
         bool hatch = kind == Hatchback;
         float length = hatch ? 3.62f : 4.24f;
         float width = hatch ? 1.52f : 1.60f;
-        float wheelR = 0.32f;
-        float floorY = wheelR * 0.92f;
+        float wheelR = 0.31f;
         float halfL = length * 0.5f, halfW = width * 0.5f;
+        float floor = 0.42f, waist = 0.86f, roof = 1.46f;
+        float axleF = halfL - (hatch ? 0.70f : 0.86f);
+        float axleR = -halfL + (hatch ? 0.72f : 0.88f);
+        var glass = new Color("2a3644");
 
-        // ---- body: a lower box with a tapered nose and tail, then the cabin above it ----
-        float bodyTop = floorY + 0.50f;
-        Box(st, new Vector3(0f, (floorY + bodyTop) * 0.5f, 0f), new Vector3(width, bodyTop - floorY, length - 0.1f), paint);
-        // bonnet and boot lids sit slightly lower than the waistline
-        float bonnetY = bodyTop - 0.06f;
-        float noseLen = hatch ? 0.62f : 0.92f;
-        Box(st, new Vector3(0f, bonnetY, halfL - noseLen * 0.5f), new Vector3(width - 0.06f, 0.16f, noseLen), paint);
-        float bootLen = hatch ? 0.30f : 0.78f;
-        Box(st, new Vector3(0f, bonnetY, -halfL + bootLen * 0.5f), new Vector3(width - 0.06f, 0.16f, bootLen), paint);
-
-        // ---- cabin: glass box with a sloped windscreen and backlight ----
-        float roofY = hatch ? 1.50f : 1.46f;
-        float cabinFront = hatch ? 0.72f : 0.86f;
-        float cabinBack = hatch ? -1.30f : -1.16f;
-        float cabinMid = (cabinFront + cabinBack) * 0.5f;
-        float cabinLen = cabinFront - cabinBack;
-        Box(st, new Vector3(0f, (bodyTop + roofY) * 0.5f + 0.02f, cabinMid), new Vector3(width - 0.10f, roofY - bodyTop - 0.02f, cabinLen), Glass);
-        // pillars and roof in body colour, so the glass reads as windows between them
-        Box(st, new Vector3(0f, roofY + 0.03f, cabinMid), new Vector3(width - 0.10f, 0.09f, cabinLen - 0.06f), paint);
-        foreach (float side in new[] { -1f, 1f })
-        {
-            float x = side * (halfW - 0.04f);
-            Box(st, new Vector3(x, (bodyTop + roofY) * 0.5f, cabinFront - 0.02f), new Vector3(0.06f, roofY - bodyTop, 0.10f), paint);   // A pillar
-            Box(st, new Vector3(x, (bodyTop + roofY) * 0.5f, cabinBack + 0.02f), new Vector3(0.06f, roofY - bodyTop, 0.10f), paint);    // C pillar
-            Box(st, new Vector3(x, (bodyTop + roofY) * 0.5f, cabinMid), new Vector3(0.05f, roofY - bodyTop, 0.08f), paint);             // B pillar
-        }
-        // a waistline crease down each flank, in a darker tone, so the side is not one flat slab
-        foreach (float side in new[] { -1f, 1f })
-            Box(st, new Vector3(side * (halfW + 0.005f), bodyTop - 0.10f, 0f), new Vector3(0.02f, 0.05f, length - 0.30f), Trim);
-
-        // ---- bumpers, lights and plate ----
-        Box(st, new Vector3(0f, floorY + 0.12f, halfL + 0.02f), new Vector3(width - 0.02f, 0.20f, 0.12f), Trim);
-        Box(st, new Vector3(0f, floorY + 0.12f, -halfL - 0.02f), new Vector3(width - 0.02f, 0.20f, 0.12f), Trim);
-        foreach (float side in new[] { -1f, 1f })
-        {
-            Box(st, new Vector3(side * (halfW - 0.26f), bonnetY + 0.02f, halfL - 0.02f), new Vector3(0.30f, 0.14f, 0.06f), Head);
-            Box(st, new Vector3(side * (halfW - 0.24f), bonnetY + 0.02f, -halfL + 0.02f), new Vector3(0.26f, 0.16f, 0.05f), Tail);
-        }
-        Box(st, new Vector3(0f, floorY + 0.10f, -halfL - 0.06f), new Vector3(0.42f, 0.13f, 0.02f), Plate);
-        // wing mirrors
-        foreach (float side in new[] { -1f, 1f })
-            Box(st, new Vector3(side * (halfW + 0.06f), bodyTop + 0.10f, cabinFront - 0.12f), new Vector3(0.14f, 0.08f, 0.06f), Trim);
-
-        // ---- wheels: tyre, hub and a flat contact patch, on the ground ----
         foreach (float sx in new[] { -1f, 1f })
-            foreach (float sz in new[] { -1f, 1f })
+            Panel(st, V(sx * halfW, floor, halfL), V(sx * halfW, floor, -halfL), V(sx * halfW, waist, -halfL), V(sx * halfW, waist, halfL), paint);
+        Panel(st, V(-halfW, floor, halfL), V(halfW, floor, halfL), V(halfW, floor, -halfL), V(-halfW, floor, -halfL), Trim);
+        Panel(st, V(-halfW, floor, -halfL), V(halfW, floor, -halfL), V(halfW, waist, -halfL), V(-halfW, waist, -halfL), paint);
+        Panel(st, V(halfW, floor, halfL), V(-halfW, floor, halfL), V(-halfW, waist - 0.06f, halfL), V(halfW, waist - 0.06f, halfL), paint);
+
+        // a dark sill along the bottom of the flank, so the body meets the road instead of hovering
+        foreach (float sx in new[] { -1f, 1f })
+            Box(st, new Vector3(sx * (halfW + 0.002f), floor - 0.06f, 0f), new Vector3(0.03f, 0.12f, length - 0.30f), new Color("17191d"));
+
+        float bonnetFront = halfL - 0.02f, bonnetBack = hatch ? 0.58f : 0.82f;
+        Panel(st, V(-halfW, waist, bonnetBack), V(halfW, waist, bonnetBack), V(halfW, waist - 0.10f, bonnetFront), V(-halfW, waist - 0.10f, bonnetFront), paint);
+        foreach (float sx in new[] { -1f, 1f })
+            Panel(st, V(sx * halfW, waist, bonnetBack), V(sx * halfW, waist - 0.10f, bonnetFront), V(sx * halfW, waist, bonnetFront), V(sx * halfW, waist, bonnetBack), paint);
+
+        float roofFront = hatch ? 0.10f : 0.34f;
+        float roofBack = hatch ? -0.92f : -1.06f;
+        float hatchBase = hatch ? -1.44f : -1.62f;
+        Panel(st, V(-halfW, waist, bonnetBack), V(halfW, waist, bonnetBack), V(halfW, roof, roofFront), V(-halfW, roof, roofFront), glass);
+        Panel(st, V(-halfW, roof, roofFront), V(halfW, roof, roofFront), V(halfW, roof, roofBack), V(-halfW, roof, roofBack), paint);
+        Panel(st, V(-halfW, roof, roofBack), V(halfW, roof, roofBack), V(halfW, waist + 0.08f, hatchBase), V(-halfW, waist + 0.08f, hatchBase), glass);
+        foreach (float sx in new[] { -1f, 1f })
+            Panel(st, V(sx * halfW, waist, bonnetBack - 0.06f), V(sx * halfW, waist, hatchBase + 0.06f), V(sx * halfW, roof - 0.02f, roofBack + 0.02f), V(sx * halfW, roof - 0.02f, roofFront - 0.02f), glass);
+        foreach (float sx in new[] { -1f, 1f })
+        {
+            Panel(st, V(sx * halfW, waist, bonnetBack), V(sx * halfW, waist, bonnetBack - 0.10f), V(sx * halfW, roof, roofFront - 0.10f), V(sx * halfW, roof, roofFront), paint);
+            Panel(st, V(sx * halfW, waist, hatchBase + 0.10f), V(sx * halfW, waist, hatchBase), V(sx * halfW, roof, roofBack), V(sx * halfW, roof, roofBack + 0.10f), paint);
+            Box(st, new Vector3(sx * (halfW - 0.005f), waist + 0.28f, (roofFront + roofBack) * 0.5f), new Vector3(0.03f, roof - waist, 0.07f), paint);
+        }
+
+        Box(st, new Vector3(0f, waist - 0.24f, halfL + 0.01f), new Vector3(width - 0.44f, 0.16f, 0.06f), new Color("14161a"));
+        foreach (float sx in new[] { -1f, 1f })
+            Box(st, new Vector3(sx * (halfW - 0.30f), waist - 0.14f, halfL + 0.005f), new Vector3(0.36f, 0.15f, 0.05f), Head);
+        Box(st, new Vector3(0f, floor + 0.10f, halfL + 0.03f), new Vector3(width - 0.04f, 0.20f, 0.10f), Trim);
+        foreach (float sx in new[] { -1f, 1f })
+            Box(st, new Vector3(sx * (halfW - 0.28f), waist - 0.16f, -halfL - 0.005f), new Vector3(0.34f, 0.19f, 0.05f), Tail);
+        Box(st, new Vector3(0f, waist - 0.42f, -halfL - 0.03f), new Vector3(0.44f, 0.14f, 0.03f), Plate);
+        Box(st, new Vector3(0f, floor + 0.10f, -halfL - 0.03f), new Vector3(width - 0.04f, 0.20f, 0.10f), Trim);
+        foreach (float sx in new[] { -1f, 1f })
+            Box(st, new Vector3(sx * (halfW + 0.07f), waist + 0.14f, bonnetBack - 0.14f), new Vector3(0.15f, 0.09f, 0.06f), Trim);
+
+        foreach (float sx in new[] { -1f, 1f })
+            foreach (float az in new[] { axleF, axleR })
             {
-                float x = sx * (halfW - 0.02f);
-                float z = sz * (halfL - (hatch ? 0.62f : 0.78f));
-                Cylinder(st, new Vector3(x, wheelR, z), wheelR, 0.20f, Rubber, true);
-                Cylinder(st, new Vector3(x + sx * 0.005f, wheelR, z), wheelR * 0.52f, 0.21f, Hub, true);
+                float x = sx * (halfW - 0.05f);
+                Cylinder(st, new Vector3(x, wheelR, az), wheelR, 0.20f, Rubber, true, 14);
+                Cylinder(st, new Vector3(x + sx * 0.10f, wheelR, az), wheelR * 0.52f, 0.02f, Hub, true, 14);
             }
 
         st.SetMaterial(new StandardMaterial3D
         {
             VertexColorUseAsAlbedo = true,
-            Roughness = 0.45f,
-            Metallic = 0.12f,
+            Roughness = 0.5f,
+            Metallic = 0.1f,
+            // the body is built from panels; two-sided keeps every face visible whatever the winding
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         });
         return st.Commit();
+    }
+
+    private static Vector3 V(float sx, float y, float z) => new Vector3(sx, y, z);
+
+    /// <summary>A flat panel with corners in order; the normal comes from the winding.</summary>
+    private static void Panel(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col)
+    {
+        var n = (b - a).Cross(c - a).Normalized();
+        Quad(st, a, b, c, d, col, n);
     }
 
     public static int TriangleCount(ArrayMesh mesh)

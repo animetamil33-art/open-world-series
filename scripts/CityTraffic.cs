@@ -180,6 +180,24 @@ public partial class CityTraffic : Node3D
     {
         var root = new Node3D { Name = $"Traffic{index}" };
         AddChild(root);
+        // a contact shadow under every vehicle: a soft dark patch on the road, which grounds it more than any
+        // reflection we could afford on a phone
+        var shadowSize = car.Kind == KindBike ? new Vector2(0.9f, 2.1f)
+                       : car.Kind == KindRickshaw ? new Vector2(1.7f, 3.2f)
+                       : new Vector2(2.0f, 4.6f);
+        root.AddChild(new MeshInstance3D
+        {
+            Name = "ContactShadow",
+            Mesh = new PlaneMesh { Size = shadowSize },
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0f, 0f, 0f, 0.30f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            },
+            Position = new Vector3(0f, 0.035f, 0f),
+        });
         if (car.Kind == KindRickshaw || car.Kind == KindBike)
         {
             string file = car.Kind == KindRickshaw ? "rickshaw" : CityBikes.Colours[index % CityBikes.Colours.Length];
