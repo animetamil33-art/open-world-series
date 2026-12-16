@@ -24,6 +24,28 @@ public partial class ShopProbe : Node
         _shops ??= Game.GetNodeOrNull<CityShops>("CityShops");
         if (_shops == null) { if (_f > 30) GetTree().Quit(); return; }
 
+        if (_portrait)
+        {
+            if (_f == 22)
+            {
+                var traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
+                if (traffic != null && traffic.FirstOfKind(CityTraffic.KindCar, out var cpos, out float cyaw))
+                {
+                    var fwd = new Vector3(-Mathf.Sin(cyaw), 0f, -Mathf.Cos(cyaw));
+                    var right = new Vector3(-fwd.Z, 0f, fwd.X);
+                    var stand = cpos + fwd * 4.2f + right * 4.6f;
+                    var p0 = Game.PlayerNode;
+                    p0.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+                    var look = cpos + new Vector3(0f, 0.75f, 0f) - p0.Position;
+                    p0.Yaw = Mathf.Atan2(-look.X, -look.Z);
+                    p0.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+                    GD.Print($"OWSCARPORTRAIT car=({cpos.X:F1},{cpos.Z:F1}) stand=({stand.X:F1},{stand.Z:F1}) d={p0.Position.DistanceTo(cpos):F1}m");
+                }
+                else GD.Print("OWSCARPORTRAIT no car found");
+            }
+            if (_f == 28) { Shot("car"); _portrait = false; GetTree().Quit(); }
+            return;
+        }
         if (_open)
         {
             if (_f == 20)
@@ -178,6 +200,7 @@ public partial class ShopProbe : Node
     private bool _street;
     private bool _spawn;
     private bool _open;
+    private bool _portrait;
     private bool _openAimed;
     private int _openAimFrame;
     private float _pickDistance;
@@ -191,6 +214,7 @@ public partial class ShopProbe : Node
         _street = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsstreet") >= 0;
         _spawn = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0;
         _open = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsopenshot") >= 0;
+        _portrait = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarportrait") >= 0;
     }
 
     /// <summary>--owsspawn: what he sees the moment the city opens, and how far the nearest parked auto is.</summary>

@@ -205,31 +205,27 @@ public partial class CityTraffic : Node3D
             }
             GD.Print($"OWSVEHICLE index={index} model {file} did not load, falling back to a box car");
         }
+        // his street cars: a hatchback or a saloon, built flat-shaded in his own style, one draw call each
         var bodyColour = Paint[index % Paint.Length];
-        var paint = new StandardMaterial3D { AlbedoColor = bodyColour, Roughness = 0.45f, Metallic = 0.25f };
-        var cabin = new StandardMaterial3D { AlbedoColor = bodyColour.Lerp(new Color("25323d"), 0.9f), Roughness = 0.25f, Metallic = 0.15f };
-        var rubber = new StandardMaterial3D { AlbedoColor = new Color("161616"), Roughness = 0.95f };
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.9f, 0.7f, 4.5f) }, MaterialOverride = paint, Position = new Vector3(0f, 0.80f, 0f) });
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.7f, 0.62f, 2.4f) }, MaterialOverride = cabin, Position = new Vector3(0f, 1.44f, -0.1f) });
-        foreach (var xz in new[] { (-0.92f, -1.4f), (0.92f, -1.4f), (-0.92f, 1.4f), (0.92f, 1.4f) })
-        {
-            var w = new MeshInstance3D
-            {
-                Mesh = new CylinderMesh { TopRadius = 0.375f, BottomRadius = 0.375f, Height = 0.3f, RadialSegments = 14 },
-                MaterialOverride = rubber,
-                RotationDegrees = new Vector3(0f, 0f, 90f),
-                Position = new Vector3(xz.Item1, 0.375f, xz.Item2),
-            };
-            root.AddChild(w);
-            car.Wheels.Add(w);
-        }
+        int shape = index % 3 == 0 ? CarArt.Saloon : CarArt.Hatchback;
+        var mesh = CarArt.Get(shape, bodyColour);
+        root.AddChild(new MeshInstance3D { Mesh = mesh });
         // a body the walking player is stopped by: traffic is solid to him
+        float bodyLength = shape == CarArt.Saloon ? 4.24f : 3.62f;
         var solid = new StaticBody3D { Name = "Solid", CollisionLayer = 1, CollisionMask = 0 };
-        solid.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1.9f, 1.6f, 4.5f) }, Position = new Vector3(0f, 0.9f, 0f) });
+        solid.AddChild(new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(1.62f, 1.5f, bodyLength) },
+            Position = new Vector3(0f, 0.75f, 0f),
+        });
         root.AddChild(solid);
         car.Body = root;
         car.Solid = solid;
-        car.Triangles = PerCarTriangles;
+        car.YawOffset = Mathf.Pi;          // built front +Z; the traffic code drives -Z
+        car.GroundOffset = 0f;             // the wheels are built on y = 0
+        car.LaneOffset = 1.0f;
+        car.Triangles = CarArt.TriangleCount(mesh);
+        GD.Print($"OWSVEHICLE index={index} kind={(shape == CarArt.Saloon ? "saloon" : "hatchback")} tris={car.Triangles} paint={bodyColour.ToHtml()}");
     }
 
     private Vector3 PlayerPoint()
@@ -490,6 +486,20 @@ public partial class CityTraffic : Node3D
             if (_signals.RedAhead(at, dir, 14f)) n++;
         }
         return n;
+    }
+
+    /// <summary>A vehicle of one kind, with the way it is pointing, for a probe that wants a close look at a model.</summary>
+    public bool FirstOfKind(int kind, out Vector3 pos, out float yaw)
+    {
+        foreach (var car in _cars)
+        {
+            if (car.Kind != kind || car.Body == null) continue;
+            pos = car.Pos;
+            yaw = car.Body.Rotation.Y;
+            return true;
+        }
+        pos = Vector3.Zero; yaw = 0f;
+        return false;
     }
 
     /// <summary>Every moving vehicle within a radius, for a probe that wants to photograph traffic.</summary>
