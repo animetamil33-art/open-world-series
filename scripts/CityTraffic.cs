@@ -544,6 +544,22 @@ public partial class CityTraffic : Node3D
 
     /// <summary>The nearest moving vehicle to a point, with its heading and speed, for a probe that wants to walk
     /// into one.</summary>
+    /// <summary>The nearest vehicle that is actually moving, for a probe that wants to be hit by one rather than
+    /// stand next to something parked at a red light.</summary>
+    public bool NearestMovingCar(Vector3 at, float minSpeed, out Vector3 pos, out float yaw, out float speed, out int kind)
+    {
+        pos = Vector3.Zero; yaw = 0f; speed = 0f; kind = KindRickshaw;
+        float best = 1e9f;
+        foreach (var car in _cars)
+        {
+            if (car.Body == null || car.Speed < minSpeed) continue;
+            float d = car.Pos.DistanceTo(at);
+            if (d >= best) continue;
+            best = d; pos = car.Pos; yaw = car.Body.Rotation.Y; speed = car.Speed; kind = car.Kind;
+        }
+        return best < 1e8f;
+    }
+
     public bool NearestCar(Vector3 at, out Vector3 pos, out float yaw, out float speed, out int kind)
     {
         pos = Vector3.Zero; yaw = 0f; speed = 0f; kind = KindRickshaw;

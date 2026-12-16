@@ -237,7 +237,11 @@ public partial class Player : CharacterBody3D
             var hit=MoveAndCollide(new Vector3(nx,y,nz)-Position);SolidContact=hit!=null;
             Speed=new Vector2(Position.X-p0.X,Position.Z-p0.Z).Length()/Mathf.Max(dt,.0001f);Rotation=new Vector3(0,Yaw,0);AnimateCamera(dt,kx);return;
         }
-        var limited=TerrainWalk.Limit(new Vector2(Position.X,Position.Z),new Vector2(nx,nz),GroundHeight);
+        // The city is pavements and kerbs, not a procedural hillside: the steepness limit refused every kerb edge
+        // and read to him as an invisible wall 2 to 4 m short of a shop counter. Solid buildings, stalls, poles,
+        // trees and vehicles are what stop him in the city, so the terrain gradient rule is not applied there.
+        var limited = MapImport.Active ? new Vector2(nx, nz)
+            : TerrainWalk.Limit(new Vector2(Position.X,Position.Z),new Vector2(nx,nz),GroundHeight);
         nx=limited.X;nz=limited.Y;
         bool wet = WaterAt(nx,nz,Position.Y,out float level,out float depth);
         if (wet && depth > WadeOnset && Position.Y-WorldSettings.EyeHeight < level+0.12f)
@@ -300,9 +304,28 @@ public partial class Player : CharacterBody3D
         // he can never reach a counter or a tea stall. Lift the sweep to the higher ground before it tests the move.
         if (!swimming && Grounded)
         {
-            float stepY = GroundHeight(nx, nz) + WorldSettings.EyeHeight;
-            float rise = stepY - ny;
-            if (rise > 0.02f && rise < 0.55f) ny = stepY;
+            // The walking height is a smoothed height field, but the ground he actually collides with is a coarse
+            // height-map collider, and on a pavement the two disagree by up to half a metre: his feet were below the
+            // collider surface, so its edge stopped him dead 2 to 4 m short of every counter. Ask the collider itself
+            // where its surface is under the next step and lift him onto it when it is a step he could take.
+            _liftTo = float.NegativeInfinity;
+            var space = GetWorld3D()?.DirectSpaceState;
+            if (space != null)
+            {
+                var from = new Vector3(nx, Position.Y + 1.2f, nz);
+                var to = new Vector3(nx, Position.Y - 0.30f, nz);
+                var hit = space.IntersectRay(new PhysicsRayQueryParameters3D
+                {
+                    From = from, To = to, CollisionMask = 1, CollideWithBodies = true,
+                    Exclude = new Godot.Collections.Array<Rid> { GetRid() },
+                });
+                if (hit.Count > 0)
+                {
+                    float surface = hit["position"].AsVector3().Y + WorldSettings.EyeHeight;
+                    float rise = surface - ny;
+                    if (rise > 0.02f && rise < 0.75f) { ny = surface; _liftTo = surface; }
+                }
+            }
         }
 
         // Sweep the first-person body through solid trunks/rocks and push loose props.
@@ -325,6 +348,9 @@ public partial class Player : CharacterBody3D
         }
 
         float gy = GroundHeight(Position.X, Position.Z) + WorldSettings.EyeHeight;
+        // never let the walking height sink below the surface he just stepped up onto, or the next frame would put
+        // his feet back inside the collider and block him again
+        if (_liftTo > float.NegativeInfinity) gy = Mathf.Max(gy, _liftTo);
         if (!swimming && (Grounded || Position.Y < gy))
         {
             if (!Grounded) { Grounded = true; VelY = 0f; }
@@ -403,6 +429,9 @@ public partial class Player : CharacterBody3D
     }
 
     private float _fovOff;
+    /// <summary>The collider surface the last step was lifted onto, so the ground follow does not drop him back
+    /// inside it. Negative infinity when no lift was needed.</summary>
+    private float _liftTo = float.NegativeInfinity;
 
     /// <summary>Nearest living tree within reach that the player is looking at (JS rule).</summary>
     public Vector3 LastHitPos;

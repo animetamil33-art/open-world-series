@@ -101,7 +101,11 @@ public partial class CityTiles : Node3D
             for (int x = 0; x < n; x++)
                 data[x + z * n] = MapImport.HeightAt(-CityWorld.MapSpan * 0.5f + x * step, -CityWorld.MapSpan * 0.5f + z * step);
         var shape = new HeightMapShape3D { MapWidth = n, MapDepth = n, MapData = data };
-        var body = new StaticBody3D { Name = "CityGround", CollisionLayer = 1, CollisionMask = 0 };
+        // Layer 4 only: the walking body ignores this collider on purpose. Measured with a ray against it, its
+        // surface sits 0.25 to 0.60 m above the height he actually walks on wherever a pavement is baked into the
+        // map, so its edge stopped him 2 to 4 m short of every counter as an invisible wall. His feet follow the
+        // height field instead, and the collider stays for props and anything else that needs a floor.
+        var body = new StaticBody3D { Name = "CityGround", CollisionLayer = 4, CollisionMask = 0 };
         body.AddChild(new CollisionShape3D { Shape = shape, Scale = new Vector3(step, 1f, step) });
         // a height map is centred on its own origin, so it already spans the whole map from there
         body.Position = Vector3.Zero;

@@ -216,7 +216,14 @@ public partial class CollideProbe : Node
         if (ok) _pass++; else _fail++;
         GD.Print($"OWSCOLLIDE {t.label} pace={t.pace:F2} stopGap={gap:F2}m expected={t.expected:F2}m " +
                  $"diff={diff:+0.00;-0.00} frames={_walkFrames} {(ok ? "PASS" : "FAIL")}");
-        if (!ok) NameBlocker(pos, t.target);
+        if (!ok)
+        {
+            NameBlocker(pos, t.target);
+            var ahead = pos + (t.target - pos).Normalized() * 1.5f;
+            GD.Print($"OWSCOLLIDE heights at=({pos.X:F1},{pos.Z:F1}) raw={MapImport.HeightAt(pos.X, pos.Z):F2} " +
+                     $"smoothed={Player.SmoothMapHeight(pos.X, pos.Z):F2} eye={pos.Y:F2} " +
+                     $"aheadRaw={MapImport.HeightAt(ahead.X, ahead.Z):F2} aheadSmooth={Player.SmoothMapHeight(ahead.X, ahead.Z):F2}");
+        }
         pl.MoveX = 0f;
         pl.MoveY = 0f;
         _walking = false;
@@ -230,8 +237,8 @@ public partial class CollideProbe : Node
         var look = (target - at).Normalized();
         var q = new PhysicsShapeQueryParameters3D
         {
-            Shape = new SphereShape3D { Radius = 0.50f },
-            Transform = new Transform3D(Basis.Identity, new Vector3(at.X + look.X * 0.55f, at.Y - WorldSettings.EyeHeight + 0.35f, at.Z + look.Z * 0.55f)),
+            Shape = new SphereShape3D { Radius = 0.40f },
+            Transform = new Transform3D(Basis.Identity, new Vector3(at.X + look.X * 0.55f, at.Y - WorldSettings.EyeHeight + 0.70f, at.Z + look.Z * 0.55f)),
             CollideWithBodies = true,
             CollisionMask = 1,
         };
@@ -243,6 +250,24 @@ public partial class CollideProbe : Node
             if (col != null) names.Add(col.Name);
         }
         GD.Print($"OWSCOLLIDE blocker at=({at.X:F1},{at.Z:F1}) inFront={string.Join(",", names)}");
+        // a ray at knee, waist and chest height says exactly what stands in his way, and how far off it is
+        float ground = MapImport.HeightAt(at.X, at.Z);
+        foreach (float h in new[] { 0.25f, 0.85f, 1.45f })
+        {
+            var from = new Vector3(at.X, ground + h, at.Z);
+            var to = from + look * 4.5f;
+            var hit = space.IntersectRay(new PhysicsRayQueryParameters3D
+            {
+                From = from, To = to, CollisionMask = 1, CollideWithBodies = true,
+            });
+            if (hit.Count > 0)
+            {
+                var col = hit["collider"].As<GodotObject>() as Node;
+                var point = hit["position"].AsVector3();
+                GD.Print($"OWSCOLLIDE ray h={h:F2} hit={col?.Name} at=({point.X:F1},{point.Z:F1}) d={from.DistanceTo(point):F2}m");
+            }
+            else GD.Print($"OWSCOLLIDE ray h={h:F2} clear to 4.5m");
+        }
     }
 
     private void TrafficStep(double delta)
@@ -250,10 +275,10 @@ public partial class CollideProbe : Node
         var pl = Game.PlayerNode;
         if (_trafficStage == 0)
         {
-            if (!_traffic.NearestCar(pl.Position, out var pos, out var yaw, out var speed, out var kind))
+            if (!_traffic.NearestMovingCar(pl.Position, 2.0f, out var pos, out var yaw, out var speed, out var kind))
             {
-                GD.Print("OWSCOLLIDE traffic none");
-                Finish();
+                // nothing moving yet: wait a moment for traffic to pull away, then give up and say so
+                if (++_trafficFrames > 400) { GD.Print("OWSCOLLIDE traffic none moving"); Finish(); }
                 return;
             }
             _carPos = pos;
@@ -271,11 +296,18 @@ public partial class CollideProbe : Node
         if (_trafficStage == 1)
         {
             _trafficFrames++;
+            // follow the vehicle: it keeps driving, so its position has to be re-read rather than remembered
+            if (_traffic.NearestMovingCar(_carPos, 0.0f, out var nowPos, out var nowYaw, out var nowSpeed, out var nowKind)
+                && nowPos.DistanceTo(_carPos) < 12f)
+            {
+                _carPos = nowPos;
+                _carFwd = new Vector3(-Mathf.Sin(nowYaw), 0f, -Mathf.Cos(nowYaw));
+            }
             float gap = new Vector2(pl.Position.X - _carPos.X, pl.Position.Z - _carPos.Z).Length();
             if (gap < _minGap) _minGap = gap;
-            if (_trafficFrames % 10 == 0 && _trafficFrames <= 120)
-                GD.Print($"OWSCOLLIDE traffic t={_trafficFrames} gap={gap:F2}m");
-            if (_trafficFrames >= 130)
+            if (_trafficFrames % 15 == 0 && _trafficFrames <= 135)
+                GD.Print($"OWSCOLLIDE traffic t={_trafficFrames} gap={gap:F2}m speed={nowSpeed:F1}");
+            if (_trafficFrames >= 140)
             {
                 GD.Print($"OWSCOLLIDE trafficStepInFront minGap={_minGap:F2}m pushed={_traffic.PushedFrames} blocked={_traffic.PushBlockedFrames}");
                 // stage 2: stand inside the vehicle's flank and let the push move him out
