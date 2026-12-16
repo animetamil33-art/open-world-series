@@ -40,12 +40,15 @@ public partial class CityTraffic : Node3D
         public Node3D Body;
         public StaticBody3D Solid;
         public float Stuck;
+        public float HonkCool;
         public readonly List<MeshInstance3D> Wheels = new();
         public Vector3 Pos;
     }
 
     private readonly List<Route> _routes = new();
     private readonly List<Car> _cars = new();
+    private CitySignals _signals;
+    private CityHorns _horns;
     private byte[] _wall;
     private int _gridN;
     private float _gridCell, _gridOrigin;
@@ -257,6 +260,12 @@ public partial class CityTraffic : Node3D
                     if (WallAt(probe.X, probe.Y)) { target = 0f; break; }
                 }
             }
+            // a red light at a junction: autos and cars wait, cycles slip through because that is what happens
+            if (car.Kind != KindBike)
+            {
+                if (_signals == null) _signals = Game?.GetNodeOrNull<CitySignals>("CitySignals");
+                if (_signals != null && _signals.RedAhead(at, dir)) target = 0f;
+            }
             // him: inside a 3 m corridor ahead within 12 m, so it stops instead of driving through him
             var toP = new Vector2(player.X, player.Z) - at;
             float ahead = toP.Dot(dir);
@@ -282,6 +291,39 @@ public partial class CityTraffic : Node3D
             car.Speed = Mathf.MoveToward(car.Speed, target, rate * dt);
             if (car.Speed < 0.1f) car.Stuck += dt; else car.Stuck = 0f;
             if (car.Stuck > 4f) { car.Speed = 1.2f; car.Stuck = 0f; }   // keep the loop moving at a tight corner
+            // an auto's horn: held up, about to pass a cycle, or once in a while on a busy stretch
+            car.HonkCool = Mathf.Max(0f, car.HonkCool - dt);
+            if (car.Kind == KindRickshaw && car.HonkCool <= 0f)
+            {
+                if (_horns == null) _horns = Game?.GetNodeOrNull<CityHorns>("CityHorns");
+                if (_horns != null)
+                {
+                    bool heldUp = car.Speed < 0.7f && gap < 14f;
+                    bool passingBike = false;
+                    if (!heldUp)
+                        foreach (var other in _cars)
+                        {
+                            if (other.Kind != KindBike || other.Route != car.Route) continue;
+                            float ds = Mathf.PosMod(other.S - car.S, route.Len);
+                            if (ds > 1f && ds < 12f) { passingBike = true; break; }
+                        }
+                    bool busy = false;
+                    if (!heldUp && !passingBike && car.Speed > 2f)
+                    {
+                        int near = 0;
+                        foreach (var other in _cars)
+                            if (!ReferenceEquals(other, car) && other.Pos.DistanceTo(car.Pos) < 25f) near++;
+                        busy = near >= 1 && GD.Randf() < 0.01f;
+                    }
+                    // waiting at a red light is the other place an auto sounds its horn here
+                    bool atRed = !heldUp && !passingBike && car.Speed < 1.2f && _signals != null && _signals.RedAhead(at, dir);
+                    if (heldUp || passingBike || busy || atRed)
+                    {
+                        _horns.Honk(car.Pos, 0.94f + 0.12f * Mathf.Abs(Mathf.Sin(car.S * 0.37f)));
+                        car.HonkCool = heldUp ? 5f : passingBike ? 9f : atRed ? 7f : 11f;
+                    }
+                }
+            }
             TravelledMetres += car.Speed * dt;
             float nextS = Mathf.PosMod(car.S + car.Speed * dt, route.Len);
             // refuse the step if it would put the car inside the 6 m spacing

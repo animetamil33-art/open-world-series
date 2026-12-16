@@ -39,7 +39,7 @@ public partial class CityPeople : Node3D
     public override void _Ready()
     {
         LoadWalks();
-        SpawnPeople(24);
+        SpawnPeople(44);
         GD.Print($"OWSPEOPLE walks={_walks.Count} walkMetres={WalkMetres:F0}m people={_people.Count} trisPerPerson={PerPersonTriangles} peopleTris={TriangleCount}");
     }
 
