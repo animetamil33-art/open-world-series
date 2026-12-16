@@ -1,97 +1,164 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 namespace OpenWorldSeries;
 
-/// <summary>--owsshops: counts the boards and photographs a street where several are readable, plus one board
-/// close up so the Tamil lettering can be checked for shape and joining.</summary>
+/// <summary>--owsshops: counts the shopfronts, then searches camera positions until at least three boards are
+/// fully inside the frame and facing the camera, and photographs that. A close-up is taken as well, so the Tamil
+/// lettering can be checked for shape and joining.</summary>
 public partial class ShopProbe : Node
 {
     public OpenWorldSeries.Main Game;
     private int _f;
-    private int _shots;
-    private int _best = -1;
-    private Vector3 _closeAt;
+    private readonly List<(Vector3 stand, float yaw, float pitch)> _candidates = new();
+    private int _next;
+    private bool _evaluating;
+    private int _bestCount;
+    private (Vector3 stand, float yaw, float pitch) _best;
+    private CityShops _shops;
 
     public override void _Process(double delta)
     {
         _f++;
-        var shops = Game.GetNodeOrNull<CityShops>("CityShops");
-        if (shops == null) { if (_f > 30) GetTree().Quit(); return; }
+        _shops ??= Game.GetNodeOrNull<CityShops>("CityShops");
+        if (_shops == null) { if (_f > 30) GetTree().Quit(); return; }
+
         if (_f == 20)
         {
-            GD.Print($"OWSSHOPPROBE shops={shops.ShopCount} positions={shops.BoardPositions.Count}");
-            // the board with the most neighbours within 30 m: a street with several signs in one view
-            int best = -1, bestCount = -1;
-            for (int i = 0; i < shops.BoardPositions.Count; i++)
-            {
-                int n = 0;
-                for (int j = 0; j < shops.BoardPositions.Count; j++)
-                    if (i != j && shops.BoardPositions[i].DistanceTo(shops.BoardPositions[j]) < 30f) n++;
-                if (n > bestCount) { bestCount = n; best = i; }
-            }
-            if (best >= 0)
-            {
-                var p = Game.PlayerNode;
-                var at = shops.BoardPositions[best];
-                var face = shops.BoardFaces[best];
-                // stand on the pavement a dozen metres back along the row, looking down the street, so the
-                // boards recede one behind another instead of being seen edge on
-                var along = new Vector3(-face.Z, 0f, face.X);
-                var stand = at + face * 3.4f - along * 13f;
-                p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
-                var look = at + new Vector3(0f, 1.2f, 0f) - p.Position;
-                p.Yaw = Mathf.Atan2(-look.X, -look.Z);
-                p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
-                _closeAt = at;
-                _best = best;
-                GD.Print($"OWSSHOPPROBE street board=({at.X:F1},{at.Z:F1}) neighbours30m={bestCount} stand=({p.Position.X:F1},{p.Position.Z:F1}) d={p.Position.DistanceTo(at):F1}m");
-            }
+            GD.Print($"OWSSHOPPROBE shops={_shops.ShopCount} boards={_shops.BoardPositions.Count}");
+            BuildCandidates();
+            GD.Print($"OWSSHOPPROBE candidates={_candidates.Count}");
         }
-        if (_f >= 24 && _f <= 32 && (_f - 24) % 4 == 0)
+        // one candidate per two frames: set the camera, then read where the boards land on screen
+        if (_candidates.Count > 0 && _next < _candidates.Count)
         {
-            var shops2 = Game.GetNodeOrNull<CityShops>("CityShops");
-            if (shops2 != null && shops2.BoardPositions.Count > 0 && _best >= 0)
+            if (!_evaluating)
             {
-                int variant = (_f - 24) / 4;
-                var at = shops2.BoardPositions[_best];
-                var face = shops2.BoardFaces[_best];
-                var along = new Vector3(-face.Z, 0f, face.X);
-                Vector3 stand = variant switch
+                var c = _candidates[_next];
+                var p = Game.PlayerNode;
+                p.Position = new Vector3(c.stand.X, MapImport.HeightAt(c.stand.X, c.stand.Z) + WorldSettings.EyeHeight, c.stand.Z);
+                p.Yaw = c.yaw; p.Pitch = c.pitch;
+                _evaluating = true;
+            }
+            else
+            {
+                int inFrame = CountBoardsInFrame();
+                if (inFrame > _bestCount)
                 {
-                    0 => at + face * 20f + along * 2f,
-                    1 => at + face * 23f - along * 4f,
-                    _ => at + face * 26f + along * 6f,
-                };
-                var p = Game.PlayerNode;
-                p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
-                var look = at + new Vector3(0f, 0.6f, 0f) - p.Position;
-                p.Yaw = Mathf.Atan2(-look.X, -look.Z);
-                p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
-                Shot("street" + (variant + 1));
+                    _bestCount = inFrame;
+                    _best = _candidates[_next];
+                    GD.Print($"OWSSHOPPROBE best={_bestCount} at candidate {_next}");
+                }
+                _evaluating = false;
+                _next++;
             }
         }
-        if (_f == 28)
+        if (_candidates.Count > 0 && _next >= _candidates.Count && _bestCount > 0 && _f % 2 == 0 && _shots == 0)
         {
-            // close up on one board, 5 m away and slightly below it, to read the lettering
             var p = Game.PlayerNode;
-            var shops2 = Game.GetNodeOrNull<CityShops>("CityShops");
-            if (shops2 != null && shops2.BoardPositions.Count > 0)
-            {
-                var at = _closeAt;
-                var face = shops2.BoardFaces[0];
-                for (int i = 0; i < shops2.BoardPositions.Count; i++)
-                    if (shops2.BoardPositions[i].DistanceTo(_closeAt) < 0.1f) { face = shops2.BoardFaces[i]; break; }
-                var stand = at + face * 5.2f;
-                p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
-                var look = at - p.Position;
-                p.Yaw = Mathf.Atan2(-look.X, -look.Z);
-                p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
-                GD.Print($"OWSSHOPPROBE close board=({at.X:F1},{at.Z:F1}) stand=({p.Position.X:F1},{p.Position.Z:F1}) d={p.Position.DistanceTo(at):F1}m");
-            }
+            p.Position = new Vector3(_best.stand.X, MapImport.HeightAt(_best.stand.X, _best.stand.Z) + WorldSettings.EyeHeight, _best.stand.Z);
+            p.Yaw = _best.yaw; p.Pitch = _best.pitch;
+            GD.Print($"OWSSHOPPROBE chosen boards={_bestCount} stand=({_best.stand.X:F1},{_best.stand.Z:F1}) yaw={_best.yaw:F2} pitch={_best.pitch:F2}");
+            Shot("street");
+            _shots = 1;
         }
-        if (_f == 32) Shot("close");
-        if (_f > 36) GetTree().Quit();
+        if (_shots == 1 && _f % 2 == 0 && _f > 24)
+        {
+            // close up on the middle board of the chosen view
+            var p = Game.PlayerNode;
+            var at = _shops.BoardPositions[0];
+            float bestD = 1e9f;
+            foreach (var b in _shops.BoardPositions)
+            {
+                float d = b.DistanceTo(p.Position);
+                if (d < bestD) { bestD = d; at = b; }
+            }
+            int idx = _shops.BoardPositions.IndexOf(at);
+            var face = _shops.BoardFaces[idx >= 0 ? idx : 0];
+            var stand = at + face * 5.2f;
+            p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+            var look = at - p.Position;
+            p.Yaw = Mathf.Atan2(-look.X, -look.Z);
+            p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+            GD.Print($"OWSSHOPPROBE close board=({at.X:F1},{at.Z:F1}) d={p.Position.DistanceTo(at):F1}m");
+            Shot("close");
+            _shots = 2;
+            GetTree().Quit();
+        }
+        if (_f > 400) GetTree().Quit();
+    }
+
+    private int _shots;
+
+    private void BuildCandidates()
+    {
+        // boards that have neighbours, so a view can hold three of them
+        var spots = new List<int>();
+        for (int i = 0; i < _shops.BoardPositions.Count; i++)
+        {
+            int n = 0;
+            for (int j = 0; j < _shops.BoardPositions.Count; j++)
+                if (i != j && _shops.BoardPositions[i].DistanceTo(_shops.BoardPositions[j]) < 30f) n++;
+            if (n >= 2) spots.Add(i);
+        }
+        int taken = 0;
+        foreach (int i in spots)
+        {
+            if (taken >= 6) break;
+            taken++;
+            var at = _shops.BoardPositions[i];
+            var face = _shops.BoardFaces[i];
+            // the centre of the little group this board belongs to
+            var centre = at; int cnt = 1;
+            for (int j = 0; j < _shops.BoardPositions.Count; j++)
+            {
+                if (j == i || _shops.BoardPositions[j].DistanceTo(at) > 30f) continue;
+                centre += _shops.BoardPositions[j]; cnt++;
+            }
+            centre /= cnt;
+            foreach (float dist in new[] { 9f, 12f, 15f, 18f })
+                foreach (float turn in new[] { 0f, 0.22f, -0.22f, 0.42f, -0.42f })
+                {
+                    var dirOut = new Vector3(face.X, 0f, face.Z);
+                    var rot = new Vector3(Mathf.Cos(turn) * dirOut.X - Mathf.Sin(turn) * dirOut.Z, 0f,
+                                          Mathf.Sin(turn) * dirOut.X + Mathf.Cos(turn) * dirOut.Z);
+                    var stand = centre + rot * dist;
+                    var traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
+                    if (traffic != null && traffic.IsWallAt(stand.X, stand.Z)) continue;
+                    if (MapImport.HeightAt(stand.X, stand.Z) < WorldSettings.WaterY + 0.6f) continue;
+                    var people = Game.GetNodeOrNull<CityPeople>("CityPeople");
+                    if (people != null && people.NearestPersonDistance(new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z)) < 2f) continue;
+                    var eye = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+                    var look = centre - eye;
+                    float yaw = Mathf.Atan2(-look.X, -look.Z);
+                    float pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+                    _candidates.Add((stand, yaw, pitch));
+                }
+        }
+    }
+
+    /// <summary>How many boards are fully inside the frame, facing the camera, and not too far to read.</summary>
+    private int CountBoardsInFrame()
+    {
+        var cam = Game.PlayerNode.Cam;
+        var size = Game.GetViewport().GetVisibleRect().Size;
+        int n = 0;
+        for (int i = 0; i < _shops.BoardPositions.Count; i++)
+        {
+            var at = _shops.BoardPositions[i];
+            var face = _shops.BoardFaces[i];
+            float d = at.DistanceTo(cam.GlobalPosition);
+            if (d > 26f || d < 4f) continue;   // must be close enough to read
+            var toCam = (cam.GlobalPosition - at).Normalized();
+            if (face.Dot(toCam) < 0.25f) continue;                       // board must face the camera
+            var screen = cam.UnprojectPosition(at);
+            if (cam.IsPositionBehind(at)) continue;
+            if (screen.X < size.X * 0.08f || screen.X > size.X * 0.92f) continue;
+            if (screen.Y < size.Y * 0.08f || screen.Y > size.Y * 0.92f) continue;
+            n++;
+        }
+        return n;
     }
 
     private void Shot(string name)
@@ -99,6 +166,5 @@ public partial class ShopProbe : Node
         using var im = Game.GetViewport().GetTexture().GetImage();
         im.SavePng("/downloads/city-shops-" + name + ".png");
         GD.Print($"OWSSHOPPROBE saved /downloads/city-shops-{name}.png");
-        _shots++;
     }
 }
