@@ -240,6 +240,19 @@ public partial class CityTiles : Node3D
         return $"{best.Name} tris={best.Tris} centre=({best.Centre.X:F0},{best.Centre.Z:F0}) d={bestD:F0}m";
     }
 
+    /// <summary>Put the material on every city tile, for a whole-city cost measurement.</summary>
+    public int ApplyTriplanarToAll(Material mat)
+    {
+        int n = 0;
+        foreach (var piece in _pieces)
+        {
+            if (piece.Node == null) continue;
+            piece.Node.MaterialOverride = mat;
+            n++;
+        }
+        return n;
+    }
+
     public bool HeightCheck(Vector3 at, out float geometryY, out float mapY)
     {
         mapY = MapImport.HeightAt(at.X, at.Z);

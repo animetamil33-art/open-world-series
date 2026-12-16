@@ -26,11 +26,14 @@ public partial class ShopProbe : Node
 
         if (_triplanar)
         {
-            if (_f == 12) _frameBefore = 0f;
-            if (_f > 12 && _f < 18) _frameBefore += (float)delta;
+            var city = Game.GetNodeOrNull<CityTiles>("World/City");
+            var p0 = Game.PlayerNode;
+            // phase 0: baseline, phase 1: three-sample triplanar, phase 2: one-sample dominant axis
+            if (_f == 12) { _phaseTime = 0f; _phaseFrames = 0; }
+            if (_f > 12 && _f < 18) { _phaseTime += (float)delta; _phaseFrames++; }
             if (_f == 18)
             {
-                _frameBefore = _frameBefore / 6f * 1000f;
+                _baseMs = _phaseTime / Mathf.Max(1, _phaseFrames) * 1000f;
                 var tex = BuildSurfaceTexture(256);
                 var shader = GD.Load<Shader>("res://shaders/triplanar_surface.gdshader");
                 var mat = new ShaderMaterial { Shader = shader };
@@ -38,19 +41,47 @@ public partial class ShopProbe : Node
                 mat.SetShaderParameter("tiling", 0.35f);
                 mat.SetShaderParameter("strength", 0.5f);
                 mat.SetShaderParameter("sharpness", 6f);
-                var city = Game.GetNodeOrNull<CityTiles>("World/City");
-                var p0 = Game.PlayerNode;
-                string what = city != null ? city.ApplyTriplanarToNearest(p0.Position, mat) : "no city node";
-                GD.Print($"OWSTRIPLANAR applied to {what} tex=256x256");
-                // look at the wall the material went on
-                p0.Pitch = -0.02f;
+                _tex = tex;
+                _what3 = city != null ? $"all tiles n={city.ApplyTriplanarToAll(mat)}" : "no city";
+                GD.Print($"OWSTRIPLANAR baseline={_baseMs:F1}ms applied3={_what3}");
+                _phaseTime = 0f; _phaseFrames = 0;
+                // look down the open street so the walls are in frame, not the inside of one
+                float bestRun = -1f;
+                Vector3 bestDir = new Vector3(0f, 0f, -1f);
+                for (int k = 0; k < 32; k++)
+                {
+                    float ang = k * Mathf.Pi / 16f;
+                    var dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
+                    float run = 0f;
+                    for (float d = 2f; d <= 90f; d += 2f)
+                    {
+                        if (CityWorld.WallAt(p0.Position.X + dir.X * d, p0.Position.Z + dir.Z * d)) break;
+                        run = d;
+                    }
+                    if (run > bestRun) { bestRun = run; bestDir = dir; }
+                }
+                p0.Yaw = Mathf.Atan2(-bestDir.X, -bestDir.Z);
+                p0.Pitch = 0.02f;
             }
-            if (_f > 20 && _f < 30) _frameAfter += (float)delta;
-            if (_f == 30)
+            if (_f > 20 && _f < 26) { _phaseTime += (float)delta; _phaseFrames++; }
+            if (_f == 26)
             {
-                _frameAfter = _frameAfter / 9f * 1000f;
-                GD.Print($"OWSTRIPLANAR frameTime before={_frameBefore:F1}ms after={_frameAfter:F1}ms " +
-                         $"ratio={(_frameBefore > 0.01f ? _frameAfter / _frameBefore : 0f):F2} (software renderer, relative only)");
+                _ms3 = _phaseTime / Mathf.Max(1, _phaseFrames) * 1000f;
+                var shader = GD.Load<Shader>("res://shaders/triplanar_axis.gdshader");
+                var mat = new ShaderMaterial { Shader = shader };
+                mat.SetShaderParameter("albedo_tex", _tex);
+                mat.SetShaderParameter("tiling", 0.35f);
+                mat.SetShaderParameter("strength", 0.5f);
+                _what1 = city != null ? $"all tiles n={city.ApplyTriplanarToAll(mat)}" : "no city";
+                GD.Print($"OWSTRIPLANAR threetap={_ms3:F1}ms ({( _ms3 / Mathf.Max(1f,_baseMs)):F2}x) applied1={_what1}");
+                _phaseTime = 0f; _phaseFrames = 0;
+            }
+            if (_f > 28 && _f < 34) { _phaseTime += (float)delta; _phaseFrames++; }
+            if (_f == 34)
+            {
+                _ms1 = _phaseTime / Mathf.Max(1, _phaseFrames) * 1000f;
+                GD.Print($"OWSTRIPLANAR oneaxis={_ms1:F1}ms ({(_ms1 / Mathf.Max(1f,_baseMs)):F2}x) " +
+                         $"base={_baseMs:F1}ms three={_ms3:F1}ms");
                 Shot("triplanar");
                 _triplanar = false;
                 GetTree().Quit();
@@ -236,6 +267,10 @@ public partial class ShopProbe : Node
     private bool _portrait;
     private bool _triplanar;
     private float _frameBefore, _frameAfter;
+    private float _phaseTime, _baseMs, _ms3, _ms1;
+    private int _phaseFrames;
+    private string _what3 = "", _what1 = "";
+    private Texture2D _tex;
 
     /// <summary>A small tiling surface texture built in code: coarse blotches for wear, fine grain for tooth.</summary>
     private static ImageTexture BuildSurfaceTexture(int size)
