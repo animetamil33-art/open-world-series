@@ -187,7 +187,10 @@ public partial class CollideProbe : Node
         {
             if (!FacePoint(t.stand, t.target, out var face))
             {
-                GD.Print($"OWSCOLLIDE {t.label} skipped: nothing solid on the approach");
+                // no surface found by the ray: keep the test on its own expectation rather than dropping it, so a
+                // probe that cannot see the wall still measures the walk instead of reporting nothing at all
+                GD.Print($"OWSCOLLIDE {t.label} no surface on the ray, using the planned target");
+                kept.Add(t);
                 continue;
             }
             float d = new Vector2(face.X - t.stand.X, face.Z - t.stand.Z).Length();

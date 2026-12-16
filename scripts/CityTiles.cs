@@ -90,6 +90,12 @@ public partial class CityTiles : Node3D
         // the wall finish ships on: dominant-axis, which is the variant the probe measured at the same frame time as
         // no finish at all, so the city does not cost a phone anything for its walls
         ApplyWallMaterial(true, 0.72f);
+        // The ground finish is built and measurable but NOT switched on yet: the town floor he actually sees is the
+        // Terrain piece, and overriding it also hits the water and the other special surfaces it carries, which
+        // turned the street into a flat teal slab. Roads and Town_Ground alone changed nothing visible, so the
+        // ground stays as it was until the town floor can be picked out from the rest of the Terrain piece.
+        // ApplyGroundMaterial(true, 0.62f, 0.34f);
+        // ApplyGroundMaterial(false, 0.60f, 0.40f);
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
     }
 
@@ -332,6 +338,126 @@ public partial class CityTiles : Node3D
         float a = Hash2(x0, y0, seed), b = Hash2(x0 + 1, y0, seed);
         float c = Hash2(x0, y0 + 1, seed), d = Hash2(x0 + 1, y0 + 1, seed);
         return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), ty);
+    }
+
+    /// <summary>Asphalt: tonal drift, aggregate, tar seams and patch repairs that have been dug up and filled.</summary>
+    public static ImageTexture BuildAsphaltTexture(int size = 512)
+    {
+        var img = Image.Create(size, size, false, Image.Format.Rgb8);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / size, v = (float)y / size;
+                float drift = PeriodicNoise(u, v, 3, 3) - 0.5f;
+                float patch = PeriodicNoise(u, v, 7, 8) - 0.5f;
+                float grit = PeriodicNoise(u, v, 96, 19) - 0.5f;
+                float shade = 0.36f + drift * 0.10f + patch * 0.06f + grit * 0.10f;
+                // a repair: a whole cell of the grid gets a slightly different mix and a dark seam round it
+                int cx = (int)(u * 4f), cy = (int)(v * 4f);
+                float fu = u * 4f - cx, fv = v * 4f - cy;
+                float hh = Hash2(cx, cy, 31);
+                if (hh > 0.55f)
+                {
+                    shade += 0.035f;
+                    bool seam = fu < 0.012f || fu > 0.988f || fv < 0.012f || fv > 0.988f;
+                    if (seam) shade -= 0.07f;
+                }
+                // tar seams: two long dark lines across the tile
+                float seamA = Mathf.Abs(v - (0.28f + 0.04f * PeriodicNoise(u, 0.3f, 6, 5)));
+                float seamB = Mathf.Abs(u - (0.71f + 0.03f * PeriodicNoise(v, 0.7f, 6, 6)));
+                if (seamA < 0.004f || seamB < 0.004f) shade -= 0.08f;
+                shade = Mathf.Clamp(shade, 0f, 1f);
+                img.SetPixel(x, y, new Color(shade, shade * 0.99f, shade * 0.97f));
+            }
+        img.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    /// <summary>Paving slabs: a joint grid, a slightly different tone on every slab, wear in the middle of each.</summary>
+    public static ImageTexture BuildPavementTexture(int size = 512)
+    {
+        var img = Image.Create(size, size, false, Image.Format.Rgb8);
+        int per = 4;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / size, v = (float)y / size;
+                int sx = (int)(u * per), sy = (int)(v * per);
+                float fu = u * per - sx, fv = v * per - sy;
+                bool joint = fu < 0.03f || fu > 0.97f || fv < 0.03f || fv > 0.97f;
+                float tone = 0.74f + (Hash2(sx, sy, 13) - 0.5f) * 0.13f;
+                tone += (PeriodicNoise(u, v, 40, 27) - 0.5f) * 0.05f;
+                if (joint) tone -= 0.14f;
+                tone = Mathf.Clamp(tone, 0f, 1f);
+                img.SetPixel(x, y, new Color(tone, tone * 0.995f, tone * 0.985f));
+            }
+        img.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    /// <summary>Kerb stone: pale concrete, a joint every metre, stained toward the road.</summary>
+    public static ImageTexture BuildKerbTexture(int size = 256)
+    {
+        var img = Image.Create(size, size, false, Image.Format.Rgb8);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / size, v = (float)y / size;
+                float tone = 0.86f + (PeriodicNoise(u, v, 8, 33) - 0.5f) * 0.10f;
+                tone += (PeriodicNoise(u, v, 48, 37) - 0.5f) * 0.05f;
+                if (v < 0.04f || v > 0.96f) tone -= 0.10f;           // joint between kerb stones
+                if (u < 0.06f) tone -= 0.12f;                         // the gutter side is dirtier
+                tone = Mathf.Clamp(tone, 0f, 1f);
+                img.SetPixel(x, y, new Color(tone, tone * 0.99f, tone * 0.97f));
+            }
+        img.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    /// <summary>Road and pavement finish, same dominant-axis treatment as the walls so the cost stays put. Roads take
+    /// the asphalt face, the town ground takes paving slabs, and any near-vertical face on either is a kerb.</summary>
+    public int ApplyGroundMaterial(bool asphalt, float strength = 0.62f, float tiling = 0.35f, string pieceName = null)
+    {
+        var top = asphalt ? BuildAsphaltTexture() : BuildPavementTexture();
+        var kerb = BuildKerbTexture();
+        var shader = GD.Load<Shader>("res://shaders/ground_axis.gdshader");
+        string want = pieceName ?? (asphalt ? "Roads" : "Town_Ground");
+        int n = 0;
+        foreach (var piece in _pieces)
+        {
+            if (piece.Name != want || piece.Node == null) continue;
+            var mat = new ShaderMaterial { Shader = shader };
+            mat.SetShaderParameter("top_tex", top);
+            mat.SetShaderParameter("kerb_tex", kerb);
+            mat.SetShaderParameter("strength", strength);
+            mat.SetShaderParameter("tiling", tiling);
+            mat.SetShaderParameter("mean_lum", asphalt ? 0.36f : 0.73f);
+            mat.SetShaderParameter("ground_y", 14.6f);
+            piece.Node.MaterialOverride = mat;
+            n++;
+        }
+        GD.Print($"OWSGROUND {(asphalt ? "roads" : "pavement")} piece={want} pieces={n} tiling={tiling:F2}");
+        return n;
+    }
+
+    /// <summary>Which map pieces are near a point, so a probe can say what surface it is actually looking at.</summary>
+    public string PiecesNear(Vector3 at, float radius)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var piece in _pieces)
+        {
+            if (piece.Node == null) continue;
+            if (new Vector2(piece.Centre.X - at.X, piece.Centre.Z - at.Z).Length() > radius) continue;
+            sb.Append($"{piece.Name}({piece.Centre.X:F0},{piece.Centre.Z:F0},tris={piece.Tris},vis={piece.Node.Visible}) ");
+        }
+        return sb.ToString();
+    }
+
+    public void ClearGroundMaterial()
+    {
+        foreach (var piece in _pieces)
+            if ((piece.Name == "Roads" || piece.Name == "Town_Ground" || piece.Name == "Terrain") && piece.Node != null)
+                piece.Node.MaterialOverride = null;
     }
 
     /// <summary>Put the wall finish on the buildings only: the ground, roads, trees and props keep their own

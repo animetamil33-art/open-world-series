@@ -11,6 +11,7 @@ public partial class WallMatProbe : Node
 {
     public OpenWorldSeries.Main Game;
     private int _f, _stage;
+    private bool _cameraSet;
     private float _t0, _sum;
     private int _n;
     private CityTiles _city;
@@ -25,8 +26,9 @@ public partial class WallMatProbe : Node
     {
         _f++;
         if (_city == null) { if (_f > 40) GetTree().Quit(); return; }
-        if (_f == 20)
+        if (_f == 20 && !_cameraSet)
         {
+            _cameraSet = true;
             // a shopfront, so the shot has a wall, the shop's board, the pavement and the kerb in one frame: the
             // shop the city itself placed nearest to him, seen from 9 m out along the way it faces
             var p = Game.PlayerNode.Position;
@@ -107,8 +109,11 @@ public partial class WallMatProbe : Node
             _f = 0;
             return;
         }
-        if (_stage == 6 && _f == 8) { Shot("wall-brick"); _stage = 7; return; }
-        if (_stage == 7 && _f % 20 == 0) GetTree().Quit();
+        if (_stage == 6 && _f == 8) { Shot("wall-brick"); _stage = 7; _f = 0; FrameGround(); return; }
+        if (_stage == 7 && _f == 6) { _city.ClearGroundMaterial(); _stage = 8; return; }
+        if (_stage == 8 && _f == 16) { Shot("ground-plain"); _city.ApplyGroundMaterial(true, 0.62f, 0.34f); _city.ApplyGroundMaterial(false, 0.60f, 0.40f); _stage = 9; return; }
+        if (_stage == 9 && _f == 28) { Shot("ground-finish"); _stage = 10; return; }
+        if (_stage == 10 && _f % 20 == 0) GetTree().Quit();
     }
 
     /// <summary>The shader's own hash, so the probe can find a building the shader actually draws in brick.</summary>
@@ -162,6 +167,19 @@ public partial class WallMatProbe : Node
             return;
         }
         GD.Print("OWSWALLPROBE no clear brick face");
+    }
+
+    /// <summary>Back to the shopfront, looking a little down the street, so road, kerb and pavement are all in frame.</summary>
+    private void FrameGround()
+    {
+        var pl = Game.PlayerNode;
+        pl.Position = _stand;
+        var dir = _look - pl.Position;
+        pl.Yaw = Mathf.Atan2(-dir.X, -dir.Z);
+        pl.Pitch = -0.16f;
+        pl.MoveX = 0f;
+        pl.MoveY = 0f;
+        GD.Print("OWSWALLPROBE ground view near: " + _city.PiecesNear(pl.Position, 45f));
     }
 
     private void Shot(string name)
