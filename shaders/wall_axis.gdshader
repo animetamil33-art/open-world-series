@@ -9,6 +9,11 @@ uniform sampler2D brick_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform float brick_fraction = 0.30;
 uniform float strength : hint_range(0.0, 1.0) = 0.55;
 uniform float ground_y = 14.66;
+// Buildings the map ships as plain boxes: 249 of the 381 have no window geometry at all, so a window grid is drawn
+// on their walls here. The mask is one texel per metre over the town, marked where a building has no facade.
+uniform sampler2D facade_mask : filter_linear, repeat_disable;
+uniform float mask_origin = -360.0;
+uniform float mask_span = 721.0;
 uniform float tiling_lo = 0.22;
 uniform float brick_tiling = 0.34;
 uniform float brick = 0.0;

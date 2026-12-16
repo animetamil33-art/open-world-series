@@ -94,6 +94,10 @@ public partial class CityTiles : Node3D
         // Terrain piece, and overriding it also hits the water and the other special surfaces it carries, which
         // turned the street into a flat teal slab. Roads and Town_Ground alone changed nothing visible, so the
         // ground stays as it was until the town floor can be picked out from the rest of the Terrain piece.
+        // Ground finish stays OFF: every route tried so far (all pieces, Roads+Town_Ground, or Terrain banded by
+        // height) turns the street a flat teal, so the base colour of the piece I am overriding is not the colour on
+        // screen and the overlay is coming from somewhere else. It needs the drawn surface identified from a raycast
+        // before it ships; until then the ground stays as it was.
         // ApplyGroundMaterial(true, 0.62f, 0.34f);
         // ApplyGroundMaterial(false, 0.60f, 0.40f);
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
@@ -426,12 +430,26 @@ public partial class CityTiles : Node3D
         foreach (var piece in _pieces)
         {
             if (piece.Name != want || piece.Node == null) continue;
+            if (n == 0 && piece.Node.Mesh is ArrayMesh am)
+            {
+                for (int sfc = 0; sfc < am.GetSurfaceCount(); sfc++)
+                {
+                    var m0 = piece.Node.GetSurfaceOverrideMaterial(sfc) ?? am.SurfaceGetMaterial(sfc);
+                    var std = m0 as StandardMaterial3D;
+                    var arrays = am.SurfaceGetArrays(sfc);
+                    int vc = arrays.Count > 0 ? arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length : 0;
+                    GD.Print($"OWSWALLSURF surface={sfc} mat={m0?.GetType().Name ?? "null"} " +
+                             $"albedo={(std != null ? std.AlbedoColor.ToHtml() : "-")} verts={vc} " +
+                             $"vertexColour={(std?.VertexColorUseAsAlbedo.ToString() ?? "-")}");
+                }
+            }
             var mat = new ShaderMaterial { Shader = shader };
             mat.SetShaderParameter("top_tex", top);
             mat.SetShaderParameter("kerb_tex", kerb);
             mat.SetShaderParameter("strength", strength);
             mat.SetShaderParameter("tiling", tiling);
             mat.SetShaderParameter("mean_lum", asphalt ? 0.36f : 0.73f);
+            if (pieceName == "Terrain") { mat.SetShaderParameter("band_lo", 13.4f); mat.SetShaderParameter("band_hi", 15.9f); }
             mat.SetShaderParameter("ground_y", 14.6f);
             piece.Node.MaterialOverride = mat;
             n++;
@@ -473,10 +491,28 @@ public partial class CityTiles : Node3D
             if (piece.Name == "Buildings" && piece.Node != null) piece.Node.MaterialOverride = null;
     }
 
+    private static ImageTexture _facadeMask;
+    /// <summary>The blank-facade mask: one texel per metre, white where a building has no windows of its own.</summary>
+    public static ImageTexture FacadeMask()
+    {
+        if (_facadeMask != null) return _facadeMask;
+        var raw = FileAccess.GetFileAsBytes("res://assets/city/facade_mask.bin");
+        var meta = FileAccess.GetFileAsString("res://assets/city/facade_mask.json");
+        if (raw == null || raw.Length == 0) { GD.Print("OWSWALL no facade mask"); return null; }
+        var m = Json.ParseString(meta).AsGodotDictionary();
+        int n = (int)m["n"].AsDouble();
+        var img = Image.CreateFromData(n, n, false, Image.Format.R8, raw);
+        img.GenerateMipmaps();
+        _facadeMask = ImageTexture.CreateFromImage(img);
+        GD.Print($"OWSWALL facadeMask n={n} blank={m["blank"].AsDouble()}");
+        return _facadeMask;
+    }
+
     public int ApplyWallMaterial(bool dominantAxis, float strength = 0.72f)
     {
         var plaster = BuildPlasterTexture(512);
         var brick = BuildBrickTexture(256);
+        var mask = FacadeMask();
         var shader = GD.Load<Shader>(dominantAxis ? "res://shaders/wall_axis.gdshader" : "res://shaders/wall_tri.gdshader");
         int n = 0;
         WallPieces.Clear();
@@ -489,7 +525,26 @@ public partial class CityTiles : Node3D
             mat.SetShaderParameter("brick_fraction", 0.30f);
             mat.SetShaderParameter("strength", strength);
             mat.SetShaderParameter("ground_y", 14.6f);   // the town floor, where the grime line sits
-            piece.Node.MaterialOverride = mat;
+            if (mask != null) mat.SetShaderParameter("facade_mask", mask);
+            // Per surface, not the whole piece: a building carries its windows, doors and trim as their own surfaces
+            // with their own materials, and overriding the piece painted plaster straight over the glass, which is
+            // why a street of buildings came out as blank slabs.
+            if (piece.Node.Mesh is ArrayMesh am)
+            {
+                for (int sfc = 0; sfc < am.GetSurfaceCount(); sfc++)
+                {
+                    var existing = piece.Node.GetSurfaceOverrideMaterial(sfc) ?? am.SurfaceGetMaterial(sfc);
+                    var std = existing as StandardMaterial3D;
+                    var col = std?.AlbedoColor ?? Colors.White;
+                    float lum = 0.299f * col.R + 0.587f * col.G + 0.114f * col.B;
+                    bool keep = std != null && !std.VertexColorUseAsAlbedo && lum < 0.55f;
+                    if (n == 0)
+                        GD.Print($"OWSWALLSURF surface={sfc} mat={existing?.GetType().Name ?? "null"} " +
+                                 $"albedo={col.ToHtml()} vertexColour={std?.VertexColorUseAsAlbedo} keep={keep}");
+                    if (!keep) piece.Node.SetSurfaceOverrideMaterial(sfc, mat);
+                }
+            }
+            else piece.Node.MaterialOverride = mat;
             n++;
             WallPieces.Add((piece.Centre, true));
         }
