@@ -48,6 +48,7 @@ public partial class CityTraffic : Node3D
 
     private readonly List<Route> _routes = new();
     private readonly List<Car> _cars = new();
+    private Vector3 _lastProofPos;
     private CitySignals _signals;
     private CityHorns _horns;
     private byte[] _wall;
@@ -239,11 +240,40 @@ public partial class CityTraffic : Node3D
         return Game.PlayerNode.Position;
     }
 
+    // traffic proof: the same vehicle's position at two moments and the distance it covered between them
+    private float _proofClock = -1f;
+    private Vector3 _proofFrom;
+    private float _proofTravelled;
+    private bool _proofDone;
+
     public override void _Process(double delta)
     {
         if (_cars.Count == 0) return;
         float dt = Mathf.Min((float)delta, 0.1f);
         var player = PlayerPoint();
+        if (!_proofDone && _cars.Count > 0)
+        {
+            _proofClock += dt;
+            var car = _cars[0];
+            if (_proofClock >= 1f && _proofFrom == Vector3.Zero)
+            {
+                _proofFrom = car.Pos;
+                _proofTravelled = 0f;
+                GD.Print($"OWSTRAFFICPROOF car0 at t=1.0s pos=({car.Pos.X:F1},{car.Pos.Z:F1}) kind={car.Kind} cruise={car.Cruise:F1}m/s");
+            }
+            else if (_proofFrom != Vector3.Zero)
+            {
+                _proofTravelled += car.Pos.DistanceTo(_lastProofPos == Vector3.Zero ? car.Pos : _lastProofPos);
+                _lastProofPos = car.Pos;
+                if (_proofClock >= 3f)
+                {
+                    GD.Print($"OWSTRAFFICPROOF car0 at t={_proofClock:F1}s pos=({car.Pos.X:F1},{car.Pos.Z:F1}) " +
+                             $"straightLine={car.Pos.DistanceTo(_proofFrom):F1}m travelled={_proofTravelled:F1}m " +
+                             $"cars={_cars.Count} routes={_routes.Count}");
+                    _proofDone = true;
+                }
+            }
+        }
 
         foreach (var car in _cars)
         {

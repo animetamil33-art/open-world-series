@@ -50,7 +50,8 @@ public partial class ShopProbe : Node
             }
             if (_f == 24) Shot("open1");
             if (_f == 40) Shot("open2");
-            if (_f == 56) { Shot("open3"); _open = false; GetTree().Quit(); }
+            if (_f == 56) Shot("open3");
+            if (_f == 130) { _open = false; GetTree().Quit(); }
             return;
         }
         if (_spawn)
