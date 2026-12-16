@@ -240,10 +240,11 @@ public partial class CityTraffic : Node3D
         return Game.PlayerNode.Position;
     }
 
-    // traffic proof: the same vehicle's position at two moments and the distance it covered between them
-    private float _proofClock = -1f;
-    private Vector3 _proofFrom;
-    private float _proofTravelled;
+    // traffic proof: every vehicle's position at two moments, how far each one actually moved, and why a
+    // vehicle that did not move was standing still
+    private float _proofClock;
+    private readonly List<Vector3> _proofStart = new();
+    private bool _proofSampled;
     private bool _proofDone;
 
     public override void _Process(double delta)
@@ -251,27 +252,53 @@ public partial class CityTraffic : Node3D
         if (_cars.Count == 0) return;
         float dt = Mathf.Min((float)delta, 0.1f);
         var player = PlayerPoint();
-        if (!_proofDone && _cars.Count > 0)
+        if (!_proofDone)
         {
             _proofClock += dt;
-            var car = _cars[0];
-            if (_proofClock >= 1f && _proofFrom == Vector3.Zero)
+            if (!_proofSampled && _proofClock >= 1f)
             {
-                _proofFrom = car.Pos;
-                _proofTravelled = 0f;
-                GD.Print($"OWSTRAFFICPROOF car0 at t=1.0s pos=({car.Pos.X:F1},{car.Pos.Z:F1}) kind={car.Kind} cruise={car.Cruise:F1}m/s");
+                _proofStart.Clear();
+                foreach (var car in _cars) _proofStart.Add(car.Pos);
+                _proofSampled = true;
+                GD.Print($"OWSTRAFFICPROOF sample t=1.0s cars={_cars.Count} routes={_routes.Count}");
             }
-            else if (_proofFrom != Vector3.Zero)
+            else if (_proofSampled && _proofClock >= 12f)
             {
-                _proofTravelled += car.Pos.DistanceTo(_lastProofPos == Vector3.Zero ? car.Pos : _lastProofPos);
-                _lastProofPos = car.Pos;
-                if (_proofClock >= 3f)
+                int moved = 0, stoppedByWall = 0, stoppedAtLight = 0, stoppedByQueue = 0;
+                float minD = 1e9f, maxD = -1f, sum = 0f;
+                for (int i = 0; i < _cars.Count && i < _proofStart.Count; i++)
                 {
-                    GD.Print($"OWSTRAFFICPROOF car0 at t={_proofClock:F1}s pos=({car.Pos.X:F1},{car.Pos.Z:F1}) " +
-                             $"straightLine={car.Pos.DistanceTo(_proofFrom):F1}m travelled={_proofTravelled:F1}m " +
-                             $"cars={_cars.Count} routes={_routes.Count}");
-                    _proofDone = true;
+                    var car = _cars[i];
+                    float d = car.Pos.DistanceTo(_proofStart[i]);
+                    sum += d;
+                    if (d < minD) minD = d;
+                    if (d > maxD) maxD = d;
+                    if (d > 2f) { moved++; continue; }
+                    var route = _routes[car.Route];
+                    var at = Sample(route, car.S, out var dir);
+                    bool wall = false;
+                    for (float look = 3f; look <= 7f && !wall; look += 2f)
+                    {
+                        var probe = at + dir * look;
+                        if (WallAt(probe.X, probe.Y)) wall = true;
+                    }
+                    bool red = car.Kind != KindBike && _signals != null && _signals.RedAhead(at, dir);
+                    float gap = 1e9f;
+                    foreach (var other in _cars)
+                    {
+                        if (ReferenceEquals(other, car) || other.Route != car.Route) continue;
+                        float ds = Mathf.PosMod(other.S - car.S, route.Len);
+                        if (ds > 0.1f && ds < gap) gap = ds;
+                    }
+                    if (wall) stoppedByWall++;
+                    else if (red) stoppedAtLight++;
+                    else if (gap < 12f) stoppedByQueue++;
+                    if (i < 4) GD.Print($"OWSTRAFFICPROOF car{i} moved={d:F1}m pos=({car.Pos.X:F1},{car.Pos.Z:F1}) wallAhead={wall} red={red} gap={gap:F1}m kind={car.Kind}");
                 }
+                GD.Print($"OWSTRAFFICPROOF summary over {_proofClock:F1}s: moved={moved}/{_cars.Count} " +
+                         $"min={minD:F1}m max={maxD:F1}m mean={sum / Mathf.Max(1, _cars.Count):F1}m " +
+                         $"stoppedWall={stoppedByWall} stoppedRed={stoppedAtLight} stoppedQueue={stoppedByQueue}");
+                _proofDone = true;
             }
         }
 
@@ -315,9 +342,10 @@ public partial class CityTraffic : Node3D
             float aheadGap = gap - 4.5f;
             if (aheadGap < 6f) target = 0f;
             if (gap < 12f) target = Mathf.Min(target, Mathf.Max(0f, (aheadGap - 6f) * 1.2f));
-            // and the same against him, measured in this car's own direction
+            // and the same against him, measured in this car's own direction. Only when he is actually in front:
+            // a negative gap means he is behind the vehicle and it should drive away from him.
             float carGap = ahead - 4.5f;
-            if (carGap < 6f) target = 0f;
+            if (ahead > 0f && carGap < 6f) target = 0f;
 
             float rate = target < car.Speed ? 9f : 3.5f;
             car.Speed = Mathf.MoveToward(car.Speed, target, rate * dt);
