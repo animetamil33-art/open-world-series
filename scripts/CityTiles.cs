@@ -262,23 +262,27 @@ public partial class CityTiles : Node3D
 
     /// <summary>A tileable plaster texture: large mottling, a finer mottle over it, grain, and vertical dirt
     /// streaks. The noise lattice wraps, so the texture repeats without a seam at any tiling.</summary>
-    public static ImageTexture BuildPlasterTexture(int size = 256)
+    public static ImageTexture BuildPlasterTexture(int size = 512)
     {
+        // Weathered plaster, not sandpaper: most of the tonal movement is in patches a metre or two across, the fine
+        // grain is only there to stop a flat patch looking plastic, and the dirt runs down in wide soft streaks.
         var img = Image.Create(size, size, false, Image.Format.Rgb8);
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
                 float u = (float)x / size, v = (float)y / size;
-                float big = PeriodicNoise(u, v, 6, 3) - 0.5f;
-                float mid = PeriodicNoise(u, v, 16, 9) - 0.5f;
-                float fine = PeriodicNoise(u, v, 48, 21) - 0.5f;
-                float shade = 0.80f + big * 0.36f + mid * 0.16f + fine * 0.09f;
-                // dirt streaks: some columns run dirt down the wall, broken up along their length
-                float col = PeriodicNoise(u, 0.5f, 24, 41);
-                if (col > 0.62f)
+                float patch = PeriodicNoise(u, v, 2, 3) - 0.5f;        // metre-scale patches
+                float drift = PeriodicNoise(u, v, 5, 12) - 0.5f;        // two-metre tonal drift
+                float grain = PeriodicNoise(u, v, 64, 21) - 0.5f;       // just enough to break up a flat patch
+                float shade = 0.82f + patch * 0.20f + drift * 0.11f + grain * 0.035f;
+                // dirt streaks: wide columns of dirt with soft edges, broken along their length
+                float col = PeriodicNoise(u, 0.5f, 10, 41);
+                float col2 = PeriodicNoise(u, 0.5f, 23, 44);
+                float streak = Mathf.Max(0f, col - 0.52f) * 1.6f + Mathf.Max(0f, col2 - 0.66f) * 0.9f;
+                if (streak > 0f)
                 {
-                    float run = PeriodicNoise(u * 4f, v, 12, 55);
-                    shade -= (col - 0.62f) * (1.7f + run * 1.1f);
+                    float run = PeriodicNoise(u * 3f, v, 9, 55);
+                    shade -= streak * (0.16f + run * 0.22f);
                 }
                 shade = Mathf.Clamp(shade, 0f, 1f);
                 img.SetPixel(x, y, new Color(shade, shade * 0.995f, shade * 0.985f));
@@ -300,8 +304,8 @@ public partial class CityTiles : Node3D
                 int row = y / courseH;
                 int shift = (row % 2) * (brickW / 2);
                 int bx = ((x + shift) % size) / brickW;
-                bool mortar = (y % courseH) < 2 || ((x + shift) % brickW) < 2;
-                float tone = mortar ? 0.74f : 0.80f + (Hash2(bx, row, 17) - 0.5f) * 0.22f;
+                bool mortar = (y % courseH) < 3 || ((x + shift) % brickW) < 3;
+                float tone = mortar ? 0.62f : 0.82f + (Hash2(bx, row, 17) - 0.5f) * 0.30f;
                 tone += (PeriodicNoise((float)x / size, (float)y / size, 32, 71) - 0.5f) * 0.06f;
                 tone = Mathf.Clamp(tone, 0f, 1f);
                 img.SetPixel(x, y, new Color(tone, tone * 0.97f, tone * 0.93f));
@@ -333,26 +337,37 @@ public partial class CityTiles : Node3D
     /// <summary>Put the wall finish on the buildings only: the ground, roads, trees and props keep their own
     /// materials. Plaster on most buildings, brick on the rest, chosen per tile so a block of brick reads as a block.
     /// </summary>
+    /// <summary>The building pieces and whether each one took the brick face, so a probe can frame one of each.</summary>
+    public readonly List<(Vector3 centre, bool brick)> WallPieces = new();
+
+    /// <summary>Take the finish back off, for a before-and-after from one camera.</summary>
+    public void ClearWallMaterial()
+    {
+        foreach (var piece in _pieces)
+            if (piece.Name == "Buildings" && piece.Node != null) piece.Node.MaterialOverride = null;
+    }
+
     public int ApplyWallMaterial(bool dominantAxis, float strength = 0.72f)
     {
-        var plaster = BuildPlasterTexture(256);
+        var plaster = BuildPlasterTexture(512);
         var brick = BuildBrickTexture(256);
         var shader = GD.Load<Shader>(dominantAxis ? "res://shaders/wall_axis.gdshader" : "res://shaders/wall_tri.gdshader");
-        int n = 0, bricks = 0;
+        int n = 0;
+        WallPieces.Clear();
         foreach (var piece in _pieces)
         {
             if (piece.Name != "Buildings" || piece.Node == null) continue;
-            float h = Mathf.Abs(Mathf.Sin(piece.Centre.X * 0.017f + piece.Centre.Z * 0.031f));
-            bool isBrick = h > 0.88f;   // roughly a fifth of the blocks: the town reads as plaster with brick here and there
             var mat = new ShaderMaterial { Shader = shader };
-            mat.SetShaderParameter("albedo_tex", isBrick ? brick : plaster);
+            mat.SetShaderParameter("albedo_tex", plaster);
+            mat.SetShaderParameter("brick_tex", brick);
+            mat.SetShaderParameter("brick_fraction", 0.30f);
             mat.SetShaderParameter("strength", strength);
-            mat.SetShaderParameter("brick", isBrick ? 1f : 0f);
             mat.SetShaderParameter("ground_y", 14.6f);   // the town floor, where the grime line sits
             piece.Node.MaterialOverride = mat;
             n++;
-            if (isBrick) bricks++;
+            WallPieces.Add((piece.Centre, true));
         }
+        int bricks = 0;
         GD.Print($"OWSWALL pieces={n} brick={bricks} dominant={dominantAxis}");
         return n;
     }
