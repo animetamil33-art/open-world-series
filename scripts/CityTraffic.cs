@@ -146,7 +146,7 @@ public partial class CityTraffic : Node3D
     {
         if (_routes.Count == 0) return;
         // his street: autos are the common vehicle, a couple of cars, a couple of cycles at the edge
-        const int cars = 14;
+        const int cars = 20;
         for (int c = 0; c < cars; c++)
         {
             int r = c % _routes.Count;
@@ -432,6 +432,25 @@ public partial class CityTraffic : Node3D
             if (_signals.RedAhead(at, dir, 14f)) n++;
         }
         return n;
+    }
+
+    /// <summary>Every moving vehicle within a radius, for a probe that wants to photograph traffic.</summary>
+    public void CarsNear(Vector3 from, float radius, List<Vector3> into)
+    {
+        foreach (var car in _cars)
+            if (car.Pos.DistanceTo(from) <= radius) into.Add(car.Pos);
+    }
+
+    /// <summary>The nearest moving vehicle, for a probe that wants to photograph traffic.</summary>
+    public bool NearestCarTo(Vector3 from, out Vector3 pos, out float dist)
+    {
+        pos = Vector3.Zero; dist = 1e9f; bool found = false;
+        foreach (var car in _cars)
+        {
+            float d = car.Pos.DistanceTo(from);
+            if (d < dist) { dist = d; pos = car.Pos; found = true; }
+        }
+        return found;
     }
 
     /// <summary>Slowest rickshaw within a radius, for the probe: an auto waiting at a red light.</summary>

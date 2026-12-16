@@ -24,6 +24,35 @@ public partial class ShopProbe : Node
         _shops ??= Game.GetNodeOrNull<CityShops>("CityShops");
         if (_shops == null) { if (_f > 30) GetTree().Quit(); return; }
 
+        if (_open)
+        {
+            if (_f == 20)
+            {
+                var p0 = Game.PlayerNode;
+                // look down the street that is open from here: the direction with the longest run of clear ground
+                float bestRun = -1f;
+                Vector3 bestDir = new Vector3(0f, 0f, -1f);
+                for (int k = 0; k < 32; k++)
+                {
+                    float ang = k * Mathf.Pi / 16f;
+                    var dir = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
+                    float run = 0f;
+                    for (float d = 2f; d <= 90f; d += 2f)
+                    {
+                        if (CityWorld.WallAt(p0.Position.X + dir.X * d, p0.Position.Z + dir.Z * d)) break;
+                        run = d;
+                    }
+                    if (run > bestRun) { bestRun = run; bestDir = dir; }
+                }
+                p0.Yaw = Mathf.Atan2(-bestDir.X, -bestDir.Z);
+                p0.Pitch = -0.03f;
+                GD.Print($"OWSOPENPROBE stand=({p0.Position.X:F1},{p0.Position.Z:F1}) clearRun={bestRun:F0}m dir=({bestDir.X:F2},{bestDir.Z:F2})");
+            }
+            if (_f == 24) Shot("open1");
+            if (_f == 40) Shot("open2");
+            if (_f == 56) { Shot("open3"); _open = false; GetTree().Quit(); }
+            return;
+        }
         if (_spawn)
         {
             if (_f == 20) SpawnView();
@@ -147,6 +176,11 @@ public partial class ShopProbe : Node
     private bool _fast;
     private bool _street;
     private bool _spawn;
+    private bool _open;
+    private bool _openAimed;
+    private int _openAimFrame;
+    private float _pickDistance;
+    private readonly List<Vector3> _cars = new();
     private Vector3 _nearestAuto;
     private float _nearestAutoDistance;
 
@@ -155,6 +189,7 @@ public partial class ShopProbe : Node
         _fast = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0;
         _street = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsstreet") >= 0;
         _spawn = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0;
+        _open = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsopenshot") >= 0;
     }
 
     /// <summary>--owsspawn: what he sees the moment the city opens, and how far the nearest parked auto is.</summary>

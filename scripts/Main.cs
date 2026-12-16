@@ -304,7 +304,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owssavecheck") >= 0) AddChild(new SaveCityProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsvehicles") >= 0) AddChild(new VehicleProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslife") >= 0) AddChild(new LifeProbe { Game = this });
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshops") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsstreet") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0) AddChild(new ShopProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshops") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsstreet") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsopenshot") >= 0) AddChild(new ShopProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
@@ -395,6 +395,23 @@ public partial class Main : Node3D
                 PlayerNode.Yaw = _loadedSave.yaw;
                 PlayerNode.Pitch = _loadedSave.pitch;
                 GD.Print($"OWSCITYRESUME saved=({_loadedSave.x:F1},{_loadedSave.z:F1}) placed=({rx:F1},{ry:F1},{rz:F1}) yaw={PlayerNode.Yaw:F2}");
+                // his saved spot can face a wall a metre away; step him back along that facing to clear ground, so the
+                // city opens with a street in front of him rather than a wall. His facing is not changed.
+                float fx = -Mathf.Sin(PlayerNode.Yaw), fz = -Mathf.Cos(PlayerNode.Yaw);
+                bool wallAhead = CityWorld.WallAhead(rx, rz, fx, fz, 3f);
+                if (wallAhead)
+                {
+                    for (float back = 1f; back <= 26f; back += 1f)
+                    {
+                        float tx = rx - fx * back, tz = rz - fz * back;
+                        if (CityWorld.WallAt(tx, tz) || CityWorld.WallAhead(tx, tz, fx, fz, 3f)) continue;
+                        rx = tx; rz = tz;
+                        ry = MapImport.HeightAt(rx, rz) + WorldSettings.EyeHeight;
+                        PlayerNode.Position = new Vector3(rx, ry, rz);
+                        break;
+                    }
+                }
+                GD.Print($"OWSCITYRESUME wallAhead={wallAhead} final=({rx:F1},{rz:F1})");
             }
             // startup assertion: the ground the map reports under the spawn must be the ground his geometry draws
             var cityNode = GetNodeOrNull<CityTiles>("World/City");

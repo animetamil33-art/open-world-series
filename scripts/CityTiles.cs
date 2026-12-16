@@ -21,6 +21,38 @@ public static class CityWorld
     public const float PlayLimit = 1180f;
     public const string HeightMap = "res://assets/maps/city-surface.h16";   // 16-bit bake, unimported so it packs as-is
     public const string TileDir = "res://assets/city/";
+
+    private static byte[] _wallGrid;
+    private static int _wallN;
+    private static float _wallCell, _wallOrigin;
+
+    /// <summary>Is this spot inside a building footprint, on the one-metre grid the city was measured into.</summary>
+    public static bool WallAt(float x, float z)
+    {
+        if (_wallGrid == null)
+        {
+            var meta = FileAccess.GetFileAsString("res://assets/city/buildings_grid.json");
+            var raw = FileAccess.GetFileAsBytes("res://assets/city/buildings_grid.bin");
+            if (string.IsNullOrEmpty(meta) || raw == null || raw.Length == 0) return false;
+            var m = Json.ParseString(meta).AsGodotDictionary();
+            _wallN = (int)m["n"].AsDouble();
+            _wallCell = (float)m["cell"].AsDouble();
+            _wallOrigin = (float)m["origin"].AsDouble();
+            _wallGrid = raw;
+        }
+        int i = Mathf.FloorToInt((x - _wallOrigin) / _wallCell);
+        int j = Mathf.FloorToInt((z - _wallOrigin) / _wallCell);
+        if (i < 0 || j < 0 || i >= _wallN || j >= _wallN) return false;
+        return _wallGrid[j * _wallN + i] != 0;
+    }
+
+    /// <summary>Is there a building within range straight ahead of a spot, looking along (fx,fz)?</summary>
+    public static bool WallAhead(float x, float z, float fx, float fz, float range)
+    {
+        for (float d = 0.5f; d <= range; d += 0.5f)
+            if (WallAt(x + fx * d, z + fz * d)) return true;
+        return false;
+    }
 }
 
 public sealed class CityPiece
