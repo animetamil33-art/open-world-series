@@ -6,17 +6,25 @@ var frames := 0
 func _ready():
  set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var bg = TextureRect.new()
- bg.texture = load("res://assets/branding/loading-art.jpg")
+ bg.texture = load("res://assets/home/city.png")
  bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
  bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
  bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  add_child(bg)
  var shade = ColorRect.new()
- shade.color = Color(0.01,0.06,0.08,0.7)
+ shade.color = Color(0.01,0.06,0.08,0.55)
  shade.anchor_top = 0.83
  shade.anchor_bottom = 1
  shade.anchor_right = 1
  add_child(shade)
+ var title = Label.new()
+ title.text = "BILAL CITY"
+ title.position = Vector2(30, 22)
+ title.add_theme_font_size_override("font_size", 52)
+ title.add_theme_color_override("font_shadow_color", Color(0,0,0,0.65))
+ title.add_theme_constant_override("shadow_offset_x", 2)
+ title.add_theme_constant_override("shadow_offset_y", 3)
+ add_child(title)
  var center = CenterContainer.new()
  center.anchor_top = 0.83
  center.anchor_bottom = 1

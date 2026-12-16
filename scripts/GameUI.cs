@@ -41,17 +41,10 @@ public partial class GameUI : CanvasLayer
     public void SetHunger(float fraction,bool show){if(Hunger==null)return;Hunger.Fraction=fraction;Hunger.Visible=!SurvivalHidden&&show;}
     public void HurtFlash()=>Health?.Flash();
     // menu
-    public Control MenuRoot, WorldsRoot;
-    public VBoxContainer WorldsList;
-    public Button WorldsNew, WorldsBack;
-    public ConfirmationDialog WorldRename;
-    public AcceptDialog WorldDetails;
-    public LineEdit WorldName;
-    private PanelContainer _worldPanel;
+    public Control MenuRoot;
     public Button PlayBtn, SettingsBtn, ExitBtn;
     public Label VersionTag;
     public HomeParallax HomeArtwork;
-    public WorldSetupPanel WorldSetup;
     public Button FlyBtn,DownBtn;
     // settings
     public Control SettingsRoot;
@@ -66,7 +59,7 @@ public partial class GameUI : CanvasLayer
     public Label PauseStatus;
     // dialogs
     public Control ExitDlg, GameExitDlg;
-    public Button ExitNo, ExitYes, GxCancel, GxMenu, GxQuit;
+    public Button ExitNo, ExitYes, GxCancel, GxQuit;
     public Label GxMsg;
 
     private double _msgUntil;
@@ -149,7 +142,6 @@ public partial class GameUI : CanvasLayer
         Layer = 10;
         BuildHud();
         BuildMenu();
-        WorldSetup=new WorldSetupPanel();AddChild(WorldSetup);
         BuildSettings();
         BuildPause();
         BuildBackpack();
@@ -350,44 +342,6 @@ public partial class GameUI : CanvasLayer
         MenuRoot.AddChild(VersionTag);
         _menuContent.AddRange(new Control[] { title, stack, VersionTag });
         AddChild(MenuRoot);
-        BuildWorlds();
-    }
-
-    private void BuildWorlds()
-    {
-        WorldsRoot = FullscreenPanel(new Color(0.01f,0.07f,0.1f,0.28f));var worldBackdrop=new HomeParallax();WorldsRoot.AddChild(worldBackdrop);WorldsRoot.MoveChild(worldBackdrop,0);
-        _worldPanel=new PanelContainer();
-        var panel=BtnStyle(new Color("082b40"),26,3,new Color("41e4ec"));
-        panel.ContentMarginLeft=panel.ContentMarginRight=24;panel.ContentMarginTop=panel.ContentMarginBottom=20;
-        panel.ShadowColor=new Color(0,.08f,.13f,.65f);panel.ShadowSize=12;panel.ShadowOffset=new Vector2(0,8);
-        _worldPanel.AddThemeStyleboxOverride("panel",panel);WorldsRoot.AddChild(_worldPanel);
-        var v=new VBoxContainer();v.AddThemeConstantOverride("separation",12);_worldPanel.AddChild(v);
-        var heading=new HBoxContainer{Alignment=BoxContainer.AlignmentMode.Center};heading.AddThemeConstantOverride("separation",16);v.AddChild(heading);heading.AddChild(new WorldMenuIcon{Kind=0,CustomMinimumSize=new Vector2(48,48)});var h1=new Label{Text="WORLDS",VerticalAlignment=VerticalAlignment.Center};h1.AddThemeFontSizeOverride("font_size",34);heading.AddChild(h1);
-        var sub=new Label{Text="Pick a world, or start a new one",HorizontalAlignment=HorizontalAlignment.Center};sub.AddThemeFontSizeOverride("font_size",19);v.AddChild(sub);
-        var scroll=new WorldTouchScroll{SizeFlagsVertical=Control.SizeFlags.ExpandFill,HorizontalScrollMode=ScrollContainer.ScrollMode.Disabled};v.AddChild(scroll);var bar=scroll.GetVScrollBar();bar.CustomMinimumSize=new Vector2(12,0);bar.AddThemeStyleboxOverride("scroll",BtnStyle(new Color("12465c"),6,0,Colors.Transparent));bar.AddThemeStyleboxOverride("grabber",BtnStyle(new Color("42e8e4"),6,0,Colors.Transparent));bar.AddThemeStyleboxOverride("grabber_highlight",BtnStyle(new Color("8cfff1"),6,0,Colors.Transparent));
-        WorldsList=new VBoxContainer{SizeFlagsHorizontal=Control.SizeFlags.ExpandFill};WorldsList.AddThemeConstantOverride("separation",12);scroll.AddChild(WorldsList);
-        var footer=new HBoxContainer();footer.AddThemeConstantOverride("separation",16);v.AddChild(footer);
-        WorldsBack=TitleButton("BACK",3,"17445f","72b3d6");WorldsBack.CustomMinimumSize=new Vector2(184,58);
-        WorldsNew=TitleButton("NEW WORLD",4,"3c9307","bdff3c");WorldsNew.SizeFlagsHorizontal=Control.SizeFlags.ExpandFill;WorldsNew.CustomMinimumSize=new Vector2(0,58);
-
-        footer.AddChild(WorldsBack);footer.AddChild(WorldsNew);
-        WorldRename=new ConfirmationDialog{Title="Rename world",OkButtonText="SAVE",CancelButtonText="CANCEL"};
-        WorldName=new LineEdit{MaxLength=40,PlaceholderText="World name",CustomMinimumSize=new Vector2(360,52)};WorldRename.AddChild(WorldName);WorldsRoot.AddChild(WorldRename);
-        WorldDetails=new AcceptDialog{Title="World details",OkButtonText="BACK"};WorldsRoot.AddChild(WorldDetails);
-        LayoutWorlds();WorldsRoot.Resized+=LayoutWorlds;WorldsRoot.Visible=false;
-    }
-
-    private void LayoutWorlds()
-    {
-        var size=GetViewport().GetVisibleRect().Size;
-        _worldPanel.Position=new Vector2(Mathf.Max(24,(size.X-820)/2),32);
-        _worldPanel.Size=new Vector2(Mathf.Min(820,size.X-48),size.Y-64);
-    }
-
-    /// <summary>A world row in the WORLDS panel; the current world is highlighted.</summary>
-    public Button MakeListButton(string text, bool current)
-    {
-        return MakeBtn(text, current ? new Color(0.18f, 0.49f, 0.2f) : new Color(0.06f, 0.13f, 0.2f, 0.75f), 18);
     }
 
     private void BuildSettings()
@@ -406,7 +360,6 @@ public partial class GameUI : CanvasLayer
         SensSlider.AddThemeStyleboxOverride("slider",track);SensSlider.AddThemeStyleboxOverride("grabber_area",fill);SensSlider.AddThemeStyleboxOverride("grabber_area_highlight",fill);SensSlider.AddThemeIconOverride("grabber",SettingsSliderArt.Thumb());SensSlider.AddThemeIconOverride("grabber_highlight",SettingsSliderArt.Thumb());sens.AddChild(SensSlider);v.AddChild(new Control{CustomMinimumSize=new Vector2(0,1)});
         var inv=Section("Invert Look (Up/Down)");var ir=new HBoxContainer();ir.AddThemeConstantOverride("separation",12);InvertOff=MakeBtn("OFF",new Color("398b13"),20,18);InvertOn=MakeBtn("ON",new Color("234b60"),20,18);foreach(var button in new[]{InvertOff,InvertOn}){button.SizeFlagsHorizontal=Control.SizeFlags.ExpandFill;button.CustomMinimumSize=new Vector2(0,44);ir.AddChild(button);}inv.AddChild(ir);
         var quality=Section("Graphics Quality");var qr=new HBoxContainer();qr.AddThemeConstantOverride("separation",12);QualityBtns=new Button[4];string[] names={"LOW","MED","HIGH","ULTRA"};for(int i=0;i<4;i++){var button=MakeBtn(names[i],new Color("234b60"),18,18);button.SizeFlagsHorizontal=Control.SizeFlags.ExpandFill;button.CustomMinimumSize=new Vector2(0,44);qr.AddChild(button);QualityBtns[i]=button;}quality.AddChild(qr);
-        v.AddChild(new WorldSeedSetupUI());
         SettingsBack=TitleButton("BACK",3,"398b13","b9f743");SettingsBack.CustomMinimumSize=new Vector2(0,60);v.AddChild(SettingsBack);Centered(SettingsRoot,box);
 
     }
@@ -459,10 +412,8 @@ public partial class GameUI : CanvasLayer
         r2.AddThemeConstantOverride("separation", 10);
         r2.Alignment = BoxContainer.AlignmentMode.Center;
         GxCancel = MakeBtn("CANCEL", new Color(0.35f, 0.35f, 0.38f), 16);
-        GxMenu = MakeBtn("MAIN MENU", new Color(0.35f, 0.35f, 0.38f), 16);
         GxQuit = MakeBtn("CLOSE APP", new Color(0.65f, 0.2f, 0.18f), 16);
         r2.AddChild(GxCancel);
-        r2.AddChild(GxMenu);
         r2.AddChild(GxQuit);
         v2.AddChild(t2);
         v2.AddChild(GxMsg);

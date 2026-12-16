@@ -90,7 +90,7 @@ public partial class InventoryPanel:Control
   SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);MouseFilter=MouseFilterEnum.Stop;
   _scrim=new ColorRect{Color=new Color(.01f,.035f,.05f,.55f)};_scrim.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);AddChild(_scrim);
   _root=new Control();AddChild(_root);At(new InventoryBackdrop(),0,0,1280,720);
-  At(new WorkshopIcon{Kind=0},48,29,58,58);At(Text("OPEN WORLD SERIES  /  ADVENTURER'S ATELIER",16),124,68,950,24);
+  At(new WorkshopIcon{Kind=0},48,29,58,58);At(Text("CARRIED ITEMS",16),124,68,950,24);
   _pageTitle=Text("SATCHEL",34);At(_pageTitle,124,24,950,47);_pageTitle.AddThemeColorOverride("font_color",new Color("eafaff"));
   var rail=Panel("052a3d");At(rail,22,112,98,493);
   string[] names={"Pack","Make","Guide","Gear"};for(int i=0;i<4;i++){int k=i;Tabs[i]=Btn("",15);At(Tabs[i],28,123+i*112,84,84);var icon=new WorkshopIcon{Kind=i};At(icon,21,6,42,42,Tabs[i]);var caption=Text(names[i],15);caption.HorizontalAlignment=HorizontalAlignment.Center;At(caption,0,53,84,26,Tabs[i]);Tabs[i].TooltipText=new[]{"Inventory","Crafting","Materials","Equipment"}[i];Tabs[i].Pressed+=()=>Tab(k);}

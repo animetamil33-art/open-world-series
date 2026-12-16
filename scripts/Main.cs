@@ -338,11 +338,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsriverbug")>=0)AddChild(new RiverBugProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsfarcost")>=0)AddChild(new FarWaterCostProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsfarshot")>=0)AddChild(new FarWaterShotProbe{Game=this});
-        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owssetup")>=0)AddChild(new WorldSetupProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsdensity")>=0)AddChild(new DensityProbe{Game=this});
-        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owspersist")>=0)AddChild(new WorldPersistProbe{Game=this});
-        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsboot")>=0)AddChild(new BootProbe{Game=this});
-        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslist")>=0)AddChild(new WorldListProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsmix")>=0)AddChild(new BiomeMixProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslook")>=0)AddChild(new LookProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsarea")>=0)AddChild(new AreaProbe{Game=this});
@@ -386,7 +382,6 @@ public partial class Main : Node3D
             // a clean install opens in his city street: no title menu, no world list, nothing to choose
             _worldIdx.pendingPlay = false;
             if (Ui.MenuRoot != null) Ui.MenuRoot.Visible = false;
-            if (Ui.WorldsRoot != null) Ui.WorldsRoot.Visible = false;
             SetState(GameState.Game);
             Ui.CityShell();   // after SetState, which turns the survival HUD on again
             // the spawn point was worked out before the map was on, so work it out again now and stand him there
@@ -423,7 +418,6 @@ public partial class Main : Node3D
         {
             SetState(GameState.Menu);
             if (_worldIdx.pendingPlay) { _worldIdx.pendingPlay = false; WorldStore.SaveIndex(_worldIdx); SetState(GameState.Game); }
-            else BootToWorlds();
         }
 
     }
@@ -688,19 +682,7 @@ public partial class Main : Node3D
     // ---------------- UI wiring ----------------
     private void WireUi()
     {
-        Ui.PlayBtn.Pressed += () => { PopulateWorlds(); Ui.MenuRoot.Visible=false; Ui.WorldsRoot.Visible = true; };
-        Ui.WorldsBack.Pressed += () => {Ui.WorldsRoot.Visible = false;Ui.MenuRoot.Visible=true;};
-        Ui.WorldRename.Confirmed += () =>
-        {
-            var entry=_worldIdx.worlds.Find(w=>w.id==_renameWorldId);
-            string name=Ui.WorldName.Text.Trim();
-            if(entry==null||name.Length==0)return;
-            entry.name=name;WorldStore.SaveIndex(_worldIdx);PopulateWorlds();
-        };
-        Ui.WorldsNew.Pressed += () => OpenWorldSetup(null);
-        Ui.WorldSetup.Back.Pressed+=()=>Ui.WorldSetup.Hide();
-        Ui.WorldSetup.Save.Pressed+=SaveWorldSetup;
-        Ui.WorldSetup.DuplicateButton.Pressed+=DuplicateWorld;
+        Ui.PlayBtn.Pressed += () => SetState(GameState.Game);   // PLAY goes straight into his city: there is no world list any more
         Ui.SettingsBtn.Pressed += () => Ui.SettingsRoot.Visible = true;
         Ui.ExitBtn.Pressed += () => Ui.ExitDlg.Visible = true;
         Ui.ExitNo.Pressed += () => Ui.ExitDlg.Visible = false;
@@ -743,32 +725,22 @@ public partial class Main : Node3D
         };
         Ui.PExit.Pressed += OpenGameExit;
         Ui.GxCancel.Pressed += () => Ui.GameExitDlg.Visible = false;
-        Ui.GxMenu.Pressed += () =>
-        {
-            Ui.GameExitDlg.Visible = false;
-            Ui.PauseRoot.Visible = false;
-            SetState(GameState.Menu);
-        };
         Ui.GxQuit.Pressed += () => { Ui.GameExitDlg.Visible = false; ExitApp(); };
     }
 
     private void ExitApp() => GetTree().Quit();
 
-    /// <summary>b127: the game opens on the worlds list, with the title menu one tap back.</summary>
-    public void BootToWorlds()
-    {
-        PopulateWorlds();
-        Ui.MenuRoot.Visible = false;
-        Ui.WorldsRoot.Visible = true;
-    }
+    private WorldSaveManager.SaveData _loadedSave;
+    private bool _mouseLook;
+
+    /// <summary>Probe hook: set the quality level the same way the settings buttons do.</summary>
+    public void SetQualityForProbe(string q) { _settings.quality = q; ApplySettings(); }
 
     public void SetState(GameState s)
     {
         State = s;
         bool inGame = s == GameState.Game;
         Ui.MenuRoot.Visible = !inGame;
-        Ui.WorldsRoot.Visible = false;
-        Ui.WorldSetup.Hide();
         Ui.SetHudVisible(inGame);
         Ui.PauseRoot.Visible = false;
         Ui.BackpackRoot.Visible = false;
@@ -1482,110 +1454,6 @@ public partial class Main : Node3D
         return ok;
     }
 
-    /// <summary>The PLAY button lists the saved worlds plus NEW WORLD. Picking another world reloads the scene with its seed.</summary>
-    public void PopulateWorldsForProbe() => PopulateWorlds();
-
-    private void PopulateWorlds()
-    {
-        foreach (var c in Ui.WorldsList.GetChildren()){Ui.WorldsList.RemoveChild(c);c.QueueFree();}
-        foreach (var w in _worldIdx.worlds)
-        {
-            var info=WorldSaveManager.SaveInfoText(WorldStore.WorldPath(w.id)).Replace("Last save ","Last save: ");
-            var card=new WorldCard(w,w.id==_world.id,WorldPreview.Load(w),info);
-            string id=w.id;
-            card.Pressed+=()=>PlayWorld(id);
-            card.EditButton.Pressed+=()=>OpenWorldSetup(w);
-            card.DeleteButton.Pressed+=()=>AskDeleteWorld(id);
-            card.DetailsButton.Pressed+=()=>{Ui.WorldDetails.DialogText=$"{w.name}\nSeed: {w.seed}\n{info}\n\nSaved on this device. No data is changed here.";Ui.WorldDetails.PopupCentered(new Vector2I(420,210));};
-            Ui.WorldsList.AddChild(card);
-            if(!WorldPreview.HasPreview(w)) AddChild(new WorldPreviewRenderer{World=w,Target=card.PreviewImage});
-            // list-bottom-spacer: keep the last card clear of the fixed BACK / NEW WORLD row.
-            Ui.WorldsList.AddChild(new Control{Name="BottomSpacer",CustomMinimumSize=new Vector2(0,18),MouseFilter=Control.MouseFilterEnum.Ignore});
-        }
-    }
-    private string _renameWorldId;
-    private WorldStore.WorldEntry _editingWorld;
-    public void OpenWorldSetup(WorldStore.WorldEntry world)
-    {
-        _editingWorld=world;Ui.WorldSetup.Open(world??new WorldStore.WorldEntry{name="World "+(_worldIdx.worlds.Count+1)},world==null);
-    }
-    private ConfirmationDialog _deleteDlg;
-    private string _deleteId;
-
-    /// <summary>Two steps: the card button asks, and the safe answer has the focus.</summary>
-    public void AskDeleteWorld(string id)
-    {
-        var w = _worldIdx.worlds.Find(x => x.id == id);
-        if (w == null) return;
-        _deleteId = id;
-        if (_deleteDlg == null)
-        {
-            _deleteDlg = new ConfirmationDialog { Title = "Delete world", OkButtonText = "DELETE", CancelButtonText = "KEEP", DialogAutowrap = true };
-            Ui.WorldsRoot.AddChild(_deleteDlg);
-            _deleteDlg.Confirmed += ConfirmDeleteWorld;
-        }
-        _deleteDlg.DialogText = $"Delete \"{w.name}\" (seed {w.seed})?\n\nIts saved progress is erased and this cannot be undone. Your other worlds are not touched.";
-        _deleteDlg.PopupCentered(new Vector2I(560, 250));
-        _deleteDlg.GetCancelButton().CallDeferred(Control.MethodName.GrabFocus);
-    }
-
-    public void ConfirmDeleteWorld()
-    {
-        string id = _deleteId; _deleteId = null;
-        if (string.IsNullOrEmpty(id)) return;
-        bool wasCurrent = id == _world.id;
-        if (!WorldStore.DeleteWorld(_worldIdx, id)) { Ui.Say("Could not delete that world."); return; }
-        if (wasCurrent)
-        {
-            _worldIdx.pendingPlay = true; WorldStore.SaveIndex(_worldIdx);
-            GetTree().ReloadCurrentScene(); return;
-        }
-        PopulateWorlds();
-        Ui.Say("World deleted.");
-    }
-
-    public void DuplicateWorld()
-    {
-        if(_editingWorld==null)return;
-        try{var copy=WorldStore.DuplicateSaved(_worldIdx,_editingWorld);Ui.WorldSetup.Hide();PopulateWorlds();Ui.Say("Created "+copy.name+" from saved progress");}
-        catch(System.InvalidOperationException e){Ui.WorldSetup.Error.Text=e.Message;}
-    }
-    public void SaveWorldSetup()
-    {
-        var u=Ui.WorldSetup;string name=u.WorldName.Text.Trim();if(name.Length==0){u.Error.Text="Enter a world name.";return;}
-        int? seed=null;if(_editingWorld==null&&!string.IsNullOrWhiteSpace(u.Seed.Text)){if(!int.TryParse(u.Seed.Text.Trim(),out int n)){u.Error.Text="Seed must be a whole number from -2147483648 to 2147483647.";return;}seed=n;}
-        string mode=u.Mode.Selected==1?"creative":"survival",difficulty=u.Difficulty.Selected==0?"easy":u.Difficulty.Selected==2?"hard":"normal";
-        if(_editingWorld==null)
-        {
-            if(_worldActionPending)return;_worldActionPending=true;
-            string prior=_worldIdx.current;WorldStore.WorldEntry created=null;
-            try{created=WorldStore.CreateNew(_worldIdx,seed,name,mode,difficulty,u.Regrowth.ButtonPressed,u.Clock.ButtonPressed,u.Coordinates.ButtonPressed);}
-            catch(System.InvalidOperationException){_worldActionPending=false;u.Error.Text="No safe start found. Try a different seed.";return;}
-            _worldIdx.pendingPlay=true;
-            if(!WorldStore.SaveIndex(_worldIdx)){_worldIdx.worlds.Remove(created);_worldIdx.current=prior;_worldIdx.pendingPlay=false;_worldActionPending=false;u.Error.Text="Could not save on this device.";return;}
-            GetTree().ReloadCurrentScene();return;
-        }
-        var w=_editingWorld;var old=(w.name,w.mode,w.difficulty,w.treeRegrowth,w.clockRunning,w.showCoordinates);
-        w.name=name;w.mode=mode;w.difficulty=difficulty;w.treeRegrowth=u.Regrowth.ButtonPressed;w.clockRunning=u.Clock.ButtonPressed;w.showCoordinates=u.Coordinates.ButtonPressed;
-        if(!WorldStore.SaveIndex(_worldIdx)){(w.name,w.mode,w.difficulty,w.treeRegrowth,w.clockRunning,w.showCoordinates)=old;u.Error.Text="Could not save changes.";return;}
-        if(w==_world){if(!Creative){PlayerNode.Flying=false;PlayerNode.VelY=0;}RefreshHud();}
-        u.Hide();PopulateWorlds();
-    }
-
-    private WorldSaveManager.SaveData _loadedSave;
-    private bool _worldActionPending;
-    private bool _mouseLook;
-
-    private void PlayWorld(string id)
-    {
-        if (id == _world.id) { Ui.WorldsRoot.Visible = false; SetState(GameState.Game); return; }
-        if (_worldActionPending) return;
-        _worldActionPending = true;
-        _worldIdx.current = id; _worldIdx.pendingPlay = true;
-        WorldStore.SaveIndex(_worldIdx);
-        GetTree().ReloadCurrentScene();
-    }
-
     /// <summary>Probes that teleport never trigger the spawn landing, so they drop the loading cover themselves.</summary>
     public void DropSpawnCover()
     {
@@ -1728,10 +1596,6 @@ public partial class Main : Node3D
             if (Ui.GameExitDlg.Visible) Ui.GameExitDlg.Visible = false;
             else if (Ui.BackpackRoot.Visible) Ui.BackpackRoot.Visible = false;
             else if (Ui.ExitDlg.Visible) Ui.ExitDlg.Visible = false;
-            else if (Ui.WorldSetup.Visible) Ui.WorldSetup.Hide();
-            else if (Ui.WorldRename.Visible) Ui.WorldRename.Hide();
-            else if (Ui.WorldDetails.Visible) Ui.WorldDetails.Hide();
-            else if (Ui.WorldsRoot.Visible) {Ui.WorldsRoot.Visible = false;Ui.MenuRoot.Visible=true;}
             else if (Ui.SettingsRoot.Visible) CloseSettings();
             else if (Ui.PauseRoot.Visible) Ui.PauseRoot.Visible = false;
             else if (State == GameState.Game) OpenPause();

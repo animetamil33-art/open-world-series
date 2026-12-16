@@ -23,9 +23,23 @@ public partial class NewUiProbe : Node
                      $"map={ui.Map?.Visible} clock={ui.ClockPanel?.Visible} time='{ui.TimeLabel?.Text}'");
             Shot("hud");
         }
-        if (_frames == 60) Game.Ui.PauseRoot.Visible = true;
-        if (_frames == 70) Shot("pause");
-        if (_frames == 80) { Game.Ui.PauseRoot.Visible = false; Game.SetState(GameState.Menu); }
+        if (_frames == 50)
+        {
+            foreach (var q in new[] { "low", "high", "ultra" })
+            {
+                Game.SetQualityForProbe(q);
+                GD.Print($"OWSNEWUI quality={q} scaling3d={Game.GetViewport().Scaling3DScale:F2} sunShadow={Game.Sun.ShadowEnabled} " +
+                         $"shadowDist={Game.Sun.DirectionalShadowMaxDistance:F0}");
+            }
+            Game.SetQualityForProbe("high");
+        }
+        if (_frames == 60) { Game.Ui.PauseRoot.Visible = true; Game.Ui.SettingsRoot.Visible = false; }
+        if (_frames == 66) Shot("pause");
+        if (_frames == 70) { Game.Ui.PauseRoot.Visible = false; Game.Ui.SettingsRoot.Visible = true; }
+        if (_frames == 78) Shot("settings");
+        if (_frames == 82) { Game.Ui.SettingsRoot.Visible = false; Game.Ui.PauseRoot.Visible = true; }
+        if (_frames == 84) { Game.Ui.GameExitDlg.Visible = true; }
+        if (_frames == 88) { Shot("exitgame"); Game.Ui.GameExitDlg.Visible = false; Game.Ui.PauseRoot.Visible = false; Game.SetState(GameState.Menu); }
         if (_frames == 95) { Shot("menu"); GD.Print("OWSNEWUI done"); GetTree().Quit(); }
         if (_frames > 130) GetTree().Quit();
     }
