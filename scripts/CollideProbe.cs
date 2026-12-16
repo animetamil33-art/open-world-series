@@ -169,7 +169,15 @@ public partial class CollideProbe : Node
 
     private void WalkStep()
     {
-        if (_i >= _tests.Count || _i < 0) { Finish(); return; }
+        if (_i >= _tests.Count || _i < 0)
+        {
+            // the walks are done: go on to the moving-traffic encounter before closing out
+            Game.PlayerNode.MoveX = 0f;
+            Game.PlayerNode.MoveY = 0f;
+            _phase = 2;
+            _trafficStage = 0;
+            return;
+        }
         var t = _tests[_i];
         var pl = Game.PlayerNode;
         if (!_walking)
