@@ -257,6 +257,103 @@ public partial class CityTiles : Node3D
         return n;
     }
 
+    /// <summary>A tileable plaster texture: large mottling, a finer mottle over it, grain, and vertical dirt
+    /// streaks. The noise lattice wraps, so the texture repeats without a seam at any tiling.</summary>
+    public static ImageTexture BuildPlasterTexture(int size = 256)
+    {
+        var img = Image.Create(size, size, false, Image.Format.Rgb8);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / size, v = (float)y / size;
+                float big = PeriodicNoise(u, v, 6, 3) - 0.5f;
+                float mid = PeriodicNoise(u, v, 16, 9) - 0.5f;
+                float fine = PeriodicNoise(u, v, 48, 21) - 0.5f;
+                float shade = 0.80f + big * 0.36f + mid * 0.16f + fine * 0.09f;
+                // dirt streaks: some columns run dirt down the wall, broken up along their length
+                float col = PeriodicNoise(u, 0.5f, 24, 41);
+                if (col > 0.62f)
+                {
+                    float run = PeriodicNoise(u * 4f, v, 12, 55);
+                    shade -= (col - 0.62f) * (1.7f + run * 1.1f);
+                }
+                shade = Mathf.Clamp(shade, 0f, 1f);
+                img.SetPixel(x, y, new Color(shade, shade * 0.995f, shade * 0.985f));
+            }
+        img.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    /// <summary>A brick face at a believable course size: 8 courses per tile with a mortar joint, each brick a
+    /// slightly different tone, and every other course offset by half a brick.</summary>
+    public static ImageTexture BuildBrickTexture(int size = 256)
+    {
+        var img = Image.Create(size, size, false, Image.Format.Rgb8);
+        int courses = 24, perCourse = 8;   // a course about 80 mm and a brick about 230 mm at the tiling the shader uses
+        int courseH = size / courses, brickW = size / perCourse;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int row = y / courseH;
+                int shift = (row % 2) * (brickW / 2);
+                int bx = ((x + shift) % size) / brickW;
+                bool mortar = (y % courseH) < 2 || ((x + shift) % brickW) < 2;
+                float tone = mortar ? 0.74f : 0.80f + (Hash2(bx, row, 17) - 0.5f) * 0.22f;
+                tone += (PeriodicNoise((float)x / size, (float)y / size, 32, 71) - 0.5f) * 0.06f;
+                tone = Mathf.Clamp(tone, 0f, 1f);
+                img.SetPixel(x, y, new Color(tone, tone * 0.97f, tone * 0.93f));
+            }
+        img.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    private static float Hash2(int x, int y, int seed)
+    {
+        uint h = (uint)(x * 374761393 + y * 668265263 + seed * 2246822519);
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return ((h ^ (h >> 16)) & 0xffffff) / (float)0xffffff;
+    }
+
+    /// <summary>Value noise on a lattice that wraps at the given period, so a texture built from it tiles.</summary>
+    private static float PeriodicNoise(float u, float v, int period, int seed)
+    {
+        float fx = u * period, fy = v * period;
+        int x0 = Mathf.FloorToInt(fx), y0 = Mathf.FloorToInt(fy);
+        float tx = fx - x0, ty = fy - y0;
+        tx = tx * tx * (3f - 2f * tx);
+        ty = ty * ty * (3f - 2f * ty);
+        float a = Hash2(x0, y0, seed), b = Hash2(x0 + 1, y0, seed);
+        float c = Hash2(x0, y0 + 1, seed), d = Hash2(x0 + 1, y0 + 1, seed);
+        return Mathf.Lerp(Mathf.Lerp(a, b, tx), Mathf.Lerp(c, d, tx), ty);
+    }
+
+    /// <summary>Put the wall finish on the buildings only: the ground, roads, trees and props keep their own
+    /// materials. Plaster on most buildings, brick on the rest, chosen per tile so a block of brick reads as a block.
+    /// </summary>
+    public int ApplyWallMaterial(bool dominantAxis, float strength = 0.72f)
+    {
+        var plaster = BuildPlasterTexture(256);
+        var brick = BuildBrickTexture(256);
+        var shader = GD.Load<Shader>(dominantAxis ? "res://shaders/wall_axis.gdshader" : "res://shaders/wall_tri.gdshader");
+        int n = 0, bricks = 0;
+        foreach (var piece in _pieces)
+        {
+            if (piece.Name != "Buildings" || piece.Node == null) continue;
+            float h = Mathf.Abs(Mathf.Sin(piece.Centre.X * 0.017f + piece.Centre.Z * 0.031f));
+            bool isBrick = h > 0.88f;   // roughly a fifth of the blocks: the town reads as plaster with brick here and there
+            var mat = new ShaderMaterial { Shader = shader };
+            mat.SetShaderParameter("albedo_tex", isBrick ? brick : plaster);
+            mat.SetShaderParameter("strength", strength);
+            mat.SetShaderParameter("brick", isBrick ? 1f : 0f);
+            mat.SetShaderParameter("ground_y", 14.6f);   // the town floor, where the grime line sits
+            piece.Node.MaterialOverride = mat;
+            n++;
+            if (isBrick) bricks++;
+        }
+        GD.Print($"OWSWALL pieces={n} brick={bricks} dominant={dominantAxis}");
+        return n;
+    }
+
     /// <summary>Trunk positions from the tree meshes themselves: the near-vertical triangles between ankle and
     /// head height that stand within a metre of a point are a trunk, and every 0.6 m cell that holds one becomes a
     /// cylinder for the collision pass. Trees are part of his imported map, so there is no other list to read.</summary>

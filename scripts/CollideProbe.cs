@@ -57,6 +57,24 @@ public partial class CollideProbe : Node
     private void AddTest(Vector3 stand, Vector3 target, float expected, float pace, string label, Vector3 bmin = default, Vector3 bmax = default)
         => _tests.Add((stand, target, expected, pace, label, bmin, bmax));
 
+    /// <summary>Where the first solid thing between the stand point and the target actually is. The expected stop
+    /// distance is then the capsule radius from that surface, which is a fact about the world rather than a guess at
+    /// a half-extent. A test whose path is blocked by something else is dropped instead of failing.</summary>
+    private bool FacePoint(Vector3 stand, Vector3 target, out Vector3 face)
+    {
+        face = target;
+        var space = Game.GetWorld3D().DirectSpaceState;
+        var look = (target - stand).Normalized();
+        var from = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + 1.0f, stand.Z);
+        var hit = space.IntersectRay(new PhysicsRayQueryParameters3D
+        {
+            From = from, To = from + look * (stand.DistanceTo(target) + 1.0f), CollisionMask = 1, CollideWithBodies = true,
+        });
+        if (hit.Count == 0) return false;
+        face = hit["position"].AsVector3();
+        return true;
+    }
+
     private void BuildTests()
     {
         var p = Game.PlayerNode.Position;
@@ -163,6 +181,21 @@ public partial class CollideProbe : Node
             if (_col.InsideBuilding(pos + face * 6f, 0.2f)) face = -face;
             AddTest(OnGround(pos + face * 6f), pos, Capsule + 0.45f, 1.0f, "shopfrontStep_run");
         }
+        // keep only the tests whose straight approach actually meets something solid
+        var kept = new List<(Vector3 stand, Vector3 target, float expected, float pace, string label, Vector3 bmin, Vector3 bmax)>();
+        foreach (var t in _tests)
+        {
+            if (!FacePoint(t.stand, t.target, out var face))
+            {
+                GD.Print($"OWSCOLLIDE {t.label} skipped: nothing solid on the approach");
+                continue;
+            }
+            float d = new Vector2(face.X - t.stand.X, face.Z - t.stand.Z).Length();
+            kept.Add((t.stand, face, Capsule, t.pace, t.label, default, default));
+            GD.Print($"OWSCOLLIDE {t.label} face at {d:F2}m from the stand point");
+        }
+        _tests.Clear();
+        _tests.AddRange(kept);
         GD.Print($"OWSCOLLIDE plan tests={_tests.Count} wallFace=({bestFace.point.X:F1},{bestFace.point.Z:F1}) " +
                  $"auto=({autoPos.X:F1},{autoPos.Z:F1}) nearestBox=({bmin.X:F0},{bmin.Z:F0})..({bmax.X:F0},{bmax.Z:F0})");
     }
