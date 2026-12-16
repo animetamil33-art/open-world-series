@@ -45,6 +45,14 @@ public partial class CityPeople : Node3D
 
     public float WalkMetres { get; private set; }
 
+    /// <summary>How far the nearest walking person is from a point, for clean photographs and placement checks.</summary>
+    public float NearestPersonDistance(Vector3 at)
+    {
+        float best = 1e9f;
+        foreach (var p in _people) best = Mathf.Min(best, p.Pos.DistanceTo(at));
+        return best;
+    }
+
     /// <summary>Probe: the pavement point with the longest clear view down the street, and its direction.</summary>
     public bool BestViewPoint(CityTraffic traffic, out Vector2 pos, out Vector2 dir)
     {

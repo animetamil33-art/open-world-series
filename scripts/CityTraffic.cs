@@ -29,6 +29,11 @@ public partial class CityTraffic : Node3D
     private sealed class Car
     {
         public int Route;
+        public int Kind;
+        public int Triangles;
+        public float YawOffset;
+        public float GroundOffset = RideHeight;
+        public float LaneOffset = 1.0f;
         public float S;
         public float Speed;
         public float Cruise;
@@ -51,6 +56,9 @@ public partial class CityTraffic : Node3D
     };
 
     public const float RideHeight = 0.55f;
+    public const int KindCar = 0, KindRickshaw = 1, KindBike = 2;
+    public int RickshawCount { get; private set; }
+    public int BikeCount { get; private set; }
 
     public override void _Ready()
     {
@@ -133,30 +141,65 @@ public partial class CityTraffic : Node3D
     private void SpawnCars()
     {
         if (_routes.Count == 0) return;
-        const int cars = 12;
+        // his street: autos are the common vehicle, a couple of cars, a couple of cycles at the edge
+        const int cars = 14;
         for (int c = 0; c < cars; c++)
         {
             int r = c % _routes.Count;
             var route = _routes[r];
             // spread the cars round their loop so they do not start in a queue
             float s = route.Len * ((c / _routes.Count) + 0.15f * ((c * 7) % 5) / 5f);
+            int kind = c % 7 == 5 ? KindCar : c % 7 == 6 ? KindBike : KindRickshaw;
+            float cruise = kind == KindBike ? 4.2f : kind == KindRickshaw ? 7.6f + 0.4f * ((c * 3) % 4) : 9.2f + 0.6f * ((c * 3) % 4);
             var car = new Car
             {
                 Route = r,
+                Kind = kind,
                 S = Mathf.PosMod(s, route.Len),
-                Cruise = 8.5f + 0.6f * ((c * 3) % 4),
-                Speed = 8.5f,
+                Cruise = cruise,
+                Speed = cruise,
             };
             BuildCar(car, c);
             _cars.Add(car);
         }
-        TriangleCount = _cars.Count * PerCarTriangles;
+        TriangleCount = 0;
+        foreach (var car in _cars)
+        {
+            TriangleCount += car.Triangles;
+            if (car.Kind == KindRickshaw) RickshawCount++;
+            else if (car.Kind == KindBike) BikeCount++;
+        }
     }
 
     private void BuildCar(Car car, int index)
     {
         var root = new Node3D { Name = $"Traffic{index}" };
         AddChild(root);
+        if (car.Kind == KindRickshaw || car.Kind == KindBike)
+        {
+            string file = car.Kind == KindRickshaw ? "rickshaw" : CityBikes.Colours[index % CityBikes.Colours.Length];
+            var art = VehicleArt.Get(file);
+            if (art != null)
+            {
+                root.AddChild(new MeshInstance3D { Mesh = art.Mesh });
+                // the models are built front +Z with the wheels on y=0; the traffic code drives -Z forward and
+                // puts the root at road + RideHeight, so both are corrected from the model's own bounds
+                car.YawOffset = Mathf.Pi;
+                car.GroundOffset = -art.Box.Position.Y;
+                car.LaneOffset = car.Kind == KindBike ? 1.75f : 1.1f;
+                var size = car.Kind == KindBike ? new Vector3(0.7f, 1.3f, 1.9f) : new Vector3(1.5f, 1.7f, 3.0f);
+                var body = new StaticBody3D { Name = "Solid", CollisionLayer = 1, CollisionMask = 0 };
+                body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = new Vector3(0f, size.Y * 0.5f, 0f) });
+                root.AddChild(body);
+                car.Body = root;
+                car.Solid = body;
+                car.Triangles = art.Triangles;
+                GD.Print($"OWSVEHICLE index={index} kind={(car.Kind == KindRickshaw ? "rickshaw" : "bicycle")} file={file} tris={art.Triangles} " +
+                         $"size=({art.Box.Size.X:F2},{art.Box.Size.Y:F2},{art.Box.Size.Z:F2}) groundOffset={car.GroundOffset:F3} lane={car.LaneOffset:F2}");
+                return;
+            }
+            GD.Print($"OWSVEHICLE index={index} model {file} did not load, falling back to a box car");
+        }
         var bodyColour = Paint[index % Paint.Length];
         var paint = new StandardMaterial3D { AlbedoColor = bodyColour, Roughness = 0.45f, Metallic = 0.25f };
         var cabin = new StandardMaterial3D { AlbedoColor = bodyColour.Lerp(new Color("25323d"), 0.9f), Roughness = 0.25f, Metallic = 0.15f };
@@ -181,6 +224,7 @@ public partial class CityTraffic : Node3D
         root.AddChild(solid);
         car.Body = root;
         car.Solid = solid;
+        car.Triangles = PerCarTriangles;
     }
 
     private Vector3 PlayerPoint()
@@ -256,10 +300,10 @@ public partial class CityTraffic : Node3D
             else car.S = nextS;
 
             var p2 = Sample(route, car.S, out var d2);
-            var lane = LanePoint(p2, d2, 1.0f);
-            float y = MapImport.HeightAt(lane.X, lane.Y) + RideHeight;
+            var lane = LanePoint(p2, d2, car.LaneOffset);
+            float y = MapImport.HeightAt(lane.X, lane.Y) + car.GroundOffset;
             var pos = new Vector3(lane.X, y, lane.Y);
-            float yaw = Mathf.Atan2(-d2.X, -d2.Y);
+            float yaw = Mathf.Atan2(-d2.X, -d2.Y) + car.YawOffset;
             float aheadY = MapImport.HeightAt(lane.X + d2.X * 2f, lane.Y + d2.Y * 2f);
             float backY = MapImport.HeightAt(lane.X - d2.X * 2f, lane.Y - d2.Y * 2f);
             car.Body.Position = pos;
@@ -278,6 +322,37 @@ public partial class CityTraffic : Node3D
             if (dx * dx + dz * dz < 2.7f * 2.7f) return true;
         }
         return false;
+    }
+
+    /// <summary>Probe: is the model's nose pointing the way it drives? 1 means yes, -1 means it drives backwards.</summary>
+    public float FrontVsTravel(out string kind)
+    {
+        kind = "none";
+        foreach (var car in _cars)
+        {
+            if (car.Body == null) continue;
+            var route = _routes[car.Route];
+            Sample(route, car.S, out var dir);
+            var travel = new Vector3(dir.X, 0f, dir.Y).Normalized();
+            var nose = car.Body.GlobalTransform.Basis.Z.Normalized();   // the models are built front +Z
+            kind = car.Kind == KindRickshaw ? "rickshaw" : car.Kind == KindBike ? "bicycle" : "car";
+            return nose.Dot(travel);
+        }
+        return 0f;
+    }
+
+    /// <summary>Nearest vehicle of one kind, for the probe.</summary>
+    public bool NearestOfKind(int kind, Vector3 at, out Vector3 where, out Vector3 facing)
+    {
+        float best = 1e9f; where = Vector3.Zero; facing = Vector3.Forward; bool found = false;
+        foreach (var car in _cars)
+        {
+            if (car.Kind != kind || car.Body == null) continue;
+            float d = car.Pos.DistanceTo(at);
+            if (d >= best) continue;
+            best = d; where = car.Pos; facing = -car.Body.GlobalTransform.Basis.Z; found = true;
+        }
+        return found;
     }
 
     /// <summary>Nearest traffic car to a point, for the probe.</summary>

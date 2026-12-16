@@ -91,7 +91,6 @@ public partial class Main : Node3D
     private int _moveId = -1, _lookId = -1;
     private Vector2 _moveOrigin, _lookLast;
     // menu camera
-    private Camera3D _menuCam;
     private Godot.Environment _env;
     public Godot.Environment _envProbe => _env;
     private WaterGenerator _water;
@@ -273,7 +272,7 @@ public partial class Main : Node3D
         AddChild(PlayerNode);
         World.Vegetation.GrassInteractor = PlayerNode;
         CityTraffic traffic = null;
-        if (CityWorld.Active) { AddChild(new CityCar { Game = this, Name = "CityCar" }); traffic = new CityTraffic { Game = this, Name = "CityTraffic" }; AddChild(traffic); GetNodeOrNull<CityCar>("CityCar").Traffic = traffic; AddChild(new CityPeople { Game = this, Name = "CityPeople" }); }
+        if (CityWorld.Active) { AddChild(new CityCar { Game = this, Name = "CityCar" }); traffic = new CityTraffic { Game = this, Name = "CityTraffic" }; AddChild(traffic); GetNodeOrNull<CityCar>("CityCar").Traffic = traffic; AddChild(new CityPeople { Game = this, Name = "CityPeople" }); AddChild(new CityBikes { Game = this, Name = "CityBikes" }); }
         PlayerNode.Landed += OnPlayerLanded;
         Ui = new GameUI { Name = "UI" };
         AddChild(Ui);
@@ -283,9 +282,6 @@ public partial class Main : Node3D
             var activity=new ProgressBar{Indeterminate=true,ShowPercentage=false,CustomMinimumSize=new Vector2(420,18)};var track=new StyleBoxFlat{BgColor=new Color("123c52")};track.SetCornerRadiusAll(8);activity.AddThemeStyleboxOverride("background",track);var fill=new StyleBoxFlat{BgColor=new Color("51e5dc")};fill.SetCornerRadiusAll(8);activity.AddThemeStyleboxOverride("fill",fill);var cc=new CenterContainer();cc.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);cc.OffsetTop=120;_spawnCover.AddChild(cc);cc.AddChild(activity);
             var text=new Label{Text="Preparing your starting area...\nTerrain and trees are loading",HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};text.AddThemeFontSizeOverride("font_size",32);text.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);_spawnCover.AddChild(text);
         }
-
-        _menuCam = new Camera3D { Name = "MenuCam", Fov = 58f, Near = 0.1f, Far = 1500f, Current = true };
-        AddChild(_menuCam);
 
         _water = FindDeep<WaterGenerator>(World);
         Pickups = new PickupField { Name = "Pickups", Game = this };
@@ -306,6 +302,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnewui") >= 0) AddChild(new NewUiProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmenuart") >= 0) AddChild(new MenuArtProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owssavecheck") >= 0) AddChild(new SaveCityProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsvehicles") >= 0) AddChild(new VehicleProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsanimetrees")>=0)AddChild(new AnimeTreesProbe{Game=this});
@@ -381,7 +378,6 @@ public partial class Main : Node3D
         {
             // a clean install opens in his city street: no title menu, no world list, nothing to choose
             _worldIdx.pendingPlay = false;
-            if (Ui.MenuRoot != null) Ui.MenuRoot.Visible = false;
             SetState(GameState.Game);
             Ui.CityShell();   // after SetState, which turns the survival HUD on again
             // the spawn point was worked out before the map was on, so work it out again now and stand him there
@@ -682,11 +678,6 @@ public partial class Main : Node3D
     // ---------------- UI wiring ----------------
     private void WireUi()
     {
-        Ui.PlayBtn.Pressed += () => SetState(GameState.Game);   // PLAY goes straight into his city: there is no world list any more
-        Ui.SettingsBtn.Pressed += () => Ui.SettingsRoot.Visible = true;
-        Ui.ExitBtn.Pressed += () => Ui.ExitDlg.Visible = true;
-        Ui.ExitNo.Pressed += () => Ui.ExitDlg.Visible = false;
-        Ui.ExitYes.Pressed += ExitApp;
         Ui.SettingsBack.Pressed += CloseSettings;
         Ui.SensSlider.ValueChanged += v =>
         {
@@ -740,15 +731,12 @@ public partial class Main : Node3D
     {
         State = s;
         bool inGame = s == GameState.Game;
-        Ui.MenuRoot.Visible = !inGame;
         Ui.SetHudVisible(inGame);
         Ui.PauseRoot.Visible = false;
         Ui.BackpackRoot.Visible = false;
         Ui.SettingsRoot.Visible = false;
-        Ui.ExitDlg.Visible = false;
         Ui.GameExitDlg.Visible = false;
-        _menuCam.Current = !inGame;
-        PlayerNode.Cam.Current = inGame;
+        PlayerNode.Cam.Current = true;   // there is no menu camera: the game is the only view
         ResetTouches();
         ApplySettings();
         RefreshHud();
@@ -1595,11 +1583,9 @@ public partial class Main : Node3D
         {
             if (Ui.GameExitDlg.Visible) Ui.GameExitDlg.Visible = false;
             else if (Ui.BackpackRoot.Visible) Ui.BackpackRoot.Visible = false;
-            else if (Ui.ExitDlg.Visible) Ui.ExitDlg.Visible = false;
             else if (Ui.SettingsRoot.Visible) CloseSettings();
             else if (Ui.PauseRoot.Visible) Ui.PauseRoot.Visible = false;
             else if (State == GameState.Game) OpenPause();
-            else Ui.ExitDlg.Visible = true;
         }
         else if (what == NotificationApplicationFocusOut)
         {
@@ -1621,14 +1607,6 @@ public partial class Main : Node3D
         UpdateWaterView();
         _elapsed += delta;
         if (State == GameState.Game && !_rebasing) TryRebase();
-        if (State == GameState.Menu)
-        {
-            float t = (float)_elapsed;
-            float sway = Mathf.Sin(t * 0.045f) * 0.10f - 0.04f;
-            float bob = Mathf.Sin(t * 0.11f) * 0.7f;
-            _menuCam.Position = new Vector3(2 + Mathf.Sin(sway) * 7, 20 + bob, 40 + (Mathf.Cos(sway) - 1) * 7);
-            _menuCam.LookAt(new Vector3(75 + Mathf.Sin(t * 0.06f) * 5, 12 + Mathf.Sin(t * 0.083f) * 2, -92), Vector3.Up);
-        }
         // tree shake: springy lean away from the hit with decaying wobble (follow-through)
         for (int i = _shaking.Count - 1; i >= 0; i--)
         {

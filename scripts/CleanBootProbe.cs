@@ -39,7 +39,7 @@ public partial class CleanBootProbe : Node
             GD.Print($"OWSCLEAN heights mapActive={MapImport.Active} {sb} playerY={Game.PlayerNode.Position.Y:F2}");
             var ui = Game.Ui;
             if (ui != null)
-                GD.Print($"OWSCLEAN ui menu={ui.MenuRoot?.Visible} chop={ui.ChopBtn?.Visible} " +
+                GD.Print($"OWSCLEAN ui chop={ui.ChopBtn?.Visible} " +
                          $"hotbar={ui.Hotbar?.Visible} health={ui.Health?.Visible} hunger={ui.Hunger?.Visible} " +
                          $"wood={ui.WoodLabel?.Visible} craft={ui.CraftBtn?.Visible}");
         }

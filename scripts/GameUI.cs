@@ -41,10 +41,6 @@ public partial class GameUI : CanvasLayer
     public void SetHunger(float fraction,bool show){if(Hunger==null)return;Hunger.Fraction=fraction;Hunger.Visible=!SurvivalHidden&&show;}
     public void HurtFlash()=>Health?.Flash();
     // menu
-    public Control MenuRoot;
-    public Button PlayBtn, SettingsBtn, ExitBtn;
-    public Label VersionTag;
-    public HomeParallax HomeArtwork;
     public Button FlyBtn,DownBtn;
     // settings
     public Control SettingsRoot;
@@ -58,7 +54,7 @@ public partial class GameUI : CanvasLayer
     public Button PPlay, PSave, PSettings, PExit;
     public Label PauseStatus;
     // dialogs
-    public Control ExitDlg, GameExitDlg;
+    public Control GameExitDlg;
     public Button ExitNo, ExitYes, GxCancel, GxQuit;
     public Label GxMsg;
 
@@ -141,7 +137,6 @@ public partial class GameUI : CanvasLayer
     {
         Layer = 10;
         BuildHud();
-        BuildMenu();
         BuildSettings();
         BuildPause();
         BuildBackpack();
@@ -172,13 +167,9 @@ public partial class GameUI : CanvasLayer
         float ir = (win.X - safe.End.X) / scale, ib = (win.Y - safe.End.Y) / scale;
         GD.Print($"OWSSAFE insets l={il:0} t={it:0} r={ir:0} b={ib:0}");
         _hud.OffsetLeft = il; _hud.OffsetTop = it; _hud.OffsetRight = -ir; _hud.OffsetBottom = -ib;
-        // menu: the scrim stays full-bleed, only the content moves inward
-        foreach (var c in _menuContent)
-            c.Position += c == VersionTag ? new Vector2(il, -ib) : new Vector2(il, it);
     }
 
     private Control _hud;
-    private readonly System.Collections.Generic.List<Control> _menuContent = new();
 
     private void BuildHud()
     {
@@ -313,37 +304,6 @@ public partial class GameUI : CanvasLayer
         var sheen=new TitleButtonSheen{Size=new Vector2(292,64)};b.AddChild(sheen);var art=new TitleActionIcon{Kind=icon,Position=new Vector2(28,14),Size=new Vector2(38,38)};b.AddChild(art);return b;
     }
 
-    private void BuildMenu()
-    {
-        MenuRoot = new Control();
-        MenuRoot.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        HomeArtwork=new HomeParallax();MenuRoot.AddChild(HomeArtwork);
-        var scrim = new ColorRect { Color = new Color(0.01f, 0.04f, 0.07f, 0.08f) };
-        scrim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        scrim.MouseFilter = Control.MouseFilterEnum.Ignore;
-        MenuRoot.AddChild(scrim);
-
-        var title = new Label { Text = "BILAL\nCITY", Position = new Vector2(28, 24) };
-        title.AddThemeFontSizeOverride("font_size", 44);
-        title.AddThemeColorOverride("font_shadow_color", new Color(0, 0, 0, 0.65f));
-        title.AddThemeConstantOverride("shadow_offset_x", 2);
-        title.AddThemeConstantOverride("shadow_offset_y", 3);
-        MenuRoot.AddChild(title);
-
-        var stack = new VBoxContainer();stack.SetAnchorsPreset(Control.LayoutPreset.CenterLeft);stack.Position=new Vector2(30,-100);stack.AddThemeConstantOverride("separation",12);
-        PlayBtn=TitleButton("PLAY",0,"3b8616","c5f24e");SettingsBtn=TitleButton("SETTINGS",1,"173e56","7ba8be");ExitBtn=TitleButton("EXIT",2,"9c202d","f17474");
-        stack.AddChild(PlayBtn);stack.AddChild(SettingsBtn);stack.AddChild(ExitBtn);MenuRoot.AddChild(stack);
-
-
-        VersionTag = new Label { Text = "v" + ProjectSettings.GetSetting("application/config/version", "0.2.0-p3-cs1").AsString(), Position = new Vector2(30, 0), Modulate = new Color(1, 1, 1, 0.9f) };
-        VersionTag.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
-        VersionTag.Position = new Vector2(30, -28);
-        VersionTag.AddThemeFontSizeOverride("font_size", 13);
-        MenuRoot.AddChild(VersionTag);
-        _menuContent.AddRange(new Control[] { title, stack, VersionTag });
-        AddChild(MenuRoot);
-    }
-
     private void BuildSettings()
     {
         SettingsRoot=FullscreenPanel(new Color(.01f,.04f,.07f,.38f));
@@ -380,26 +340,6 @@ public partial class GameUI : CanvasLayer
 
     private void BuildDialogs()
     {
-        ExitDlg = FullscreenPanel(new Color(0.02f, 0.05f, 0.09f, 0.7f));
-        var b1 = PanelBox();
-        var v1 = new VBoxContainer();
-        v1.AddThemeConstantOverride("separation", 12);
-        var t1 = new Label { Text = "EXIT GAME?", HorizontalAlignment = HorizontalAlignment.Center };
-        t1.AddThemeFontSizeOverride("font_size", 24);
-        var s1 = new Label { Text = "Are you sure you want to quit?", HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(1, 1, 1, 0.75f) };
-        var r1 = new HBoxContainer();
-        r1.AddThemeConstantOverride("separation", 12);
-        r1.Alignment = BoxContainer.AlignmentMode.Center;
-        ExitNo = MakeBtn("CANCEL", new Color(0.35f, 0.35f, 0.38f), 18);
-        ExitYes = MakeBtn("EXIT", new Color(0.65f, 0.2f, 0.18f), 18);
-        r1.AddChild(ExitNo);
-        r1.AddChild(ExitYes);
-        v1.AddChild(t1);
-        v1.AddChild(s1);
-        v1.AddChild(r1);
-        b1.AddChild(v1);
-        Centered(ExitDlg, b1);
-
         GameExitDlg = FullscreenPanel(new Color(0.02f, 0.05f, 0.09f, 0.7f));
         var b2 = PanelBox();
         var v2 = new VBoxContainer();
