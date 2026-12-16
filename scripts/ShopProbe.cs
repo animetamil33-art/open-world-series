@@ -24,6 +24,39 @@ public partial class ShopProbe : Node
         _shops ??= Game.GetNodeOrNull<CityShops>("CityShops");
         if (_shops == null) { if (_f > 30) GetTree().Quit(); return; }
 
+        if (_triplanar)
+        {
+            if (_f == 12) _frameBefore = 0f;
+            if (_f > 12 && _f < 18) _frameBefore += (float)delta;
+            if (_f == 18)
+            {
+                _frameBefore = _frameBefore / 6f * 1000f;
+                var tex = BuildSurfaceTexture(256);
+                var shader = GD.Load<Shader>("res://shaders/triplanar_surface.gdshader");
+                var mat = new ShaderMaterial { Shader = shader };
+                mat.SetShaderParameter("albedo_tex", tex);
+                mat.SetShaderParameter("tiling", 0.35f);
+                mat.SetShaderParameter("strength", 0.5f);
+                mat.SetShaderParameter("sharpness", 6f);
+                var city = Game.GetNodeOrNull<CityTiles>("World/City");
+                var p0 = Game.PlayerNode;
+                string what = city != null ? city.ApplyTriplanarToNearest(p0.Position, mat) : "no city node";
+                GD.Print($"OWSTRIPLANAR applied to {what} tex=256x256");
+                // look at the wall the material went on
+                p0.Pitch = -0.02f;
+            }
+            if (_f > 20 && _f < 30) _frameAfter += (float)delta;
+            if (_f == 30)
+            {
+                _frameAfter = _frameAfter / 9f * 1000f;
+                GD.Print($"OWSTRIPLANAR frameTime before={_frameBefore:F1}ms after={_frameAfter:F1}ms " +
+                         $"ratio={(_frameBefore > 0.01f ? _frameAfter / _frameBefore : 0f):F2} (software renderer, relative only)");
+                Shot("triplanar");
+                _triplanar = false;
+                GetTree().Quit();
+            }
+            return;
+        }
         if (_portrait)
         {
             if (_f == 22)
@@ -201,6 +234,27 @@ public partial class ShopProbe : Node
     private bool _spawn;
     private bool _open;
     private bool _portrait;
+    private bool _triplanar;
+    private float _frameBefore, _frameAfter;
+
+    /// <summary>A small tiling surface texture built in code: coarse blotches for wear, fine grain for tooth.</summary>
+    private static ImageTexture BuildSurfaceTexture(int size)
+    {
+        var noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Frequency = 0.035f, Seed = 7 };
+        var grain = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Value, Frequency = 0.55f, Seed = 11 };
+        var img = Image.Create(size, size, false, Image.Format.Rgb8);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float blotch = noise.GetNoise2D(x, y) * 0.5f + 0.5f;
+                float fine = grain.GetNoise2D(x, y) * 0.5f + 0.5f;
+                float v = 0.78f + blotch * 0.18f + (fine - 0.5f) * 0.10f;
+                v = Mathf.Clamp(v, 0f, 1f);
+                img.SetPixel(x, y, new Color(v, v * 0.995f, v * 0.985f));
+            }
+        img.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(img);
+    }
     private bool _openAimed;
     private int _openAimFrame;
     private float _pickDistance;
@@ -215,6 +269,7 @@ public partial class ShopProbe : Node
         _spawn = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0;
         _open = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsopenshot") >= 0;
         _portrait = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarportrait") >= 0;
+        _triplanar = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstriplanar") >= 0;
     }
 
     /// <summary>--owsspawn: what he sees the moment the city opens, and how far the nearest parked auto is.</summary>

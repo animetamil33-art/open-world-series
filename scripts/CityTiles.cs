@@ -223,6 +223,23 @@ public partial class CityTiles : Node3D
     /// <summary>Startup check: the height the map reports at a point against the height his own road and town
     /// geometry has there. If the two disagree the player is standing on a surface that is not the one drawn,
     /// which is the fault that sent him to a shoreline on his phone.</summary>
+    /// <summary>Stage 2 material proof: put a triplanar material on the single tile nearest a point and report
+    /// which one it was, so one wall can be judged before the whole city pays for it.</summary>
+    public string ApplyTriplanarToNearest(Vector3 at, Material mat)
+    {
+        CityPiece best = null;
+        float bestD = 1e9f;
+        foreach (var piece in _pieces)
+        {
+            if (piece.Node == null) continue;
+            float d = piece.Centre.DistanceTo(at);
+            if (d < bestD) { bestD = d; best = piece; }
+        }
+        if (best == null) return "none";
+        best.Node.MaterialOverride = mat;
+        return $"{best.Name} tris={best.Tris} centre=({best.Centre.X:F0},{best.Centre.Z:F0}) d={bestD:F0}m";
+    }
+
     public bool HeightCheck(Vector3 at, out float geometryY, out float mapY)
     {
         mapY = MapImport.HeightAt(at.X, at.Z);
