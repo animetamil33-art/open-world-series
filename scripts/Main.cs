@@ -481,6 +481,22 @@ public partial class Main : Node3D
             // blue sky over a flat green street is exactly the teal we were chasing
             env.AmbientLightSkyContribution = 0f;
             env.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
+            // stage 1 of his graphics pass: air between him and the far city. Distance haze matched to the
+            // horizon colour is what makes a street read as depth instead of a flat diorama.
+            env.FogEnabled = true;
+            env.FogLightColor = new Color("c3d6e2");
+            env.FogDensity = 0.0011f;
+            env.FogSkyAffect = 0.35f;
+            env.FogSunScatter = 0.4f;
+            env.FogHeightDensity = 0.0f;
+            // filmic rolloff instead of a linear ramp: highlights stop clipping and the sky keeps its colour
+            env.TonemapMode = Godot.Environment.ToneMapper.Filmic;
+            env.TonemapExposure = 0.88f;
+            env.TonemapWhite = 6f;
+            env.AdjustmentEnabled = true;
+            env.AdjustmentContrast = 1.10f;
+            env.AdjustmentSaturation = 1.10f;
+            env.AdjustmentBrightness = 1.0f;
         }
         if (CityWorld.Active)
         {
@@ -565,19 +581,21 @@ public partial class Main : Node3D
         {
             // the dawn palette tints a green street blue and reads as water: in the city the sun stays
             // neutral and the ambient stays daylight, so his own vertex colours are what he sees
-            Sun.LightColor = new Color("fff4e2");
-            Sun.LightEnergy = 1.25f;
+            Sun.LightColor = new Color("fff1d9");
+            Sun.LightEnergy = 1.45f;
             // shadowed streets keep a real sky fill, or a canopy in shade reads as black
             _env.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
             // the sky's own blue is what made shadows teal: keep a little for depth, not half
-            _env.AmbientLightSkyContribution = 0.05f;
+            _env.AmbientLightSkyContribution = 0.12f;
             // neutral, not sky blue: undiluted sky fill turned every shadowed surface teal
             _env.AmbientLightColor = new Color(1.0f, 0.97f, 0.88f);
-            _env.AmbientLightEnergy = 1.3f;
-            _env.FogDensity = 0.0006f;
+            _env.AmbientLightEnergy = 0.9f;
+            _env.FogEnabled = true;
+            _env.FogLightColor = new Color("c3d6e2");
+            _env.FogDensity = 0.0011f;
             // the sky reflection put a blue sheen on flat ground; ambient is the fill now
             _env.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
-            _env.TonemapExposure = 0.80f;
+            _env.TonemapExposure = 0.88f;
         }
         _clouds?.SetSkyTint(Lerp(_skyCloud));
         float night = 1f - Mathf.Clamp((LerpF(_skyAmb) - 0.28f) / (0.5f - 0.28f), 0f, 1f);
