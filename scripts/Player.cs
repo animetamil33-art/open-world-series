@@ -446,6 +446,13 @@ public partial class Player : CharacterBody3D
         if (!MapImport.Active && WorldSeedManager.GeneratorVersion >= 10 && main?.Structs != null
             && main.Structs.FordSurface(x, z, out float ford) && Position.Y >= ford + 0.2f)
             t = Mathf.Max(t, ford);
+        // the street he walks on: the same band heights the street mesh is built from, so the kerb is a step
+        // under his feet rather than something he sinks into
+        if (MapImport.Active && StreetBuilder.Active)
+        {
+            float sy = StreetBuilder.SurfaceY(x, z);
+            if (sy > t) t = sy;
+        }
         var b = main?.Build;
         if (b != null && b.Count > 0 && b.Surface(x, z, Position.Y - WorldSettings.EyeHeight, out float h) && h > t) return h;
         return t;

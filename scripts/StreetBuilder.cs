@@ -19,8 +19,34 @@ public static class StreetBuilder
     public const float RoadHalf = 4.5f;      // 9 m carriageway, inside the map's 12 m ribbon
     public const float PavementWidth = 2.5f;
     public const float Kerb = 0.15f;         // the step between pavement and carriageway
+    public const float RoadY = 0.09f;        // carriageway top above the map surface
+    public const float PaveY = 0.24f;        // pavement top above the map surface
+    public static bool Active;               // set once the surface mesh exists
     public const float ZFromNs = -230f, ZToNs = 730f;
     public const float XFromEw = -480f, XToEw = 480f;
+
+    /// <summary>Top of the street surface at x,z: carriageway, pavement, or the map itself off the street.
+    /// The walk height reads this, so his feet stand on the surface the mesh draws.</summary>
+    public static float SurfaceY(float x, float z)
+    {
+        float g = MapImport.HeightAt(x, z);
+        float best = g;
+        for (int i = 0; i < NsX.Length; i++)
+        {
+            if (z < ZFromNs || z > ZToNs) continue;
+            float d = Mathf.Abs(x - NsX[i]);
+            if (d <= RoadHalf) best = Mathf.Max(best, g + RoadY);
+            else if (d <= RoadHalf + PavementWidth) best = Mathf.Max(best, g + PaveY);
+        }
+        for (int i = 0; i < EwZ.Length; i++)
+        {
+            if (x < XFromEw || x > XToEw) continue;
+            float d = Mathf.Abs(z - EwZ[i]);
+            if (d <= RoadHalf) best = Mathf.Max(best, g + RoadY);
+            else if (d <= RoadHalf + PavementWidth) best = Mathf.Max(best, g + PaveY);
+        }
+        return best;
+    }
 
     public static int Build(Node3D parent)
     {
@@ -50,6 +76,7 @@ public static class StreetBuilder
         };
         mesh.SurfaceSetMaterial(0, mat);
         parent.AddChild(new MeshInstance3D { Name = "StreetSurface", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        Active = true;
         GD.Print($"OWSTREETBUILD verts={_v.Count} tris={_i.Count / 3} segments={segs} roadHalf={RoadHalf} pavement={PavementWidth} kerb={Kerb}");
         return _i.Count / 3;
     }
@@ -66,7 +93,7 @@ public static class StreetBuilder
     /// there is no surface that can hide another.</summary>
     private static int Strip(float at, bool alongZ, System.Random rng)
     {
-        const float RoadY = 0.09f, PatchY = 0.105f, MarkY = 0.12f, PaveY = 0.24f;
+        const float PatchY = 0.105f, MarkY = 0.12f;
         float from = alongZ ? ZFromNs : XFromEw;
         float to = alongZ ? ZToNs : XToEw;
         const float step = 6f;
