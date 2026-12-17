@@ -990,6 +990,31 @@ public partial class CityTiles : Node3D
         // column with at least one other candidate: that drops the leaf cards, which are wide, short and alone
         var cells = new Dictionary<(int, int), (float lo, float hi, int n, float cx, float cz, float r)>();
         int raw = 0;
+        int diag = 0;
+        foreach (var piece in _pieces)
+        {
+            if (!piece.Name.StartsWith("Tree") || piece.Node == null) continue;
+            if (diag >= 2) break;
+            diag++;
+            var m = piece.Node.Mesh;
+            GD.Print($"OWSTREEDIAG name={piece.Name} mesh={(m?.GetType().Name ?? "null")} isArray={(m is ArrayMesh)} surfaces={(m?.GetSurfaceCount() ?? -1)}");
+            if (m is ArrayMesh am && am.GetSurfaceCount() > 0)
+            {
+                var ar = am.SurfaceGetArrays(0);
+                GD.Print($"OWSTREEDIAG arrays={ar.Count} verts={(ar.Count > 0 ? ar[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length : -1)} normals={(ar.Count > (int)Mesh.ArrayType.Normal ? ar[(int)Mesh.ArrayType.Normal].AsVector3Array().Length : -1)} index={(ar.Count > (int)Mesh.ArrayType.Index ? ar[(int)Mesh.ArrayType.Index].AsInt32Array().Length : -1)}");
+                var vs = ar.Count > 0 ? ar[(int)Mesh.ArrayType.Vertex].AsVector3Array() : new Vector3[0];
+                var ns = ar.Count > (int)Mesh.ArrayType.Normal ? ar[(int)Mesh.ArrayType.Normal].AsVector3Array() : new Vector3[0];
+                for (int i = 0; i < Mathf.Min(6, ns.Length); i++)
+                    GD.Print($"OWSTREEDIAG normal{i}=({ns[i].X:F2},{ns[i].Y:F2},{ns[i].Z:F2})");
+                var xf0 = piece.Node.GlobalTransform;
+                int shown = 0;
+                for (int i = 0; i < vs.Length && shown < 6; i += 3, shown++)
+                {
+                    var a = xf0 * vs[i];
+                    GD.Print($"OWSTREEDIAG vert{i}=({a.X:F1},{a.Y:F1},{a.Z:F1})");
+                }
+            }
+        }
         foreach (var piece in _pieces)
         {
             if (!piece.Name.StartsWith("Tree") || piece.Node?.Mesh is not ArrayMesh mesh) continue;
