@@ -93,17 +93,17 @@ public static class CityWorld
         int ci = Mathf.FloorToInt((x - _roadOrigin) / _roadCell);
         int cj = Mathf.FloorToInt((z - _roadOrigin) / _roadCell);
         int span = Mathf.CeilToInt(limit / _roadCell);
-        for (float r = 0.5f; r <= limit; r += 0.5f)
-        {
-            for (float a = 0f; a < Mathf.Tau; a += 0.6f)
+        float best = limit;
+        for (int j = cj - span; j <= cj + span; j++)
+            for (int i = ci - span; i <= ci + span; i++)
             {
-                int i = Mathf.FloorToInt(ci + Mathf.Cos(a) * r / _roadCell);
-                int j = Mathf.FloorToInt(cj + Mathf.Sin(a) * r / _roadCell);
                 bool road = i >= 0 && j >= 0 && i < _roadN && j < _roadN && _roadMask[j * _roadN + i] != 0;
-                if (!road) return r;
+                if (road) continue;
+                float px = _roadOrigin + (i + 0.5f) * _roadCell, pz = _roadOrigin + (j + 0.5f) * _roadCell;
+                float d = new Vector2(px - x, pz - z).Length();
+                if (d < best) best = d;
             }
-        }
-        return limit;
+        return best;
     }
 
     /// <summary>Is this spot inside a building footprint, on the one-metre grid the city was measured into.</summary>
