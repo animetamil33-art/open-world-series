@@ -285,15 +285,21 @@ public partial class CityTiles : Node3D
     /// stand real trees on the trunk positions the collision already uses, so the physics does not change.</summary>
     private void ReplaceTrees()
     {
-        int hidden = 0;
-        foreach (var piece in _pieces)
-        {
-            if (piece.Name != "Trees" || piece.Node == null) continue;
-            piece.Node.Visible = false;
-            hidden++;
-        }
         var trunks = TreeTrunks();
         int built = CityTrees.Build(this, trunks);
+        // only hide the map's own trees once real trees are standing: a hidden card with nothing in its place is a
+        // street with no trees at all, which is worse than the cards
+        int hidden = 0;
+        if (built > 0)
+        {
+            foreach (var piece in _pieces)
+            {
+                if (!piece.Name.StartsWith("Tree") || piece.Node == null) continue;
+                piece.Node.Visible = false;
+                piece.VisibleDistance = -1f;
+                hidden++;
+            }
+        }
         GD.Print($"OWSTREES mapTreePiecesHidden={hidden} trunks={trunks.Count} built={built}");
     }
 
@@ -986,7 +992,7 @@ public partial class CityTiles : Node3D
         int raw = 0;
         foreach (var piece in _pieces)
         {
-            if (piece.Name != "Trees" || piece.Node?.Mesh is not ArrayMesh mesh) continue;
+            if (!piece.Name.StartsWith("Tree") || piece.Node?.Mesh is not ArrayMesh mesh) continue;
             var xf = piece.Node.GlobalTransform;
             for (int surf = 0; surf < mesh.GetSurfaceCount(); surf++)
             {

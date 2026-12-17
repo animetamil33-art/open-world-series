@@ -196,7 +196,7 @@ public partial class CityTraffic : Node3D
     {
         if (_routes.Count == 0) return;
         // his street: autos are the common vehicle, a couple of cars, a couple of cycles at the edge
-        const int cars = 60;
+        const int cars = 180;
         for (int c = 0; c < cars; c++)
         {
             int r = c % _routes.Count;
@@ -312,6 +312,9 @@ public partial class CityTraffic : Node3D
 
     // traffic proof: every vehicle's position at two moments, how far each one actually moved, and why a
     // vehicle that did not move was standing still
+    private float _gridProofT;
+    private Vector3 _gridProofA;
+    private bool _gridProofA_done, _gridProofB_done;
     private float _proofClock;
     private readonly List<Vector3> _proofStart = new();
     private bool _proofSampled;
@@ -334,6 +337,21 @@ public partial class CityTraffic : Node3D
             }
         }
         if (_cars.Count == 0) return;
+        // motion proof: the same vehicle's position at two moments and how far it went between them
+        if (_gridRoutes)
+        {
+            _gridProofT += (float)delta;
+            if (!_gridProofA_done && _gridProofT > 0.5f)
+            {
+                _gridProofA = _cars[0].Pos; _gridProofA_done = true;
+                GD.Print($"OWSTRAFFICMOVE a=({_gridProofA.X:F1},{_gridProofA.Y:F2},{_gridProofA.Z:F1}) t=0.5 fps={Engine.GetFramesPerSecond()}");
+            }
+            else if (_gridProofA_done && !_gridProofB_done && _gridProofT > 1.5f)
+            {
+                var b = _cars[0].Pos; _gridProofB_done = true;
+                GD.Print($"OWSTRAFFICMOVE b=({b.X:F1},{b.Y:F2},{b.Z:F1}) t=1.5 moved={_gridProofA.DistanceTo(b):F2}m fps={Engine.GetFramesPerSecond()}");
+            }
+        }
         float dt = Mathf.Min((float)delta, 0.1f);
         var player = PlayerPoint();
         // the 12-second traffic proof costs real wall-clock time on a software renderer, so a probe run that only

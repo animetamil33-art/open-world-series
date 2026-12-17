@@ -62,6 +62,19 @@ public partial class CityPeople : Node3D
         return false;
     }
 
+    /// <summary>The nearest walking person's position, so a frame can be taken where a person certainly is.</summary>
+    public bool NearestPerson(Vector3 at, out Vector3 pos)
+    {
+        pos = Vector3.Zero;
+        float best = float.MaxValue;
+        foreach (var p in _people)
+        {
+            float d = p.Pos.DistanceTo(at);
+            if (d < best) { best = d; pos = p.Pos; }
+        }
+        return best < float.MaxValue;
+    }
+
     /// <summary>How far the nearest walking person is from a point, for clean photographs and placement checks.</summary>
     public float NearestPersonDistance(Vector3 at)
     {
@@ -296,7 +309,7 @@ public partial class CityPeople : Node3D
             {
                 Mesh = new BoxMesh { Size = new Vector3(1.9f, 0.42f, 0.55f) },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("8d8578"), Roughness = 0.9f },
-                Position = new Vector3(stepAt.X, MapImport.HeightAt(stepAt.X, stepAt.Y) + 0.21f, stepAt.Y),
+                Position = new Vector3(stepAt.X, FootY(stepAt.X, stepAt.Y) + 0.21f, stepAt.Y),
                 Rotation = new Vector3(0f, Mathf.Atan2(dir.X, dir.Y), 0f),
             };
             AddChild(step);
@@ -350,8 +363,57 @@ public partial class CityPeople : Node3D
         return Game.PlayerNode.Position;
     }
 
+    private bool _gridWalks;
+
+    /// <summary>Walks along the new map's pavements, taken from the street grid: the pavement centre of every street,
+    /// 5.75 m from the centre line, which is where the kerb is not.</summary>
+    private void BuildGridWalks()
+    {
+        float off = StreetBuilder.RoadHalf + StreetBuilder.PavementWidth * 0.5f;
+        foreach (var sx in StreetBuilder.NsX)
+        {
+            foreach (float side in new[] { -1f, 1f })
+                AddWalk(new Vector2(sx + side * off, StreetBuilder.ZFromNs + 8f), new Vector2(sx + side * off, StreetBuilder.ZToNs - 8f));
+        }
+        foreach (var sz in StreetBuilder.EwZ)
+        {
+            foreach (float side in new[] { -1f, 1f })
+                AddWalk(new Vector2(StreetBuilder.XFromEw + 8f, sz + side * off), new Vector2(StreetBuilder.XToEw - 8f, sz + side * off));
+        }
+        GD.Print($"OWSPEOPLEGRID walks={_walks.Count} metres={WalkMetres:F0}");
+    }
+
+    private void AddWalk(Vector2 a, Vector2 b)
+    {
+        float len = a.DistanceTo(b);
+        int steps = Mathf.Max(2, Mathf.CeilToInt(len / 4f));
+        var pts = new Vector2[steps + 1];
+        for (int k = 0; k <= steps; k++) pts[k] = a.Lerp(b, (float)k / steps);
+        var cum = new float[pts.Length];
+        float total = 0f;
+        for (int k = 1; k < pts.Length; k++) { total += pts[k].DistanceTo(pts[k - 1]); cum[k] = total; }
+        if (total < 30f) return;
+        _walks.Add(new Walk { P = pts, Cum = cum, Len = total });
+        WalkMetres += total;
+    }
+
+    private float FootY(float x, float z) => StreetBuilder.Active ? StreetBuilder.SurfaceY(x, z) : MapImport.HeightAt(x, z);
+
     public override void _Process(double delta)
     {
+        if (!_gridWalks && _walks.Count == 0 && StreetBuilder.Active)
+        {
+            _gridWalks = true;
+            BuildGridWalks();
+            SpawnPeople(180);
+            GD.Print($"OWSPEOPLEGRID people={_people.Count}");
+            for (int i = 0; i < Mathf.Min(3, _people.Count); i++)
+            {
+                var p0 = _people[i];
+                GD.Print($"OWSPEOPLEGRID p{i} body={(p0.Body != null)} vis={(p0.Body != null && p0.Body.Visible)} pos={p0.Pos} s={p0.S:F1} walk={p0.Walk} len={_walks[p0.Walk].Len:F1}");
+            }
+            GD.Print($"OWSPEOPLEGRID player=({Game.PlayerNode.Position.X:F0},{Game.PlayerNode.Position.Y:F2},{Game.PlayerNode.Position.Z:F0})");
+        }
         if (_people.Count == 0) return;
         float dt = Mathf.Min((float)delta, 0.1f);
         var player = PlayerPoint();
@@ -361,7 +423,7 @@ public partial class CityPeople : Node3D
         {
             if (p.Pinned)
             {
-                float py = MapImport.HeightAt(p.Pin.X, p.Pin.Y);
+                float py = FootY(p.Pin.X, p.Pin.Y);
                 p.Pos = new Vector3(p.Pin.X, py, p.Pin.Y);
                 p.Body.Position = p.Pos + new Vector3(0f, p.YOffset, 0f);
                 continue;
@@ -405,7 +467,7 @@ public partial class CityPeople : Node3D
 
             var q = Sample(w, p.S, out var d2);
             if (p.Dir < 0) d2 = -d2;
-            float y = MapImport.HeightAt(q.X, q.Y);
+            float y = FootY(q.X, q.Y);
             p.Pos = new Vector3(q.X, y, q.Y);
             p.Body.Position = p.Pos;
             p.Body.Rotation = new Vector3(0f, Mathf.Atan2(-d2.X, -d2.Y), 0f);
