@@ -312,6 +312,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopwalk") >= 0) AddChild(new ShopWalkProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnewmap") >= 0) AddChild(new MapShotProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspack") >= 0) AddChild(new PackProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspackshot") >= 0) AddChild(new PackShotProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswallmat") >= 0) AddChild(new WallMatProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}

@@ -10,6 +10,10 @@ public static class CityPack
 {
     public record Box(Vector3 Min, Vector3 Max);
 
+    /// <summary>Where the pack buildings actually landed, so a probe can stand next to one and photograph it.</summary>
+    public static readonly List<Vector3> Placed = new();
+    public static readonly List<string> PlacedKinds = new();
+
     public static List<Box> LoadBoxes(string path)
     {
         var list = new List<Box>();
@@ -76,6 +80,7 @@ public static class CityPack
             inst.Transform = new Transform3D(basis, pos);
             inst.Name = $"{pick}_{placed}";
             holder.AddChild(inst);
+            Placed.Add(pos); PlacedKinds.Add(pick);
             placed++;
         }
         GD.Print($"OWSPACKBUILD boxes={boxes.Count} placed={placed} towers={towers} bandZ={bandZ:F0} half={bandHalf:F0}");
