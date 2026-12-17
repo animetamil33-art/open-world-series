@@ -476,6 +476,107 @@ public partial class CityTiles : Node3D
         return found;
     }
 
+    /// <summary>The three buildings the pack does not have, placed where they read: the temple in the map's own
+    /// market area, the tea shop in a real gap between two buildings on the street he spawns on, and the petrol bunk
+    /// out at the edge of the grid clear of the junctions.</summary>
+    private void PlaceLandmarks()
+    {
+        // the market area from the map's own nodes, the one nearest the city centre
+        Vector3 market = new(0f, 0f, 250f);
+        float bestD = float.MaxValue;
+        bool found = false;
+        foreach (var piece in _pieces)
+        {
+            if (piece.Node == null || !piece.Name.StartsWith("Market")) continue;
+            float d = new Vector2(piece.Centre.X - 0f, piece.Centre.Z - 250f).LengthSquared();
+            if (d < bestD) { bestD = d; market = piece.Centre; found = true; }
+        }
+        if (!found)
+        {
+            foreach (var piece in _pieces)
+            {
+                if (piece.Node == null || !piece.Name.StartsWith("Village")) continue;
+                float d = new Vector2(piece.Centre.X - 0f, piece.Centre.Z - 250f).LengthSquared();
+                if (d < bestD) { bestD = d; market = piece.Centre; found = true; }
+            }
+        }
+        GD.Print($"OWSLANDMARK market={found} centre=({market.X:F1},{market.Z:F1})");
+
+        // the temple: a clear plot in the market area, off the carriageway and clear of the stalls, facing the street
+        // it sits back from. A plot is only taken if a 26 m square round it is free of buildings.
+        float tx = market.X, tz = market.Z;
+        float yaw = 0f;
+        bool plot = false;
+        for (float ring = 0f; ring <= 120f && !plot; ring += 12f)
+        {
+            for (int a = 0; a < 16 && !plot; a++)
+            {
+                float ang = a * Mathf.Pi / 8f;
+                float cx2 = market.X + Mathf.Cos(ang) * ring;
+                float cz2 = market.Z + Mathf.Sin(ang) * ring;
+                if (ClearPlot(cx2, cz2, 13f))
+                {
+                    tx = cx2; tz = cz2; plot = true;
+                    float nearNs2 = StreetBuilder.NsX[0];
+                    foreach (var sx in StreetBuilder.NsX) if (Mathf.Abs(tx - sx) < Mathf.Abs(tx - nearNs2)) nearNs2 = sx;
+                    float nearEw2 = StreetBuilder.EwZ[0];
+                    foreach (var sz in StreetBuilder.EwZ) if (Mathf.Abs(tz - sz) < Mathf.Abs(tz - nearEw2)) nearEw2 = sz;
+                    if (Mathf.Abs(tx - nearNs2) < Mathf.Abs(tz - nearEw2))
+                        yaw = tx > nearNs2 ? -Mathf.Pi * 0.5f : Mathf.Pi * 0.5f;
+                    else
+                        yaw = tz > nearEw2 ? 0f : Mathf.Pi;
+                }
+            }
+        }
+        GD.Print($"OWSLANDMARK templePlot={plot}");
+        AddChild(LandmarkModels.Temple(new Vector3(tx, MapImport.HeightAt(tx, tz), tz), yaw));
+        // the tea shop: in a gap between two buildings on the street he spawns on, if there is one
+        var onStreet = new List<Vector3>();
+        foreach (var p in CityPack.Placed)
+            if (Mathf.Abs(p.X - (-120f)) < 45f) onStreet.Add(p);
+        onStreet.Sort((a, b) => a.Z.CompareTo(b.Z));
+        bool placedShop = false;
+        for (int i = 0; i + 1 < onStreet.Count; i++)
+        {
+            float gap = onStreet[i + 1].Z - onStreet[i].Z;
+            if (gap < 11f || gap > 26f) continue;
+            float z = (onStreet[i].Z + onStreet[i + 1].Z) * 0.5f;
+            float x = (onStreet[i].X + onStreet[i + 1].X) * 0.5f;
+            if (CityWorld.WallAt(x, z)) continue;
+            AddChild(LandmarkModels.TeaShop(new Vector3(x, MapImport.HeightAt(x, z), z), 0f));
+            placedShop = true;
+            break;
+        }
+        if (!placedShop)
+        {
+            float x = -120f + StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 6f;
+            float z = 60f;
+            AddChild(LandmarkModels.TeaShop(new Vector3(x, MapImport.HeightAt(x, z), z), -Mathf.Pi * 0.5f));
+        }
+
+        // the petrol bunk: at the edge of the grid, on the street line, well clear of a junction
+        float bx = StreetBuilder.NsX[StreetBuilder.NsX.Length - 1] + StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 12f;
+        float bz = StreetBuilder.EwZ[3];
+        AddChild(LandmarkModels.PetrolBunk(new Vector3(bx, MapImport.HeightAt(bx, bz), bz), Mathf.Pi * 0.5f));
+    }
+
+    /// <summary>Is a square of ground round this point free of buildings, off the carriageway and clear of stalls?
+    /// Used to give a landmark a plot instead of standing it inside whatever is already there.</summary>
+    private bool ClearPlot(float x, float z, float half)
+    {
+        if (CityWorld.WallAt(x, z)) return false;
+        for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++)
+                if (CityWorld.WallAt(x + i * half, z + j * half)) return false;
+        // not on a street or its pavement
+        // clear of the stall band that lines the streets as well as of the carriageway itself
+        foreach (var sx in StreetBuilder.NsX)
+            if (Mathf.Abs(x - sx) < StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + half + 8f) return false;
+        foreach (var sz in StreetBuilder.EwZ)
+            if (Mathf.Abs(z - sz) < StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + half + 8f) return false;
+        return true;
+    }
+
     /// <summary>Review pass: the map's own buildings are hidden and the pack's meshes stand on their footprints along
     /// one street, so the swap can be looked at before it goes everywhere.</summary>
     private void PlacePackBuildings()
@@ -547,6 +648,7 @@ public partial class CityTiles : Node3D
         GD.Print($"OWSTREETBUILD mapStreetPiecesHidden={hidden} tris={tris}");
         StreetBuilder.BuildAprons(this);
         ShopFronts.Build(this);
+        PlaceLandmarks();
     }
 
     private void HideDuplicateFloorPlanes()
