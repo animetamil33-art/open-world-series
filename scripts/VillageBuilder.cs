@@ -1,0 +1,402 @@
+using Godot;
+using System.Collections.Generic;
+
+namespace OpenWorldSeries;
+
+/// <summary>A Tamil village, built in the map's own Village area: small houses at one or two storeys with tiled or
+/// thatched roofs round a dirt lane, a well and a water tank, a shrine at the head of the lane, cattle and a cart, and
+/// field edges beyond the last house. Nothing here is taller than two storeys and there is no kerb or shopfront glass,
+/// so it cannot read as the city grid.</summary>
+public static class VillageBuilder
+{
+    private static Texture2D _mud, _plaster;
+    private static float _groundY;
+    private static Vector3 _rootPos;
+
+    private static void LoadTextures()
+    {
+        _mud ??= GD.Load<Texture2D>("res://assets/pack/building_pack_brick.jpg");
+        _plaster ??= GD.Load<Texture2D>("res://assets/pack/building_pack_cream.jpg");
+    }
+
+    private static MeshInstance3D Wall(Node3D parent, Vector3 size, Vector3 at, Texture2D tex, Color tint)
+    {
+        var mat = new StandardMaterial3D
+        {
+            AlbedoTexture = tex,
+            AlbedoColor = tint,
+            Roughness = 0.95f,
+            Uv1Scale = new Vector3(Mathf.Max(1f, size.X / 5f), Mathf.Max(1f, size.Y / 5f), 1f),
+        };
+        var mi = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = size },
+            MaterialOverride = mat,
+            Position = at + new Vector3(0f, size.Y * 0.5f, 0f),
+        };
+        parent.AddChild(mi);
+        return mi;
+    }
+
+    private static MeshInstance3D Solid(Node3D parent, Vector3 size, Vector3 at, Color colour)
+    {
+        var mi = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = size },
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = colour,
+                Roughness = 0.9f,
+                SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+            },
+            Position = at + new Vector3(0f, size.Y * 0.5f, 0f),
+        };
+        parent.AddChild(mi);
+        return mi;
+    }
+
+    /// <summary>A patch of ground that follows the terrain, drawn with both windings so it cannot be culled.</summary>
+    private static void Ground(Node3D parent, Vector3 centre, float halfX, float halfZ, float lift, Color colour)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        int nx = 2, nz = 4;
+        for (int i = 0; i < nx; i++)
+        {
+            for (int j = 0; j < nz; j++)
+            {
+                float x0 = centre.X - halfX + 2f * halfX * i / nx, x1 = centre.X - halfX + 2f * halfX * (i + 1) / nx;
+                float z0 = centre.Z - halfZ + 2f * halfZ * j / nz, z1 = centre.Z - halfZ + 2f * halfZ * (j + 1) / nz;
+                // Ground() is given world coordinates, so every vertex is taken back into the village's local space
+                var a = new Vector3(x0 - _rootPos.X, MapImport.HeightAt(x0, z0) + lift - _groundY, z0 - _rootPos.Z);
+                var b = new Vector3(x0 - _rootPos.X, MapImport.HeightAt(x0, z1) + lift - _groundY, z1 - _rootPos.Z);
+                var c = new Vector3(x1 - _rootPos.X, MapImport.HeightAt(x1, z1) + lift - _groundY, z1 - _rootPos.Z);
+                var d = new Vector3(x1 - _rootPos.X, MapImport.HeightAt(x1, z0) + lift - _groundY, z0 - _rootPos.Z);
+                // Godot front faces are clockwise: a horizontal quad only faces up when (b-a)x(c-b).Y is negative,
+                // so the order is chosen by that test instead of drawing both and letting them fight
+                bool flip = (b - a).Cross(c - b).Y > 0f;
+                var tris = flip ? new[] { (a, c, b), (a, d, c) } : new[] { (a, b, c), (a, c, d) };
+                foreach (var (p, q, r) in tris)
+                {
+                    st.SetNormal(Vector3.Up);
+                    st.AddVertex(p);
+                    st.AddVertex(q);
+                    st.AddVertex(r);
+                }
+            }
+        }
+        var mesh = st.Commit();
+        parent.AddChild(new MeshInstance3D
+        {
+            Mesh = mesh,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            // unshaded: the terrain's shadow map bands a thin patch laid just above it, and a packed-earth lane has
+            // no specular to lose by being flat lit
+            MaterialOverride = new StandardMaterial3D
+            {
+                AlbedoColor = colour,
+                Roughness = 1f,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+            },
+        });
+    }
+
+    /// <summary>One village house: a plinth, mud or plastered walls, a door and a window, a veranda, and either a tiled
+    /// gable roof or a thatched slope. One or two storeys, never more.</summary>
+    private static void House(Node3D parent, Vector3 at, float yaw, float w, float d, int floors, bool thatch, Color tint)
+    {
+        var root = new Node3D { Name = "House", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
+        parent.AddChild(root);
+        float wallH = floors == 1 ? 2.9f : 5.4f;
+        Solid(root, new Vector3(w + 0.8f, 0.35f, d + 0.8f), new Vector3(0f, -0.35f, 0f), new Color(0.60f, 0.55f, 0.46f));
+        Wall(root, new Vector3(w, wallH, d), new Vector3(0f, 0f, 0f), floors == 1 ? _plaster : _mud, tint);
+        // the door and one window on the lane face (+Z)
+        Solid(root, new Vector3(1.0f, 2.1f, 0.12f), new Vector3(-w * 0.18f, 0f, d * 0.5f), new Color(0.30f, 0.18f, 0.10f));
+        Solid(root, new Vector3(0.9f, 0.8f, 0.12f), new Vector3(w * 0.24f, 1.15f, d * 0.5f), new Color(0.10f, 0.10f, 0.11f));
+        // a veranda slab under the eave
+        Solid(root, new Vector3(w * 0.75f, 0.16f, 1.5f), new Vector3(0f, 0f, d * 0.5f + 0.75f), new Color(0.66f, 0.62f, 0.55f));
+        for (int i = 0; i < 2; i++)
+            Solid(root, new Vector3(0.16f, 2.2f, 0.16f), new Vector3(i == 0 ? -w * 0.34f : w * 0.34f, 0f, d * 0.5f + 1.35f),
+                new Color(0.42f, 0.30f, 0.18f));
+        if (floors == 2)
+        {
+            Solid(root, new Vector3(w * 0.9f, 0.14f, 0.9f), new Vector3(0f, 2.7f, d * 0.5f + 0.45f), new Color(0.62f, 0.58f, 0.52f));
+            for (int i = 0; i < 4; i++)
+                Solid(root, new Vector3(0.08f, 0.7f, 0.08f), new Vector3(-w * 0.4f + i * w * 0.27f, 2.84f, d * 0.5f + 0.85f),
+                    new Color(0.35f, 0.33f, 0.30f));
+        }
+        // roof: a thatched slope or a tiled gable with a ridge
+        if (thatch)
+        {
+            var roof = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(w + 1.4f, 0.34f, d + 1.6f) },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.72f, 0.60f, 0.34f), Roughness = 1f },
+                Position = new Vector3(0f, wallH + 0.34f, 0f),
+                Rotation = new Vector3(0.10f, 0f, 0f),
+            };
+            root.AddChild(roof);
+        }
+        else
+        {
+            for (int s = 0; s < 2; s++)
+            {
+                var slab = new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(w + 1.0f, 0.22f, d * 0.58f + 0.9f) },
+                    MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.68f, 0.30f, 0.22f), Roughness = 0.9f },
+                    Position = new Vector3(0f, wallH + 0.36f, s == 0 ? d * 0.24f : -d * 0.24f),
+                    Rotation = new Vector3(s == 0 ? -0.22f : 0.22f, 0f, 0f),
+                };
+                root.AddChild(slab);
+            }
+            Solid(root, new Vector3(w + 1.1f, 0.18f, 0.32f), new Vector3(0f, wallH + 0.74f, 0f), new Color(0.58f, 0.26f, 0.19f));
+        }
+    }
+
+    /// <summary>A village well: a stone kerb round the shaft, two posts and a small tiled hood.</summary>
+    private static void Well(Node3D parent, Vector3 at)
+    {
+        var root = new Node3D { Name = "Well", Position = at };
+        parent.AddChild(root);
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 1.35f, BottomRadius = 1.45f, Height = 0.95f, RadialSegments = 14 },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.62f, 0.60f, 0.55f), Roughness = 0.95f },
+            Position = new Vector3(0f, 0.42f, 0f),
+        });
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 0.95f, BottomRadius = 0.95f, Height = 0.10f, RadialSegments = 14 },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.06f, 0.09f, 0.10f), Roughness = 0.6f },
+            Position = new Vector3(0f, 0.90f, 0f),
+        });
+        for (int i = 0; i < 2; i++)
+            Solid(root, new Vector3(0.16f, 2.3f, 0.16f), new Vector3(i == 0 ? -1.0f : 1.0f, 0f, 0f), new Color(0.42f, 0.30f, 0.18f));
+        var hood = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(2.8f, 0.18f, 2.0f) },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.66f, 0.30f, 0.22f), Roughness = 0.9f },
+            Position = new Vector3(0f, 2.4f, 0f),
+            Rotation = new Vector3(0.12f, 0f, 0f),
+        };
+        root.AddChild(hood);
+    }
+
+    /// <summary>The shrine at the head of the lane: a platform, a small sanctum, a tiered tower and a kalasam.</summary>
+    private static void Shrine(Node3D parent, Vector3 at, float yaw)
+    {
+        var root = new Node3D { Name = "Shrine", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
+        parent.AddChild(root);
+        var stone = new Color(0.94f, 0.90f, 0.82f);
+        Solid(root, new Vector3(6.0f, 0.45f, 5.0f), new Vector3(0f, -0.45f, 0f), new Color(0.70f, 0.67f, 0.60f));
+        Wall(root, new Vector3(2.4f, 2.4f, 2.4f), new Vector3(0f, 0f, 0f), _plaster, stone);
+        Solid(root, new Vector3(0.9f, 1.7f, 0.12f), new Vector3(0f, 0f, 1.22f), new Color(0.08f, 0.07f, 0.06f));
+        // three tiers over the sanctum
+        float y = 2.4f, w = 2.7f;
+        for (int t = 0; t < 3; t++)
+        {
+            Solid(root, new Vector3(w, 0.95f, w), new Vector3(0f, y, 0f), stone);
+            Solid(root, new Vector3(w + 0.3f, 0.16f, w + 0.3f), new Vector3(0f, y + 0.95f, 0f), new Color(0.84f, 0.76f, 0.64f));
+            y += 1.11f;
+            w -= 0.42f;
+        }
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.26f, Height = 0.9f, RadialSegments = 10 },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.70f, 0.24f), Metallic = 0.8f, Roughness = 0.3f },
+            Position = new Vector3(0f, y + 0.45f, 0f),
+        });
+        // a lamp pillar and a flag post in front
+        Solid(root, new Vector3(0.5f, 1.5f, 0.5f), new Vector3(-1.9f, 0f, 2.1f), new Color(0.80f, 0.76f, 0.68f));
+        Solid(root, new Vector3(0.14f, 4.2f, 0.14f), new Vector3(1.9f, 0f, 2.1f), new Color(0.50f, 0.36f, 0.20f));
+        Solid(root, new Vector3(0.9f, 0.6f, 0.06f), new Vector3(2.35f, 3.5f, 2.1f), new Color(0.80f, 0.24f, 0.16f));
+    }
+
+    /// <summary>A cow: body, head, four legs and a tail, in one colour. Small and cheap, but it reads as cattle.</summary>
+    private static void Cow(Node3D parent, Vector3 at, float yaw, Color hide)
+    {
+        var root = new Node3D { Name = "Cow", Position = at, Rotation = new Vector3(0f, yaw, 0f), Scale = new Vector3(0.85f, 0.85f, 0.85f) };
+        parent.AddChild(root);
+        var mat = new StandardMaterial3D { AlbedoColor = hide, Roughness = 0.95f };
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.72f, 0.78f, 1.65f) }, MaterialOverride = mat, Position = new Vector3(0f, 1.02f, 0f) });
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.42f, 0.48f, 0.66f) }, MaterialOverride = mat, Position = new Vector3(0f, 1.24f, 1.02f) });
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.16f, 0.16f, 0.34f) }, MaterialOverride = mat, Position = new Vector3(0f, 1.46f, 1.42f) });
+        for (int i = 0; i < 4; i++)
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.15f, 0.66f, 0.15f) },
+                MaterialOverride = mat,
+                Position = new Vector3(i % 2 == 0 ? -0.26f : 0.26f, 0.33f, i < 2 ? 0.58f : -0.58f),
+            });
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.06f, 0.7f, 0.06f) }, MaterialOverride = mat, Position = new Vector3(0f, 0.95f, -0.86f) });
+    }
+
+    /// <summary>A bullock cart: two big wheels, a plank bed, and two shafts out the front.</summary>
+    private static void Cart(Node3D parent, Vector3 at, float yaw)
+    {
+        var root = new Node3D { Name = "Cart", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
+        parent.AddChild(root);
+        var wood = new StandardMaterial3D { AlbedoColor = new Color(0.46f, 0.32f, 0.18f), Roughness = 0.9f };
+        for (int i = 0; i < 2; i++)
+        {
+            var wheel = new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.78f, BottomRadius = 0.78f, Height = 0.14f, RadialSegments = 14 },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.26f, 0.15f), Roughness = 0.95f },
+                Position = new Vector3(i == 0 ? -0.95f : 0.95f, 0.78f, -0.2f),
+                Rotation = new Vector3(0f, 0f, Mathf.Pi * 0.5f),
+            };
+            root.AddChild(wheel);
+        }
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2.1f, 0.14f, 2.9f) }, MaterialOverride = wood, Position = new Vector3(0f, 1.42f, 0f) });
+        for (int i = 0; i < 2; i++)
+            root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.12f, 0.12f, 2.2f) }, MaterialOverride = wood, Position = new Vector3(i == 0 ? -0.5f : 0.5f, 1.30f, 2.3f) });
+    }
+
+    /// <summary>A village water tank on a stand, the one every Tamil village has.</summary>
+    private static void WaterTank(Node3D parent, Vector3 at)
+    {
+        var root = new Node3D { Name = "WaterTank", Position = at };
+        parent.AddChild(root);
+        var steel = new StandardMaterial3D { AlbedoColor = new Color(0.30f, 0.32f, 0.34f), Roughness = 0.7f, Metallic = 0.3f };
+        for (int i = 0; i < 4; i++)
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.18f, 3.0f, 0.18f) },
+                MaterialOverride = steel,
+                Position = new Vector3(i % 2 == 0 ? -1.1f : 1.1f, 1.5f, i < 2 ? -1.1f : 1.1f),
+            });
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 1.7f, BottomRadius = 1.7f, Height = 2.0f, RadialSegments = 14 },
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.16f, 0.34f, 0.30f), Roughness = 0.8f },
+            Position = new Vector3(0f, 4.0f, 0f),
+        });
+    }
+
+    /// <summary>Field edges: low earth bunds with a few crop rows inside them, out past the last house.</summary>
+    private static void Fields(Node3D parent, Vector3 centre, int count, System.Random rng)
+    {
+        var root = new Node3D { Name = "Fields", Position = centre };
+        parent.AddChild(root);
+        var earth = new Color(0.46f, 0.38f, 0.26f);
+        var crop = new Color(0.30f, 0.46f, 0.20f);
+        for (int f = 0; f < count; f++)
+        {
+            float fx = (float)(rng.NextDouble() - 0.5) * 70f;
+            float fz = 26f + f * 17f + (float)(rng.NextDouble() - 0.5) * 8f;
+            float w = 14f + (float)rng.NextDouble() * 10f, d = 11f + (float)rng.NextDouble() * 6f;
+            float gy = MapImport.HeightAt(centre.X + fx, centre.Z + fz) - centre.Y;
+            for (int side = 0; side < 4; side++)
+            {
+                bool alongX = side < 2;
+                float sgn = side % 2 == 0 ? 1f : -1f;
+                var size = alongX ? new Vector3(w, 0.30f, 0.5f) : new Vector3(0.5f, 0.30f, d);
+                var off = alongX ? new Vector3(0f, 0f, sgn * d * 0.5f) : new Vector3(sgn * w * 0.5f, 0f, 0f);
+                root.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = size },
+                    MaterialOverride = new StandardMaterial3D { AlbedoColor = earth, Roughness = 1f },
+                    Position = new Vector3(fx + off.X, gy + 0.15f, fz + off.Z),
+                });
+            }
+            for (int r = 0; r < 5; r++)
+                root.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(w * 0.82f, 0.16f, 0.5f) },
+                    MaterialOverride = new StandardMaterial3D { AlbedoColor = crop, Roughness = 1f },
+                    Position = new Vector3(fx, gy + 0.10f, fz - d * 0.35f + r * d * 0.18f),
+                });
+        }
+    }
+
+    /// <summary>The whole village, centred on <paramref name="at"/>. The lane runs along local +Z with the shrine at the
+    /// far end, so a camera standing at the near end of the lane looks down it at the shrine.</summary>
+    public static Node3D Build(Vector3 at, float yaw)
+    {
+        LoadTextures();
+        _groundY = at.Y;
+        _rootPos = at;
+        var root = new Node3D { Name = "Village", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
+        var rng = new System.Random(20261217);
+        float baseY = at.Y;
+        float G(float gx, float gz) => MapImport.HeightAt(gx, gz) - baseY;
+        // the lane, packed earth, following the ground
+        // the lane, packed earth, following the ground. Ground() works in world space, so the lane is given its
+        // world centre and the root's own height is taken back off inside.
+        var earth = new Color(0.56f, 0.49f, 0.36f);
+        Ground(root, new Vector3(at.X, 0f, at.Z), 3.4f, 34f, 0.10f, earth);
+        Ground(root, new Vector3(at.X, 0f, at.Z + 30f), 18f, 6f, 0.10f, earth);
+        Ground(root, new Vector3(at.X, 0f, at.Z - 33f), 8f, 7f, 0.10f, earth);
+        for (int y2 = 0; y2 < 5; y2++)
+        {
+            Ground(root, new Vector3(at.X - 7.4f, 0f, at.Z - 24f + y2 * 12.5f), 3.4f, 3.2f, 0.10f, earth);
+            Ground(root, new Vector3(at.X + 7.4f, 0f, at.Z - 24f + y2 * 12.5f), 3.4f, 3.2f, 0.10f, earth);
+        }
+        int idx = 0;
+        foreach (float side in new[] { -1f, 1f })
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                float z = -26f + i * 12.5f + (float)(rng.NextDouble() - 0.5) * 3f;
+                float x = side * (6.5f + (float)rng.NextDouble() * 2.5f);
+                float w = 5.2f + (float)rng.NextDouble() * 2.6f;
+                float d = 4.4f + (float)rng.NextDouble() * 1.8f;
+                int floors = rng.Next(3) == 0 ? 2 : 1;
+                bool thatch = rng.Next(3) == 0;
+                var tint = idx % 3 == 0 ? new Color(0.92f, 0.86f, 0.74f)
+                    : idx % 3 == 1 ? new Color(0.86f, 0.74f, 0.62f) : new Color(0.80f, 0.78f, 0.72f);
+                var pos = new Vector3(x, G(at.X + x, at.Z + z), z);
+                // the lane face (+Z of the house) turns toward the lane
+                House(root, pos, side < 0 ? Mathf.Pi * 0.5f : -Mathf.Pi * 0.5f, w, d, floors, thatch, tint);
+                idx++;
+            }
+        }
+        // a second row further back, so the cluster has depth
+        for (int i = 0; i < 4; i++)
+        {
+            float side = i % 2 == 0 ? -1f : 1f;
+            float z = -18f + i * 15f;
+            float x = side * (15f + (float)rng.NextDouble() * 5f);
+            var pos = new Vector3(x, G(at.X + x, at.Z + z), z);
+            House(root, pos, side < 0 ? Mathf.Pi * 0.5f : -Mathf.Pi * 0.5f, 5.4f + (float)rng.NextDouble() * 2f,
+                4.6f, rng.Next(4) == 0 ? 2 : 1, rng.Next(2) == 0, new Color(0.88f, 0.80f, 0.70f));
+        }
+        // the shrine at the head of the lane, facing back down it
+        Shrine(root, new Vector3(0f, G(at.X, at.Z - 33f), -33f), 0f);
+        // well on the lane edge, water tank on the other side
+        Well(root, new Vector3(4.4f, G(at.X + 4.4f, at.Z + 6f), 6f));
+        WaterTank(root, new Vector3(-5.0f, G(at.X - 5.0f, at.Z - 6f), -6f));
+        // cattle and a cart
+        Cow(root, new Vector3(2.6f, G(at.X + 2.6f, at.Z + 17f), 17f), 0.5f, new Color(0.90f, 0.88f, 0.84f));
+        Cow(root, new Vector3(4.0f, G(at.X + 4.0f, at.Z + 20f), 20f), 2.1f, new Color(0.72f, 0.66f, 0.58f));
+        Cow(root, new Vector3(-3.4f, G(at.X - 3.4f, at.Z + 22f), 22f), 3.4f, new Color(0.62f, 0.44f, 0.28f));
+        Cart(root, new Vector3(-2.0f, G(at.X - 2.0f, at.Z + 25f), 25f), 0.3f);
+        // field edges out past the last house
+        Fields(root, new Vector3(0f, at.Y, 0f), 5, rng);
+        // a few trees between the houses, on the village's own ground
+        for (int t = 0; t < 10; t++)
+        {
+            float tx = (float)(rng.NextDouble() - 0.5) * 44f;
+            float tz = -30f + (float)rng.NextDouble() * 66f;
+            if (Mathf.Abs(tx) < 4.5f) continue;
+            float gy = G(at.X + tx, at.Z + tz);
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.22f, BottomRadius = 0.30f, Height = 2.4f, RadialSegments = 8 },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.34f, 0.26f, 0.18f), Roughness = 1f },
+                Position = new Vector3(tx, gy + 1.2f, tz),
+            });
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new SphereMesh { Radius = 2.3f, Height = 3.6f, RadialSegments = 10, Rings = 5 },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.26f, 0.42f, 0.20f), Roughness = 1f },
+                Position = new Vector3(tx, gy + 3.4f, tz),
+            });
+        }
+        GD.Print($"OWSLANDMARK village at=({at.X:F1},{at.Y:F1},{at.Z:F1}) yaw={yaw:F2}");
+        return root;
+    }
+}

@@ -386,6 +386,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owskerb")>=0)AddChild(new KerbProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsroute")>=0)AddChild(new RouteProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owslandmark")>=0)AddChild(new LandmarkProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage")>=0)AddChild(new VillageProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsview")>=0)AddChild(new CityViewProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetrees")>=0)AddChild(new TreeViewProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshead")>=0)AddChild(new HeadProbe{Game=this});

@@ -589,6 +589,43 @@ public partial class CityTiles : Node3D
         GD.Print($"OWSLANDMARK teashop wall {shopWhy} at=({shopAt.X:F1},{shopAt.Z:F1}) yaw={shopYaw:F2}");
         AddChild(LandmarkModels.TeaShop(shopAt, shopYaw));
 
+        // the village: in the map's own Village_West area, on a plot clear of the map's village houses
+        Vector2 villageCentre = new(-1500f, 700f);
+        int villagePieces = 0;
+        float vx = 0f, vz = 0f;
+        foreach (var piece in _pieces)
+        {
+            // the map's node names are stored truncated ("Village_West_Ho"), so match on the prefix that survives
+            if (piece.Node == null || !(piece.Name ?? "").Contains("Village_West")) continue;
+            vx += piece.Centre.X; vz += piece.Centre.Z; villagePieces++;
+        }
+        if (villagePieces > 0) villageCentre = new Vector2(vx / villagePieces, vz / villagePieces);
+        float bestV = float.MaxValue;
+        Vector3 villageAt = new Vector3(villageCentre.X, 0f, villageCentre.Y);
+        bool villagePlot = false;
+        for (float ring = 0f; ring <= 160f && !villagePlot; ring += 16f)
+        {
+            for (int a = 0; a < 12 && !villagePlot; a++)
+            {
+                float ang = a * Mathf.Pi / 6f;
+                float cx4 = villageCentre.X + Mathf.Cos(ang) * ring;
+                float cz4 = villageCentre.Y + Mathf.Sin(ang) * ring;
+                bool clear = true;
+                foreach (var piece in _pieces)
+                {
+                    if (piece.Node == null) continue;
+                    var n2 = piece.Name ?? "";
+                    if (n2.Contains("Terrain") || n2.Contains("Paving") || n2.Contains("Road")) continue;
+                    if (new Vector2(piece.Centre.X - cx4, piece.Centre.Z - cz4).Length() < 20f) { clear = false; break; }
+                }
+                if (!clear) continue;
+                villageAt = new Vector3(cx4, MapImport.HeightAt(cx4, cz4), cz4);
+                villagePlot = true;
+            }
+        }
+        GD.Print($"OWSLANDMARK villagePieces={villagePieces} centre=({villageCentre.X:F0},{villageCentre.Y:F0}) plot={villagePlot} at=({villageAt.X:F0},{villageAt.Z:F0})");
+        AddChild(VillageBuilder.Build(villageAt, 0f));
+
         // the petrol bunk: beside a street traffic actually runs on, nearest the spawn, clear of the junctions and
         // of anything already standing there. Its forecourt faces the road, and the office sits at the back.
         float bx = StreetBuilder.NsX[StreetBuilder.NsX.Length - 1] + StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 16f;
