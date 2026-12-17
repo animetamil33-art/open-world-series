@@ -9,7 +9,7 @@ namespace OpenWorldSeries;
 /// so it cannot read as the city grid.</summary>
 public static class VillageBuilder
 {
-    private static Texture2D _mud, _plaster;
+    private static Texture2D _mud, _plaster, _mudWall, _limeWall, _thatch, _tile;
     private static float _groundY;
     private static Vector3 _rootPos;
 
@@ -17,6 +17,62 @@ public static class VillageBuilder
     {
         _mud ??= GD.Load<Texture2D>("res://assets/pack/building_pack_brick.jpg");
         _plaster ??= GD.Load<Texture2D>("res://assets/pack/building_pack_cream.jpg");
+        // the village gets its own wall and roof surfaces, made here rather than borrowed from the city pack, so a
+        // village house does not read as a city building with a different colour
+        _mudWall ??= Noise(new Color(0.62f, 0.50f, 0.38f), 0.05f, false, 0.35f);
+        _limeWall ??= Noise(new Color(0.86f, 0.82f, 0.74f), 0.035f, false, 0.30f);
+        _thatch ??= Noise(new Color(0.70f, 0.58f, 0.32f), 0.07f, true, 0.55f);
+        _tile ??= Courses(new Color(0.60f, 0.26f, 0.19f), 0.05f);
+    }
+
+    /// <summary>Terracotta country tile: rows of tile courses with a darker joint line every few pixels.</summary>
+    private static ImageTexture Courses(Color baseCol, float variance)
+    {
+        const int n = 96;
+        var img = Image.CreateEmpty(n, n, false, Image.Format.Rgb8);
+        var rng = new System.Random(3319);
+        for (int y = 0; y < n; y++)
+        {
+            for (int x = 0; x < n; x++)
+            {
+                float v = (float)(rng.NextDouble() - 0.5) * 2f * variance;
+                if (y % 8 == 0) v -= 0.09f;                    // the joint between courses
+                if ((x + (y / 8) * 4) % 9 == 0) v -= 0.05f;    // the joint between tiles in a course
+                img.SetPixel(x, y, new Color(
+                    Mathf.Clamp(baseCol.R + v, 0f, 1f),
+                    Mathf.Clamp(baseCol.G + v, 0f, 1f),
+                    Mathf.Clamp(baseCol.B + v, 0f, 1f)));
+            }
+        }
+        img.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    /// <summary>A small generated texture: base colour with grain, and optional vertical streaks for thatch.</summary>
+    private static ImageTexture Noise(Color baseCol, float variance, bool streaks, float streakStrength)
+    {
+        const int n = 96;
+        var img = Image.CreateEmpty(n, n, false, Image.Format.Rgb8);
+        var rng = new System.Random(7717);
+        for (int y = 0; y < n; y++)
+        {
+            for (int x = 0; x < n; x++)
+            {
+                float v = (float)(rng.NextDouble() - 0.5) * 2f * variance;
+                if (streaks)
+                {
+                    float column = Mathf.Sin(x * 2.1f) * 0.5f + Mathf.Sin(x * 0.7f + 1.3f) * 0.5f;
+                    v += column * streakStrength * 0.12f;
+                    v += ((y % 7) == 0 ? -0.02f : 0f);
+                }
+                img.SetPixel(x, y, new Color(
+                    Mathf.Clamp(baseCol.R + v, 0f, 1f),
+                    Mathf.Clamp(baseCol.G + v * 0.95f, 0f, 1f),
+                    Mathf.Clamp(baseCol.B + v * 0.9f, 0f, 1f)));
+            }
+        }
+        img.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(img);
     }
 
     private static MeshInstance3D Wall(Node3D parent, Vector3 size, Vector3 at, Texture2D tex, Color tint)
@@ -110,7 +166,7 @@ public static class VillageBuilder
         parent.AddChild(root);
         float wallH = floors == 1 ? 2.9f : 5.4f;
         Solid(root, new Vector3(w + 0.8f, 0.35f, d + 0.8f), new Vector3(0f, -0.35f, 0f), new Color(0.60f, 0.55f, 0.46f));
-        Wall(root, new Vector3(w, wallH, d), new Vector3(0f, 0f, 0f), floors == 1 ? _plaster : _mud, tint);
+        Wall(root, new Vector3(w, wallH, d), new Vector3(0f, 0f, 0f), floors == 1 ? _limeWall : _mudWall, tint);
         // the door and one window on the lane face (+Z)
         Solid(root, new Vector3(1.0f, 2.1f, 0.12f), new Vector3(-w * 0.18f, 0f, d * 0.5f), new Color(0.30f, 0.18f, 0.10f));
         Solid(root, new Vector3(0.9f, 0.8f, 0.12f), new Vector3(w * 0.24f, 1.15f, d * 0.5f), new Color(0.10f, 0.10f, 0.11f));
@@ -132,7 +188,7 @@ public static class VillageBuilder
             var roof = new MeshInstance3D
             {
                 Mesh = new BoxMesh { Size = new Vector3(w + 1.4f, 0.34f, d + 1.6f) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.72f, 0.60f, 0.34f), Roughness = 1f },
+                MaterialOverride = new StandardMaterial3D { AlbedoTexture = _thatch, AlbedoColor = new Color(1f, 0.98f, 0.94f), Roughness = 1f },
                 Position = new Vector3(0f, wallH + 0.34f, 0f),
                 Rotation = new Vector3(0.10f, 0f, 0f),
             };
@@ -145,13 +201,17 @@ public static class VillageBuilder
                 var slab = new MeshInstance3D
                 {
                     Mesh = new BoxMesh { Size = new Vector3(w + 1.0f, 0.22f, d * 0.58f + 0.9f) },
-                    MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.68f, 0.30f, 0.22f), Roughness = 0.9f },
+                    MaterialOverride = new StandardMaterial3D
+                    {
+                        AlbedoTexture = _tile, AlbedoColor = new Color(1f, 1f, 1f), Roughness = 0.9f,
+                        Uv1Scale = new Vector3(3f, 2f, 1f),
+                    },
                     Position = new Vector3(0f, wallH + 0.36f, s == 0 ? d * 0.24f : -d * 0.24f),
                     Rotation = new Vector3(s == 0 ? -0.22f : 0.22f, 0f, 0f),
                 };
                 root.AddChild(slab);
             }
-            Solid(root, new Vector3(w + 1.1f, 0.18f, 0.32f), new Vector3(0f, wallH + 0.74f, 0f), new Color(0.58f, 0.26f, 0.19f));
+            Solid(root, new Vector3(w + 1.1f, 0.18f, 0.32f), new Vector3(0f, wallH + 0.74f, 0f), new Color(0.48f, 0.21f, 0.16f));
         }
     }
 
