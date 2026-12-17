@@ -310,7 +310,7 @@ public partial class CityCar : Node3D
         // through it: the same seated figure the traffic autos use, in the same seat
         if (IsAuto && _body != null)
         {
-            if (_seated == null) { _seated = CityTraffic.DriverFigure(0, new Vector3(0f, 0.56f, 0.10f)); _seated.Name = "SeatedPlayer"; _body.AddChild(_seated); }
+            if (_seated == null) { _seated = CityTraffic.DriverFigure(0, new Vector3(0f, 0.52f, -0.08f)); _seated.Name = "SeatedPlayer"; _body.AddChild(_seated); }
             _seated.Visible = true;
         }
         Game.PlayerNode.Position = _pos + new Vector3(0f, 1.4f, 0f);
