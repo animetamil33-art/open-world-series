@@ -9,6 +9,8 @@ public partial class VillageProbe : Node
     private int _f;
     public string Target = "Village_West";
     public string File = "village-lane";
+    /// <summary>look out to sea instead of at the shrine: stand at the inland end and look down the lane to the water</summary>
+    public bool Sea;
 
     public override void _Process(double delta)
     {
@@ -26,8 +28,8 @@ public partial class VillageProbe : Node
             var basis = node.GlobalTransform.Basis;
             var fwd = basis.Z.Normalized();          // the lane runs along local +Z, the shrine is at local -Z
             // stand back down the lane so the lane, the houses both sides and the shrine fill the frame
-            var cam = at + fwd * 30f;
-            var target = at - fwd * 18f;
+            var cam = Sea ? at + fwd * 20f : at + fwd * 30f;
+            var target = Sea ? at + fwd * 110f : at - fwd * 18f;
             float gy = Game.PlayerNode.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight;
             Game.PlayerNode.Position = new Vector3(cam.X, gy, cam.Z);
             Game.PlayerNode.Yaw = Mathf.Atan2(-(target.X - cam.X), -(target.Z - cam.Z));
@@ -38,7 +40,7 @@ public partial class VillageProbe : Node
         {
             using var im = Game.GetViewport().GetTexture().GetImage();
             im.SavePng($"/downloads/{File}.png");
-            GD.Print("OWSPROBE saved village-lane");
+            GD.Print($"OWSPROBE saved {File}");
         }
         if (_f == 58)
         {

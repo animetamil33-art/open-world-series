@@ -593,7 +593,7 @@ public partial class CityTiles : Node3D
         // houses. The map stores node names truncated to fifteen characters, so the clusters are matched on the part
         // of the name that survives ("Village_West", "Village_NorthEa"). Each village has its own lane direction and
         // its own seed, so one is not a copy of another rotated.
-        void PlaceVillage(string match, string label, float yaw, int seed)
+        void PlaceVillage(string match, string label, float yaw, int seed, bool fishing = false)
         {
             int pieces2 = 0;
             float vx2 = 0f, vz2 = 0f;
@@ -629,11 +629,52 @@ public partial class CityTiles : Node3D
                         if (new Vector2(piece.Centre.X - cx6, piece.Centre.Z - cz6).Length() < need) { clear2 = false; break; }
                     }
                     if (!clear2) continue;
+                    // a fishing village has to stand on land with water within reach of its lane
+                    if (fishing)
+                    {
+                        if (MapImport.HeightAt(cx6, cz6) < MapImport.WaterY + 2f) continue;
+                        bool waterNear = false;
+                        for (int wa = 0; wa < 24 && !waterNear; wa++)
+                        {
+                            float wang = wa * Mathf.Pi / 12f;
+                            for (float wr = 12f; wr <= 220f; wr += 6f)
+                                if (MapImport.HeightAt(cx6 + Mathf.Sin(wang) * wr, cz6 + Mathf.Cos(wang) * wr) < MapImport.WaterY + 0.3f) { waterNear = true; break; }
+                        }
+                        if (!waterNear) continue;
+                        // and close enough that its lane runs down to the beach rather than stopping short of it
+                        float nearD = float.MaxValue;
+                        for (int wa = 0; wa < 24; wa++)
+                        {
+                            float wang = wa * Mathf.Pi / 12f;
+                            for (float wr = 12f; wr <= 120f; wr += 4f)
+                                if (MapImport.HeightAt(cx6 + Mathf.Sin(wang) * wr, cz6 + Mathf.Cos(wang) * wr) < MapImport.WaterY + 0.3f) { if (wr < nearD) nearD = wr; break; }
+                        }
+                        if (nearD > 110f) continue;
+                    }
                     vAt = new Vector3(cx6, MapImport.HeightAt(cx6, cz6), cz6);
                     placed2 = true;
                 }
             }
-            GD.Print($"OWSLANDMARK {label} pieces={pieces2} centre=({vc.X:F0},{vc.Y:F0}) plot={placed2} at=({vAt.X:F0},{vAt.Z:F0}) yaw={yaw:F2}");
+            // a fishing village turns its lane to the nearest water, so the lane runs down to the shore
+            float yawUse = yaw;
+            if (fishing)
+            {
+                float bestD = float.MaxValue;
+                for (int a = 0; a < 24; a++)
+                {
+                    float ang = a * Mathf.Pi / 12f;
+                    for (float r = 10f; r <= 220f; r += 5f)
+                    {
+                        if (MapImport.HeightAt(vAt.X + Mathf.Sin(ang) * r, vAt.Z + Mathf.Cos(ang) * r) < MapImport.WaterY + 0.3f)
+                        {
+                            if (r < bestD) { bestD = r; yawUse = ang; }
+                            break;
+                        }
+                    }
+                }
+                GD.Print($"OWSLANDMARK {label} water yaw={yawUse:F2} shore={bestD:F0}m waterY={MapImport.WaterY:F2} plotY={vAt.Y:F1}");
+            }
+            GD.Print($"OWSLANDMARK {label} pieces={pieces2} centre=({vc.X:F0},{vc.Y:F0}) plot={placed2} at=({vAt.X:F0},{vAt.Z:F0}) yaw={yawUse:F2}");
             foreach (var piece in _pieces)
             {
                 if (piece.Node == null) continue;
@@ -642,11 +683,12 @@ public partial class CityTiles : Node3D
                 GD.Print($"OWSNEAR {label} name={piece.Name} d={dd:F0} centre=({piece.Centre.X:F0},{piece.Centre.Y:F1},{piece.Centre.Z:F0})");
             }
             GD.Print($"OWSNEAR {label} heightAtVillage={MapImport.HeightAt(vAt.X, vAt.Z):F2}");
-            AddChild(VillageBuilder.Build(vAt, yaw, seed, false, label));
+            AddChild(VillageBuilder.Build(vAt, yawUse, seed, fishing, label));
         }
         PlaceVillage("Village_West", "Village_West", 0f, 20261217);
         PlaceVillage("Village_NorthEa", "Village_NorthEast", Mathf.Pi * 0.5f, 20261218);
         PlaceVillage("Village_East_Ho", "Village_East", Mathf.Pi, 20261219);
+        PlaceVillage("Fishing_Village", "Fishing_Village", 0f, 20261220, true);
 
         // the petrol bunk: beside a street traffic actually runs on, nearest the spawn, clear of the junctions and
         // of anything already standing there. Its forecourt faces the road, and the office sits at the back.
