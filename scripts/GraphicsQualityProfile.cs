@@ -36,9 +36,9 @@ public readonly record struct GraphicsQualityProfile(
     public static readonly GraphicsQualityProfile Medium =
         new(0.7f, true, 90f, 2048, 0.7f, 0.6f, 2, false, 45f, 1.15f, 75f);
     public static readonly GraphicsQualityProfile High =
-        new(0.85f, true, 140f, 2048, 0.85f, 0.85f, 2, true, 45f, 1.0f, 110f);
+        new(0.85f, true, 90f, 4096, 0.85f, 0.85f, 2, true, 45f, 1.0f, 110f);
     public static readonly GraphicsQualityProfile Ultra =
-        new(1.0f, true, 220f, 4096, 1.0f, 1.0f, 2, true, 60f, 0.9f, 170f);
+        new(1.0f, true, 120f, 4096, 1.0f, 1.0f, 2, true, 60f, 0.9f, 170f);
 
     public static GraphicsQualityProfile For(string quality) => quality switch
     {

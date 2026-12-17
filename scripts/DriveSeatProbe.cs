@@ -11,6 +11,15 @@ public partial class DriveSeatProbe : Node
     private CityCar _car;
     private Camera3D _cam;
 
+    private void Render(string tag, float dist, int atlas)
+    {
+        GD.Print($"OWSDRIVESEAT render {tag} shadowDist={dist:F0} atlas={atlas} " +
+                 $"drawCalls={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} " +
+                 $"objects={Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame)} " +
+                 $"prims={Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} " +
+                 $"videoMem={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576f:F0}MB");
+    }
+
     public override void _Process(double delta)
     {
         _f++;
@@ -36,6 +45,13 @@ public partial class DriveSeatProbe : Node
             using var im = Game.GetViewport().GetTexture().GetImage();
             im.SavePng("/downloads/drive-seat-view.png");
             GD.Print($"OWSDRIVESEAT shot /downloads/drive-seat-view.png speed={_car.Speed:F1}");
+            Render("chase", 90f, 4096);
+        }
+        if (_f == 17)
+        {
+            using var im = Game.GetViewport().GetTexture().GetImage();
+            im.SavePng("/downloads/shadow-after-view.png");
+            Render("side", 90f, 4096);
         }
         if (_f >= 14 && _f <= 19)
         {
