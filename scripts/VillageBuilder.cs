@@ -207,6 +207,41 @@ public static class VillageBuilder
         }
     }
 
+    /// <summary>A packed-earth apron under the whole village, laid as a grid of buried boxes. The map's own ground
+    /// under some village plots is a dark piece; this covers it so the village stands on its own earth.</summary>
+    private static void Apron(Node3D root, float halfX, float halfZ, Color colour)
+    {
+        float cs = Mathf.Cos(_rootYaw), sn = Mathf.Sin(_rootYaw);
+        var mat = new StandardMaterial3D
+        {
+            AlbedoColor = colour,
+            Roughness = 1f,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+        };
+        const float cell = 8f;
+        int nx = Mathf.Max(1, Mathf.CeilToInt(halfX * 2f / cell));
+        int nz = Mathf.Max(1, Mathf.CeilToInt(halfZ * 2f / cell));
+        for (int i = 0; i < nx; i++)
+        {
+            for (int j = 0; j < nz; j++)
+            {
+                float cx = -halfX + (i + 0.5f) * (halfX * 2f / nx);
+                float cz = -halfZ + (j + 0.5f) * (halfZ * 2f / nz);
+                float wx = _rootPos.X + cx * cs + cz * sn;
+                float wz = _rootPos.Z - cx * sn + cz * cs;
+                float top = MapImport.HeightAt(wx, wz) + 0.30f - _groundY;
+                root.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(halfX * 2f / nx + 0.1f, 1.4f, halfZ * 2f / nz + 0.1f) },
+                    MaterialOverride = mat,
+                    Position = new Vector3(cx, top - 0.7f, cz),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
+            }
+        }
+    }
+
     /// <summary>One village house: a plinth, mud or plastered walls, a door and a window, a veranda, and either a tiled
     /// gable roof or a thatched slope. One or two storeys, never more.</summary>
     private static void House(Node3D parent, Vector3 at, float yaw, float w, float d, int floors, bool thatch, Color tint)
@@ -581,8 +616,9 @@ public static class VillageBuilder
         float baseY = at.Y;
         float G(float gx, float gz) => MapImport.HeightAt(gx, gz) - baseY;
         // the lane, packed earth, following the ground
-        // the lane, packed earth, following the ground in segments
+        // the ground the village stands on, then the lane over it
         var earth = new Color(0.56f, 0.49f, 0.36f);
+        Apron(root, 34f, 44f, new Color(0.52f, 0.47f, 0.34f));
         Strip(root, 0f, 0f, 6.8f, 68f, earth);
         Strip(root, 0f, 30f, 36f, 12f, earth, true);
         Strip(root, 0f, -33f, 16f, 14f, earth);

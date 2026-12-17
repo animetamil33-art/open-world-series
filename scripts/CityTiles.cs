@@ -610,7 +610,7 @@ public partial class CityTiles : Node3D
             var vc = new Vector2(vx2 / pieces2, vz2 / pieces2);
             var vAt = new Vector3(vc.X, 0f, vc.Y);
             bool placed2 = false;
-            for (float ring = 0f; ring <= 180f && !placed2; ring += 16f)
+            for (float ring = 0f; ring <= 320f && !placed2; ring += 16f)
             {
                 for (int a = 0; a < 12 && !placed2; a++)
                 {
@@ -622,8 +622,11 @@ public partial class CityTiles : Node3D
                     {
                         if (piece.Node == null) continue;
                         var n4 = piece.Name ?? "";
-                        if (n4.Contains("Terrain") || n4.Contains("Paving") || n4.Contains("Road") || n4.Contains("Sea")) continue;
-                        if (new Vector2(piece.Centre.X - cx6, piece.Centre.Z - cz6).Length() < 20f) { clear2 = false; break; }
+                        if (n4.Contains("Terrain") || n4.Contains("Paving") || n4.Contains("Sea")) continue;
+                        // a highway surface sits about half a metre above the terrain and pokes through a village
+                        // apron, so a plot has to be well clear of one
+                        float need = n4.Contains("Highway") ? 60f : n4.Contains("Road") ? 30f : 20f;
+                        if (new Vector2(piece.Centre.X - cx6, piece.Centre.Z - cz6).Length() < need) { clear2 = false; break; }
                     }
                     if (!clear2) continue;
                     vAt = new Vector3(cx6, MapImport.HeightAt(cx6, cz6), cz6);
@@ -631,6 +634,14 @@ public partial class CityTiles : Node3D
                 }
             }
             GD.Print($"OWSLANDMARK {label} pieces={pieces2} centre=({vc.X:F0},{vc.Y:F0}) plot={placed2} at=({vAt.X:F0},{vAt.Z:F0}) yaw={yaw:F2}");
+            foreach (var piece in _pieces)
+            {
+                if (piece.Node == null) continue;
+                float dd = new Vector2(piece.Centre.X - vAt.X, piece.Centre.Z - vAt.Z).Length();
+                if (dd > 45f) continue;
+                GD.Print($"OWSNEAR {label} name={piece.Name} d={dd:F0} centre=({piece.Centre.X:F0},{piece.Centre.Y:F1},{piece.Centre.Z:F0})");
+            }
+            GD.Print($"OWSNEAR {label} heightAtVillage={MapImport.HeightAt(vAt.X, vAt.Z):F2}");
             AddChild(VillageBuilder.Build(vAt, yaw, seed, false, label));
         }
         PlaceVillage("Village_West", "Village_West", 0f, 20261217);
