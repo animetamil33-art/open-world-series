@@ -679,7 +679,8 @@ public partial class CityTiles : Node3D
             {
                 if (piece.Node == null) continue;
                 float dd = new Vector2(piece.Centre.X - vAt.X, piece.Centre.Z - vAt.Z).Length();
-                if (dd > 45f) continue;
+                // the fishing village reaches 100 m to its shore, so it needs the wide list to know what it stands on
+                if (dd > (fishing ? 130f : 45f)) continue;
                 GD.Print($"OWSNEAR {label} name={piece.Name} d={dd:F0} centre=({piece.Centre.X:F0},{piece.Centre.Y:F1},{piece.Centre.Z:F0})");
             }
             GD.Print($"OWSNEAR {label} heightAtVillage={MapImport.HeightAt(vAt.X, vAt.Z):F2}");

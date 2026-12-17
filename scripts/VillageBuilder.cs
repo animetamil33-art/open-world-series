@@ -197,12 +197,13 @@ public static class VillageBuilder
             float wx = _rootPos.X + cx * cs + cz * sn;
             float wz = _rootPos.Z - cx * sn + cz * cs;
             float top = MapImport.HeightAt(wx, wz) + 0.35f + lift - _groundY;
-            var size = alongX ? new Vector3(step + 0.1f, 1.2f, width) : new Vector3(width, 1.2f, step + 0.1f);
+            float boxH = 1.2f + lift * 2f;
+            var size = alongX ? new Vector3(step + 0.1f, boxH, width) : new Vector3(width, boxH, step + 0.1f);
             root.AddChild(new MeshInstance3D
             {
                 Mesh = new BoxMesh { Size = size },
                 MaterialOverride = mat,
-                Position = new Vector3(cx, top - 0.6f, cz),
+                Position = new Vector3(cx, top - boxH * 0.5f, cz),
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             });
         }
@@ -234,9 +235,9 @@ public static class VillageBuilder
                 float top = MapImport.HeightAt(wx, wz) + 0.30f + lift - _groundY;
                 root.AddChild(new MeshInstance3D
                 {
-                    Mesh = new BoxMesh { Size = new Vector3(halfX * 2f / nx + 0.1f, 1.4f, halfZ * 2f / nz + 0.1f) },
+                    Mesh = new BoxMesh { Size = new Vector3(halfX * 2f / nx + 0.1f, 1.4f + lift * 2f, halfZ * 2f / nz + 0.1f) },
                     MaterialOverride = mat,
-                    Position = new Vector3(cx, top - 0.7f, cz),
+                    Position = new Vector3(cx, top - (1.4f + lift * 2f) * 0.5f, cz),
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
                 });
             }
@@ -609,8 +610,8 @@ public static class VillageBuilder
         var paint = new Color(0.26f, 0.44f, 0.54f);
         for (int b = 0; b < 4; b++)
         {
-            float bx = -11f + b * 7.5f + (float)rng.NextDouble() * 2f;
-            float bz = shoreZ - 4f - (float)rng.NextDouble() * 6f;
+            float bx = -9f + b * 6.5f + (float)rng.NextDouble() * 2f;
+            float bz = b < 2 ? shoreZ - 22f - (float)rng.NextDouble() * 6f : shoreZ - 5f - (float)rng.NextDouble() * 4f;
             float wx = at.X + bx * cs + bz * sn, wz = at.Z - bx * sn + bz * cs;
             float gy = MapImport.HeightAt(wx, wz) - at.Y;
             var boat = new Node3D { Name = "Boat", Position = new Vector3(bx, gy, bz), Rotation = new Vector3(0f, (float)rng.NextDouble() * 0.6f - 0.3f, 0f) };
@@ -657,8 +658,9 @@ public static class VillageBuilder
             parent.AddChild(new MeshInstance3D
             {
                 Mesh = new BoxMesh { Size = new Vector3(3.4f, 1.4f, 0.06f) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.72f, 0.70f, 0.62f), Roughness = 1f },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.34f, 0.32f, 0.27f), Roughness = 1f },
                 Position = new Vector3(nx, gy + 1.4f, nz),
+                Rotation = new Vector3(0.18f, 0f, 0f),
             });
         }
         // the jetty: a plank deck on posts that reach the bed, running out from the waterline
@@ -703,7 +705,7 @@ public static class VillageBuilder
         // a fishing village's lane is trodden harder than its yards: it takes its own darker tone and two wheel ruts
         // on a plot that slopes down to the water the 2 m terrain mesh stands further above the sampled heights,
         // so the fishing village's ground and lane are lifted clear of it rather than letting the dark map ground poke through
-        float lift0 = fishing ? 0.45f : 0f;
+        float lift0 = fishing ? 0.95f : 0f;
         var earth = fishing ? new Color(0.46f, 0.39f, 0.29f) : new Color(0.56f, 0.49f, 0.36f);
         Apron(root, 34f, 44f, new Color(0.52f, 0.47f, 0.34f), lift0);
         Strip(root, 0f, 0f, 6.8f, 68f, earth, false, lift0);
