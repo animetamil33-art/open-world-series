@@ -393,6 +393,12 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage3")>=0)AddChild(new VillageProbe{Game=this,Target="Village_East",File="village-east"});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsvillage4")>=0)AddChild(new VillageProbe{Game=this,Target="Fishing_Village",File="village-fishing",Sea=true});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsshopfront")>=0)AddChild(new ShopFrontProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflicker")>=0)AddChild(new FlickerProbe{Game=this});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickerclouds")>=0)AddChild(new FlickerProbe{Game=this,MoveClouds=true});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickersky")>=0)AddChild(new FlickerProbe{Game=this,Up=true});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickerclock")>=0)AddChild(new FlickerProbe{Game=this,Up=true,RunClock=true});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickernight")>=0)AddChild(new FlickerProbe{Game=this,Up=true,AtMinute=22*60});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickerdusk")>=0)AddChild(new FlickerProbe{Game=this,Up=true,AtMinute=18*60+25});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsview")>=0)AddChild(new CityViewProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owstreetrees")>=0)AddChild(new TreeViewProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owshead")>=0)AddChild(new HeadProbe{Game=this});

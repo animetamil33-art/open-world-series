@@ -146,6 +146,8 @@ public sealed class CityPiece
     public Vector3 Centre;
     public float Radius;
     public float VisibleDistance;
+    /// <summary>Whether this piece is drawn right now, kept between frames so the distance cull can use hysteresis.</summary>
+    public bool Shown;
 }
 
 public partial class CityTiles : Node3D
@@ -1615,7 +1617,11 @@ public partial class CityTiles : Node3D
         int vis = 0, tris = 0;
         foreach (var piece in _pieces)
         {
-            bool show = piece.Centre.DistanceTo(eye) <= piece.VisibleDistance;
+            // a piece exactly at its limit flickers on and off as the eye moves a few centimetres, which reads as a
+            // distant canopy blinking against the sky: show at the limit, hide only once it is 6% past it
+            float d = piece.Centre.DistanceTo(eye);
+            bool show = piece.Shown ? d <= piece.VisibleDistance * 1.06f : d <= piece.VisibleDistance;
+            piece.Shown = show;
             piece.Node.Visible = show;
             if (show) { vis++; tris += piece.Tris; }
         }

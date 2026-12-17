@@ -15,6 +15,8 @@ public partial class CityTraffic : Node3D
     public float TravelledMetres { get; private set; }
     public int CarCount => _cars.Count;
     public int RouteCount => _routes.Count;
+    /// <summary>How many times a vehicle body changed visibility: a rising count means something is blinking.</summary>
+    public int BlinkFixes { get; private set; }
     public float RouteMetres { get; private set; }
     /// <summary>Two boxes and four 14-segment wheels, the same parts his parked cars use.</summary>
     public const int PerCarTriangles = 2 * 12 + 4 * (14 * 2 + 14 * 2);
@@ -523,6 +525,7 @@ public partial class CityTraffic : Node3D
             // mesh actually describes, so one cannot be drawn on a pavement or through a building. A point that is
             // off the road is pulled to the nearest road cell within 6 m; if there is none the vehicle waits where it
             // is rather than driving across the pavement.
+            bool drawIt = true;
             if (!CityWorld.OnCarriageway(lane.X, lane.Y))
             {
                 if (CityWorld.NearestCarriageway(lane.X, lane.Y, 6f, out float rx, out float rz, out _))
@@ -537,12 +540,17 @@ public partial class CityTraffic : Node3D
                     // reappears when the loop comes back to the road. The loops themselves still need regenerating on
                     // the carriageway; this only guarantees nothing is ever drawn off it.
                     OffRoadHeld++;
-                    if (car.Body != null) car.Body.Visible = false;
+                    drawIt = false;
                     lane = new Vector2(car.Pos.X, car.Pos.Z);
                 }
             }
             else OnRoadFrames++;
-            if (car.Body != null && !car.Body.Visible) car.Body.Visible = true;
+            // one decision per frame, and only one: showing the body again after hiding it in the same frame made a
+            // vehicle that is off the carriageway blink on and off every frame, which is the orange blink in the sky
+            if (car.Body != null)
+            {
+                if (car.Body.Visible != drawIt) { BlinkFixes++; car.Body.Visible = drawIt; }
+            }
             float y = (StreetBuilder.Active ? StreetBuilder.SurfaceY(lane.X, lane.Y) : MapImport.HeightAt(lane.X, lane.Y)) + car.GroundOffset;
             var pos = new Vector3(lane.X, y, lane.Y);
             float yaw = Mathf.Atan2(-d2.X, -d2.Y) + car.YawOffset;
