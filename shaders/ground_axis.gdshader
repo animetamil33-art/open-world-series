@@ -16,6 +16,9 @@ uniform float mean_lum = 0.36;
 // 1 = the texture is the colour (pavement, which has no paint of its own); 0 = the texture only modulates the vertex
 // colour, which is what keeps the lane markings on the roads
 uniform float texture_albedo = 1.0;
+// 1 = saturated vertex paint survives (the road's lane markings); 0 = the surface colour is ignored entirely, which is
+// what the pavement needs: its own colour is a blue-grey that read as teal once it was multiplied with anything
+uniform float paint_keep = 0.0;
 // only the flat town floor takes the finish: the same Terrain piece carries the water and the hills, and painting
 // those turned the street into a teal slab
 uniform float band_lo = 13.4;
@@ -49,7 +52,7 @@ void fragment() {
     // the town floor sits inside the same node as the carriageway and is painted green, so the surface colour is the
     // texture; but the lane markings are paint, and they are saturated, so they keep their vertex colour
     float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
-    vec3 road = mix(paved, base, smoothstep(0.12, 0.30, sat));
+    vec3 road = mix(paved, base, smoothstep(0.12, 0.30, sat * paint_keep));
     ALBEDO = mix(tinted, road, texture_albedo) * mix(1.0, 0.90, edge * 0.6);
     ROUGHNESS = 0.94;
     SPECULAR = 0.10;

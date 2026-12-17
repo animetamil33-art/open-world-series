@@ -182,8 +182,27 @@ public partial class CityTiles : Node3D
         // measured result is a proper grey paving instead of green. The road and the town floor live in nodes that
         // also carry the water and the hills, and every attempt to finish those has recoloured the water, so they
         // stay as they are until the floor triangles can be split out of the node they share.
-        ApplyGroundMaterial(false, 0.62f, 0.45f);
+        ApplyGroundMaterial(false, 0.75f, 0.55f);
+        CallDeferred(nameof(HideDuplicateFloorPlanes));
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
+    }
+
+    /// <summary>The map ships two duplicate quads 732 m on a side, one centimetre above the real street, each carrying
+    /// a flat teal material. They covered the whole town floor, so every carriageway, kerb and lane marking under them
+    /// was invisible and every ground material change looked like it did nothing. Drop them once the tree is up.</summary>
+    private void HideDuplicateFloorPlanes()
+    {
+        int hidden = 0;
+        foreach (var piece in _pieces)
+        {
+            if (piece.Node == null || piece.Node.Mesh == null) continue;
+            var ab = piece.Node.GlobalTransform * piece.Node.GetAabb();
+            if (ab.Size.X < 700f || ab.Size.Z < 700f) continue;
+            piece.Node.Visible = false;
+            hidden++;
+            GD.Print($"OWSCITYDUPE off name={piece.Name} span=({ab.Size.X:F0}x{ab.Size.Z:F0}) top={ab.End.Y:F2}");
+        }
+        GD.Print($"OWSCITYDUPE hidden={hidden}");
     }
 
     /// <summary>The ground he stands on: a height-map collider from the same bake the walk height comes from,
@@ -471,10 +490,13 @@ public partial class CityTiles : Node3D
                 float u = (float)x / size, v = (float)y / size;
                 int sx = (int)(u * per), sy = (int)(v * per);
                 float fu = u * per - sx, fv = v * per - sy;
-                bool joint = fu < 0.03f || fu > 0.97f || fv < 0.03f || fv > 0.97f;
-                float tone = 0.76f + (Hash2(sx, sy, 13) - 0.5f) * 0.20f;
-                tone += (PeriodicNoise(u, v, 40, 27) - 0.5f) * 0.05f;
-                if (joint) tone -= 0.22f;
+                bool joint = fu < 0.045f || fu > 0.955f || fv < 0.045f || fv > 0.955f;
+                float tone = 0.78f + (Hash2(sx, sy, 13) - 0.5f) * 0.30f;
+                tone += (PeriodicNoise(u, v, 40, 27) - 0.5f) * 0.07f;
+                // a lit chamfer along the top edge of each slab, then the joint itself in shadow
+                bool chamfer = fv > 0.045f && fv < 0.075f;
+                if (chamfer) tone += 0.10f;
+                if (joint) tone -= 0.34f;
                 tone = Mathf.Clamp(tone, 0f, 1f);
                 img.SetPixel(x, y, new Color(tone, tone * 0.995f, tone * 0.985f));
             }
@@ -542,6 +564,7 @@ public partial class CityTiles : Node3D
             {
                 for (int sfc = 0; sfc < am2.GetSurfaceCount(); sfc++) piece.Node.SetSurfaceOverrideMaterial(sfc, carry);
                 piece.Node.SetSurfaceOverrideMaterial(0, mat);
+                _finishedSurfaces.Add((_pieces.IndexOf(piece), 0));
             }
             else piece.Node.MaterialOverride = mat;
             n++;
@@ -554,6 +577,12 @@ public partial class CityTiles : Node3D
     /// meets: piece name, surface index, hit point and distance. This is how the surface actually under his feet gets
     /// named, instead of guessing from a node name.</summary>
     public int LastHitPiece = -1;
+    private readonly System.Collections.Generic.HashSet<(int, int)> _finishedSurfaces = new();
+
+    /// <summary>Was this exact surface given the ground finish? A frame is only evidence if the surface under the
+    /// camera is one the finish actually reached.</summary>
+    public bool IsGroundFinished(int pieceIndex, int surface)
+        => pieceIndex >= 0 && _finishedSurfaces.Contains((pieceIndex, surface));
     public string GroundHit(Vector3 from, Vector3 dir, float maxDist, out string pieceName, out int surface, out Vector3 hit)
     {
         pieceName = "none"; surface = -1; hit = Vector3.Zero;
@@ -602,6 +631,14 @@ public partial class CityTiles : Node3D
         return best < maxDist ? $"hit {pieceName} surface={surface} at=({hit.X:F1},{hit.Y:F2},{hit.Z:F1}) d={best:F2}m" : "no hit";
     }
 
+    /// <summary>Show or hide every piece with a given node name, for naming what a frame is really showing.</summary>
+    public void SetNameVisible(string name, bool visible)
+    {
+        foreach (var piece in _pieces)
+            if (piece.Name == name && piece.Node != null) piece.Node.Visible = visible;
+        GD.Print($"OWSHIDE {name} visible={visible}");
+    }
+
     /// <summary>Surfaces carried by the nearest piece of a given name, with vertex counts, so a probe can see what a
     /// node is really made of before a material is put on it.</summary>
     public string SurfaceReport(string name, Vector3 near)
@@ -646,6 +683,7 @@ public partial class CityTiles : Node3D
             mat.SetShaderParameter("tiling", tiling);
             mat.SetShaderParameter("mean_lum", asphalt ? 0.36f : 0.73f);
             mat.SetShaderParameter("texture_albedo", 1f);   // both road and pavement take the texture as colour
+            mat.SetShaderParameter("paint_keep", asphalt ? 1f : 0f);
             mat.SetShaderParameter("ground_y", 14.6f);
             mat.SetShaderParameter("band_lo", -1000f);
             mat.SetShaderParameter("band_hi", 1000f);
@@ -655,6 +693,7 @@ public partial class CityTiles : Node3D
             piece.Node.MaterialOverride = null;
             for (int i = 0; i < am.GetSurfaceCount(); i++) piece.Node.SetSurfaceOverrideMaterial(i, carry);
             piece.Node.SetSurfaceOverrideMaterial(surface, mat);
+            _finishedSurfaces.Add((pieceIndex, surface));
             return $"{piece.Name}#{pieceIndex} surface={surface} finished at ({piece.Centre.X:F0},{piece.Centre.Z:F0})";
         }
     }
