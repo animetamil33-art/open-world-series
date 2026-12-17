@@ -18,8 +18,9 @@ public partial class VillageProbe : Node
             var at = node.GlobalPosition;
             var basis = node.GlobalTransform.Basis;
             var fwd = basis.Z.Normalized();          // the lane runs along local +Z, the shrine is at local -Z
-            var cam = at + fwd * 24f;
-            var target = at - fwd * 20f;
+            // stand back down the lane so the lane, the houses both sides and the shrine fill the frame
+            var cam = at + fwd * 30f;
+            var target = at - fwd * 18f;
             float gy = Game.PlayerNode.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight;
             Game.PlayerNode.Position = new Vector3(cam.X, gy, cam.Z);
             Game.PlayerNode.Yaw = Mathf.Atan2(-(target.X - cam.X), -(target.Z - cam.Z));
@@ -32,7 +33,28 @@ public partial class VillageProbe : Node
             im.SavePng("/downloads/village-lane.png");
             GD.Print("OWSPROBE saved village-lane");
         }
-        if (_f > 46) GetTree().Quit();
+        if (_f == 58)
+        {
+            // close on the nearest cow, so the rebuilt animal can be checked rather than assumed
+            var cow = Find(Game.GetTree().Root, "Cow") as Node3D;
+            if (cow != null)
+            {
+                var at = cow.GlobalPosition;
+                var cam = at + new Vector3(3.2f, 0f, 4.2f);
+                float gy = Game.PlayerNode.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight;
+                Game.PlayerNode.Position = new Vector3(cam.X, gy, cam.Z);
+                Game.PlayerNode.Yaw = Mathf.Atan2(-(at.X - cam.X), -(at.Z - cam.Z));
+                Game.PlayerNode.Pitch = -0.10f;
+                GD.Print($"OWSPROBE cow at=({at.X:F1},{at.Y:F2},{at.Z:F1})");
+            }
+        }
+        if (_f == 74)
+        {
+            using var im = Game.GetViewport().GetTexture().GetImage();
+            im.SavePng("/downloads/village-cow.png");
+            GD.Print("OWSPROBE saved village-cow");
+        }
+        if (_f > 78) GetTree().Quit();
     }
 
     private static Node Find(Node n, string name)

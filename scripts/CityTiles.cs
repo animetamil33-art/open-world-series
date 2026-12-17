@@ -589,18 +589,18 @@ public partial class CityTiles : Node3D
         GD.Print($"OWSLANDMARK teashop wall {shopWhy} at=({shopAt.X:F1},{shopAt.Z:F1}) yaw={shopYaw:F2}");
         AddChild(LandmarkModels.TeaShop(shopAt, shopYaw));
 
-        // the village: in the map's own Village_West area, on a plot clear of the map's village houses
+        // the village: in the map's own Village_West area, on a plot clear of the map's village houses.
+        // The map stores node names truncated to fifteen characters, so the cluster is matched on the part of the
+        // name that survives ("Village_West").
         Vector2 villageCentre = new(-1500f, 700f);
         int villagePieces = 0;
         float vx = 0f, vz = 0f;
         foreach (var piece in _pieces)
         {
-            // the map's node names are stored truncated ("Village_West_Ho"), so match on the prefix that survives
             if (piece.Node == null || !(piece.Name ?? "").Contains("Village_West")) continue;
             vx += piece.Centre.X; vz += piece.Centre.Z; villagePieces++;
         }
         if (villagePieces > 0) villageCentre = new Vector2(vx / villagePieces, vz / villagePieces);
-        float bestV = float.MaxValue;
         Vector3 villageAt = new Vector3(villageCentre.X, 0f, villageCentre.Y);
         bool villagePlot = false;
         for (float ring = 0f; ring <= 160f && !villagePlot; ring += 16f)
@@ -615,7 +615,7 @@ public partial class CityTiles : Node3D
                 {
                     if (piece.Node == null) continue;
                     var n2 = piece.Name ?? "";
-                    if (n2.Contains("Terrain") || n2.Contains("Paving") || n2.Contains("Road")) continue;
+                    if (n2.Contains("Terrain") || n2.Contains("Paving") || n2.Contains("Road") || n2.Contains("Sea")) continue;
                     if (new Vector2(piece.Centre.X - cx4, piece.Centre.Z - cz4).Length() < 20f) { clear = false; break; }
                 }
                 if (!clear) continue;

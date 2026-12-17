@@ -214,45 +214,146 @@ public static class VillageBuilder
         Solid(root, new Vector3(0.9f, 0.6f, 0.06f), new Vector3(2.35f, 3.5f, 2.1f), new Color(0.80f, 0.24f, 0.16f));
     }
 
-    /// <summary>A cow: body, head, four legs and a tail, in one colour. Small and cheap, but it reads as cattle.</summary>
-    private static void Cow(Node3D parent, Vector3 at, float yaw, Color hide)
+    /// <summary>A cow: a barrel body, a neck carrying the head, a muzzle, ears, horns, a hump on the bull, four legs
+    /// with a knee joint, and a tail with a tuft. Small, but it reads as an animal rather than a box on stilts.</summary>
+    private static void Cow(Node3D parent, Vector3 at, float yaw, Color hide, bool bull = false)
     {
-        var root = new Node3D { Name = "Cow", Position = at, Rotation = new Vector3(0f, yaw, 0f), Scale = new Vector3(0.85f, 0.85f, 0.85f) };
+        var root = new Node3D { Name = "Cow", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
         parent.AddChild(root);
         var mat = new StandardMaterial3D { AlbedoColor = hide, Roughness = 0.95f };
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.72f, 0.78f, 1.65f) }, MaterialOverride = mat, Position = new Vector3(0f, 1.02f, 0f) });
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.42f, 0.48f, 0.66f) }, MaterialOverride = mat, Position = new Vector3(0f, 1.24f, 1.02f) });
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.16f, 0.16f, 0.34f) }, MaterialOverride = mat, Position = new Vector3(0f, 1.46f, 1.42f) });
-        for (int i = 0; i < 4; i++)
+        var dark = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.24f, 0.20f), Roughness = 0.9f };
+        var horn = new StandardMaterial3D { AlbedoColor = new Color(0.82f, 0.78f, 0.66f), Roughness = 0.7f };
+        // barrel of the body, slightly narrower at the back
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.62f, 0.68f, 1.30f) },
+            MaterialOverride = mat, Position = new Vector3(0f, 0.98f, -0.05f),
+        });
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.52f, 0.56f, 0.34f) },
+            MaterialOverride = mat, Position = new Vector3(0f, 0.94f, -0.72f),
+        });
+        // the hump, on a bull
+        if (bull)
             root.AddChild(new MeshInstance3D
             {
-                Mesh = new BoxMesh { Size = new Vector3(0.15f, 0.66f, 0.15f) },
-                MaterialOverride = mat,
-                Position = new Vector3(i % 2 == 0 ? -0.26f : 0.26f, 0.33f, i < 2 ? 0.58f : -0.58f),
+                Mesh = new SphereMesh { Radius = 0.24f, Height = 0.40f, RadialSegments = 8, Rings = 4 },
+                MaterialOverride = mat, Position = new Vector3(0f, 1.34f, 0.28f),
             });
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.06f, 0.7f, 0.06f) }, MaterialOverride = mat, Position = new Vector3(0f, 0.95f, -0.86f) });
+        // neck, head, muzzle
+        var neck = new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.34f, 0.46f, 0.52f) },
+            MaterialOverride = mat, Position = new Vector3(0f, 1.14f, 0.66f), Rotation = new Vector3(0.42f, 0f, 0f),
+        };
+        root.AddChild(neck);
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.30f, 0.32f, 0.46f) },
+            MaterialOverride = mat, Position = new Vector3(0f, 1.20f, 0.98f),
+        });
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.22f, 0.20f, 0.22f) },
+            MaterialOverride = dark, Position = new Vector3(0f, 1.10f, 1.22f),
+        });
+        // ears and horns
+        for (int i = 0; i < 2; i++)
+        {
+            float sgn = i == 0 ? -1f : 1f;
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.20f, 0.07f, 0.12f) },
+                MaterialOverride = mat, Position = new Vector3(sgn * 0.22f, 1.34f, 0.94f), Rotation = new Vector3(0f, 0f, sgn * 0.35f),
+            });
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.015f, BottomRadius = 0.045f, Height = 0.26f, RadialSegments = 6 },
+                MaterialOverride = horn, Position = new Vector3(sgn * 0.15f, 1.44f, 1.02f), Rotation = new Vector3(0f, 0f, sgn * 0.55f),
+            });
+        }
+        // four legs, each with an upper and a lower part, so there is a knee
+        for (int i = 0; i < 4; i++)
+        {
+            float lx = i % 2 == 0 ? -0.22f : 0.22f;
+            float lz = i < 2 ? 0.46f : -0.52f;
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.17f, 0.44f, 0.20f) },
+                MaterialOverride = mat, Position = new Vector3(lx, 0.62f, lz),
+            });
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.12f, 0.42f, 0.14f) },
+                MaterialOverride = mat, Position = new Vector3(lx, 0.21f, lz + 0.03f),
+            });
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.14f, 0.09f, 0.17f) },
+                MaterialOverride = dark, Position = new Vector3(lx, 0.045f, lz + 0.03f),
+            });
+        }
+        // tail with a tuft
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.06f, 0.60f, 0.06f) },
+            MaterialOverride = mat, Position = new Vector3(0f, 0.72f, -0.92f), Rotation = new Vector3(0.12f, 0f, 0f),
+        });
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.10f, 0.18f, 0.10f) },
+            MaterialOverride = dark, Position = new Vector3(0f, 0.36f, -0.98f),
+        });
     }
 
-    /// <summary>A bullock cart: two big wheels, a plank bed, and two shafts out the front.</summary>
+    /// <summary>A bullock cart: two spoked wheels, a plank bed with side rails, and two shafts with a yoke bar.</summary>
     private static void Cart(Node3D parent, Vector3 at, float yaw)
     {
         var root = new Node3D { Name = "Cart", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
         parent.AddChild(root);
         var wood = new StandardMaterial3D { AlbedoColor = new Color(0.46f, 0.32f, 0.18f), Roughness = 0.9f };
+        var darkWood = new StandardMaterial3D { AlbedoColor = new Color(0.34f, 0.23f, 0.13f), Roughness = 0.95f };
         for (int i = 0; i < 2; i++)
         {
-            var wheel = new MeshInstance3D
+            float wx = i == 0 ? -0.92f : 0.92f;
+            root.AddChild(new MeshInstance3D
             {
-                Mesh = new CylinderMesh { TopRadius = 0.78f, BottomRadius = 0.78f, Height = 0.14f, RadialSegments = 14 },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.26f, 0.15f), Roughness = 0.95f },
-                Position = new Vector3(i == 0 ? -0.95f : 0.95f, 0.78f, -0.2f),
-                Rotation = new Vector3(0f, 0f, Mathf.Pi * 0.5f),
-            };
-            root.AddChild(wheel);
+                Mesh = new CylinderMesh { TopRadius = 0.76f, BottomRadius = 0.76f, Height = 0.12f, RadialSegments = 16 },
+                MaterialOverride = darkWood, Position = new Vector3(wx, 0.78f, -0.15f), Rotation = new Vector3(0f, 0f, Mathf.Pi * 0.5f),
+            });
+            for (int sp = 0; sp < 6; sp++)
+            {
+                float a2 = sp * Mathf.Pi / 6f;
+                root.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(0.06f, 1.42f, 0.07f) },
+                    MaterialOverride = wood,
+                    Position = new Vector3(wx, 0.78f, -0.15f),
+                    Rotation = new Vector3(a2, 0f, 0f),
+                });
+            }
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.16f, 0.16f, 0.16f) },
+                MaterialOverride = darkWood, Position = new Vector3(wx, 0.78f, -0.15f),
+            });
         }
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2.1f, 0.14f, 2.9f) }, MaterialOverride = wood, Position = new Vector3(0f, 1.42f, 0f) });
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.9f, 0.12f, 2.7f) }, MaterialOverride = wood, Position = new Vector3(0f, 1.36f, 0f) });
         for (int i = 0; i < 2; i++)
-            root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.12f, 0.12f, 2.2f) }, MaterialOverride = wood, Position = new Vector3(i == 0 ? -0.5f : 0.5f, 1.30f, 2.3f) });
+        {
+            float sx = i == 0 ? -0.92f : 0.92f;
+            root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.08f, 0.40f, 2.6f) }, MaterialOverride = wood, Position = new Vector3(sx, 1.62f, 0f) });
+        }
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.9f, 0.40f, 0.08f) }, MaterialOverride = wood, Position = new Vector3(0f, 1.62f, -1.3f) });
+        // the shafts, and the yoke bar across the front
+        for (int i = 0; i < 2; i++)
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.10f, 0.10f, 2.3f) },
+                MaterialOverride = darkWood, Position = new Vector3(i == 0 ? -0.45f : 0.45f, 1.28f, 2.35f),
+            });
+        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2.2f, 0.12f, 0.14f) }, MaterialOverride = darkWood, Position = new Vector3(0f, 1.30f, 3.40f) });
     }
 
     /// <summary>A village water tank on a stand, the one every Tamil village has.</summary>
@@ -288,7 +389,7 @@ public static class VillageBuilder
             float fx = (float)(rng.NextDouble() - 0.5) * 70f;
             float fz = 26f + f * 17f + (float)(rng.NextDouble() - 0.5) * 8f;
             float w = 14f + (float)rng.NextDouble() * 10f, d = 11f + (float)rng.NextDouble() * 6f;
-            float gy = MapImport.HeightAt(centre.X + fx, centre.Z + fz) - centre.Y;
+            float gy = MapImport.HeightAt(centre.X + fx, centre.Z + fz) - _groundY;
             for (int side = 0; side < 4; side++)
             {
                 bool alongX = side < 2;
@@ -299,7 +400,7 @@ public static class VillageBuilder
                 {
                     Mesh = new BoxMesh { Size = size },
                     MaterialOverride = new StandardMaterial3D { AlbedoColor = earth, Roughness = 1f },
-                    Position = new Vector3(fx + off.X, gy + 0.15f, fz + off.Z),
+                    Position = new Vector3(fx + off.X - _rootPos.X + centre.X, gy + 0.15f, fz + off.Z - _rootPos.Z + centre.Z),
                 });
             }
             for (int r = 0; r < 5; r++)
@@ -307,20 +408,66 @@ public static class VillageBuilder
                 {
                     Mesh = new BoxMesh { Size = new Vector3(w * 0.82f, 0.16f, 0.5f) },
                     MaterialOverride = new StandardMaterial3D { AlbedoColor = crop, Roughness = 1f },
-                    Position = new Vector3(fx, gy + 0.10f, fz - d * 0.35f + r * d * 0.18f),
+                    Position = new Vector3(fx - _rootPos.X + centre.X, gy + 0.10f, fz - d * 0.35f + r * d * 0.18f - _rootPos.Z + centre.Z),
                 });
+        }
+    }
+
+    /// <summary>Boats pulled up on the shore and nets drying on frames, for the fishing village.</summary>
+    private static void Boats(Node3D parent, Vector3 at, System.Random rng)
+    {
+        var hull = new Color(0.34f, 0.26f, 0.18f);
+        var paint = new Color(0.24f, 0.42f, 0.52f);
+        for (int b = 0; b < 4; b++)
+        {
+            float bx = -14f + b * 9f + (float)rng.NextDouble() * 3f;
+            float bz = 30f + (float)rng.NextDouble() * 8f;
+            float gy = MapImport.HeightAt(at.X + bx, at.Z + bz) - _groundY;
+            var boat = new Node3D { Name = "Boat", Position = new Vector3(bx, gy, bz), Rotation = new Vector3(0f, (float)rng.NextDouble() * 0.5f - 0.25f, 0f) };
+            parent.AddChild(boat);
+            boat.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(1.5f, 0.75f, 5.0f) },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = hull, Roughness = 0.95f },
+                Position = new Vector3(0f, 0.42f, 0f),
+            });
+            boat.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(1.62f, 0.18f, 4.4f) },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = paint, Roughness = 0.9f },
+                Position = new Vector3(0f, 0.80f, 0f),
+            });
+        }
+        // nets on frames
+        for (int n = 0; n < 3; n++)
+        {
+            float nx = -10f + n * 9f, nz = 20f + n * 3f;
+            float gy = MapImport.HeightAt(at.X + nx, at.Z + nz) - _groundY;
+            for (int i = 0; i < 2; i++)
+                parent.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(0.12f, 2.2f, 0.12f) },
+                    MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.32f, 0.20f), Roughness = 1f },
+                    Position = new Vector3(nx + (i == 0 ? -1.6f : 1.6f), gy + 1.1f, nz),
+                });
+            parent.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(3.4f, 1.4f, 0.06f) },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.72f, 0.70f, 0.62f), Roughness = 1f },
+                Position = new Vector3(nx, gy + 1.4f, nz),
+            });
         }
     }
 
     /// <summary>The whole village, centred on <paramref name="at"/>. The lane runs along local +Z with the shrine at the
     /// far end, so a camera standing at the near end of the lane looks down it at the shrine.</summary>
-    public static Node3D Build(Vector3 at, float yaw)
+    public static Node3D Build(Vector3 at, float yaw, int seed = 20261217, bool fishing = false, string label = "Village")
     {
         LoadTextures();
         _groundY = at.Y;
         _rootPos = at;
-        var root = new Node3D { Name = "Village", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
-        var rng = new System.Random(20261217);
+        var root = new Node3D { Name = label, Position = at, Rotation = new Vector3(0f, yaw, 0f) };
+        var rng = new System.Random(seed);
         float baseY = at.Y;
         float G(float gx, float gz) => MapImport.HeightAt(gx, gz) - baseY;
         // the lane, packed earth, following the ground
@@ -370,12 +517,13 @@ public static class VillageBuilder
         Well(root, new Vector3(4.4f, G(at.X + 4.4f, at.Z + 6f), 6f));
         WaterTank(root, new Vector3(-5.0f, G(at.X - 5.0f, at.Z - 6f), -6f));
         // cattle and a cart
-        Cow(root, new Vector3(2.6f, G(at.X + 2.6f, at.Z + 17f), 17f), 0.5f, new Color(0.90f, 0.88f, 0.84f));
-        Cow(root, new Vector3(4.0f, G(at.X + 4.0f, at.Z + 20f), 20f), 2.1f, new Color(0.72f, 0.66f, 0.58f));
-        Cow(root, new Vector3(-3.4f, G(at.X - 3.4f, at.Z + 22f), 22f), 3.4f, new Color(0.62f, 0.44f, 0.28f));
-        Cart(root, new Vector3(-2.0f, G(at.X - 2.0f, at.Z + 25f), 25f), 0.3f);
-        // field edges out past the last house
-        Fields(root, new Vector3(0f, at.Y, 0f), 5, rng);
+        Cow(root, new Vector3(2.6f, G(at.X + 2.6f, at.Z - 4f), -4f), 0.5f, new Color(0.90f, 0.88f, 0.84f));
+        Cow(root, new Vector3(3.6f, G(at.X + 3.6f, at.Z - 8f), -8f), 2.1f, new Color(0.72f, 0.66f, 0.58f));
+        Cow(root, new Vector3(-2.8f, G(at.X - 2.8f, at.Z - 12f), -12f), 3.4f, new Color(0.62f, 0.44f, 0.28f), true);
+        Cart(root, new Vector3(-2.2f, G(at.X - 2.2f, at.Z - 17f), -17f), 0.3f);
+        // field edges out past the last house, or boats and drying racks at a fishing village
+        if (fishing) Boats(root, at, rng);
+        else Fields(root, new Vector3(0f, at.Y, 0f), 5, rng);
         // a few trees between the houses, on the village's own ground
         for (int t = 0; t < 10; t++)
         {
