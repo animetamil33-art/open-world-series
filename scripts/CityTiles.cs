@@ -530,29 +530,64 @@ public partial class CityTiles : Node3D
         }
         GD.Print($"OWSLANDMARK templePlot={plot}");
         AddChild(LandmarkModels.Temple(new Vector3(tx, MapImport.HeightAt(tx, tz), tz), yaw));
-        // the tea shop: in a gap between two buildings on the street he spawns on, if there is one
-        var onStreet = new List<Vector3>();
-        foreach (var p in CityPack.Placed)
-            if (Mathf.Abs(p.X - (-120f)) < 45f) onStreet.Add(p);
-        onStreet.Sort((a, b) => a.Z.CompareTo(b.Z));
+        // the tea shop: built against the street-facing wall of a building near the spawn, front to the road, the
+        // way a shop is built onto a bigger building on a Tamil street. The wall it leans on is read from the
+        // building's own footprint, not guessed. The nearest building to the spawn that leaves room between its
+        // face and the carriageway wins.
         bool placedShop = false;
-        for (int i = 0; i + 1 < onStreet.Count; i++)
+        float bestShopD = float.MaxValue;
+        Vector3 shopAt = Vector3.Zero;
+        float shopYaw = Mathf.Pi * 0.5f;
+        string shopWhy = "none";
+        var sp = new Vector2(-140f, 60f);
+        foreach (var (pos, size, bYaw) in CityPack.PlacedBoxes)
         {
-            float gap = onStreet[i + 1].Z - onStreet[i].Z;
-            if (gap < 11f || gap > 26f) continue;
-            float z = (onStreet[i].Z + onStreet[i + 1].Z) * 0.5f;
-            float x = (onStreet[i].X + onStreet[i + 1].X) * 0.5f;
-            if (CityWorld.WallAt(x, z)) continue;
-            AddChild(LandmarkModels.TeaShop(new Vector3(x, MapImport.HeightAt(x, z), z), 0f));
+            float nearNs = StreetBuilder.NsX[0];
+            foreach (var sx2 in StreetBuilder.NsX) if (Mathf.Abs(pos.X - sx2) < Mathf.Abs(pos.X - nearNs)) nearNs = sx2;
+            float nearEw = StreetBuilder.EwZ[0];
+            foreach (var sz2 in StreetBuilder.EwZ) if (Mathf.Abs(pos.Z - sz2) < Mathf.Abs(pos.Z - nearEw)) nearEw = sz2;
+            bool nsRow = Mathf.Abs(pos.X - nearNs) <= Mathf.Abs(pos.Z - nearEw);
+            // the shop is 5.8 m deep and 6.4 m wide: its back sits on the building's face, its front is toward the road
+            float halfDepth = 2.9f;
+            float faceX, shopX, shopZ, yawOut;
+            if (nsRow)
+            {
+                bool east = pos.X > nearNs;
+                faceX = pos.X + (east ? -1f : 1f) * size.X * 0.5f;
+                shopX = faceX + (east ? -1f : 1f) * halfDepth;
+                shopZ = pos.Z;
+                yawOut = east ? -Mathf.Pi * 0.5f : Mathf.Pi * 0.5f;
+            }
+            else
+            {
+                bool south = pos.Z > nearEw;
+                float faceZ = pos.Z + (south ? -1f : 1f) * size.Z * 0.5f;
+                shopX = pos.X;
+                shopZ = faceZ + (south ? -1f : 1f) * halfDepth;
+                yawOut = south ? Mathf.Pi : 0f;
+            }
+            // keep the shop out of the carriageway and off the pavement kerb
+            float line = nsRow ? nearNs : nearEw;
+            float off = nsRow ? Mathf.Abs(shopX - line) : Mathf.Abs(shopZ - line);
+            if (off < StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + halfDepth + 0.6f) continue;
+            if (Mathf.Abs(size.X) < 5f || Mathf.Abs(size.Z) < 5f) continue;
+            float d2 = new Vector2(pos.X - sp.X, pos.Z - sp.Y).Length();
+            if (d2 >= bestShopD) continue;
+            bestShopD = d2;
+            shopAt = new Vector3(shopX, MapImport.HeightAt(shopX, shopZ), shopZ);
+            shopYaw = yawOut;
+            shopWhy = $"wall x={pos.X:F1} z={pos.Z:F1} size=({size.X:F1},{size.Z:F1}) faceOff={off:F1}m distFromSpawn={d2:F0}m";
             placedShop = true;
-            break;
         }
         if (!placedShop)
         {
-            float x = -120f + StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 6f;
-            float z = 60f;
-            AddChild(LandmarkModels.TeaShop(new Vector3(x, MapImport.HeightAt(x, z), z), -Mathf.Pi * 0.5f));
+            float fx = StreetBuilder.NsX[0] + StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 6f;
+            shopAt = new Vector3(fx, MapImport.HeightAt(fx, 60f), 60f);
+            shopYaw = -Mathf.Pi * 0.5f;
+            shopWhy = "fallback open grass";
         }
+        GD.Print($"OWSLANDMARK teashop wall {shopWhy} at=({shopAt.X:F1},{shopAt.Z:F1}) yaw={shopYaw:F2}");
+        AddChild(LandmarkModels.TeaShop(shopAt, shopYaw));
 
         // the petrol bunk: at the edge of the grid, on the street line, well clear of a junction
         float bx = StreetBuilder.NsX[StreetBuilder.NsX.Length - 1] + StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 12f;

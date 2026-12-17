@@ -97,19 +97,85 @@ public static class LandmarkModels
     {
         LoadTextures();
         var root = new Node3D { Name = "TeaShop", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
-        Box(root, new Vector3(6.4f, 3.3f, 5.2f), new Vector3(0f, 0f, 0f), _yellow, new Color(1f, 0.95f, 0.85f));
-        // the open front: a dark room behind a counter, so it reads as somewhere you can buy something
-        Flat(root, new Vector3(4.2f, 2.3f, 0.3f), new Vector3(0f, 0.35f, 2.65f), new Color(0.10f, 0.08f, 0.07f));
-        Flat(root, new Vector3(4.6f, 0.95f, 0.5f), new Vector3(0f, 0f, 2.75f), new Color(0.42f, 0.30f, 0.18f));
-        // awning over the front, on two posts
-        Flat(root, new Vector3(5.2f, 0.18f, 1.9f), new Vector3(0f, 3.15f, 3.4f), new Color(0.62f, 0.16f, 0.14f));
-        Flat(root, new Vector3(0.14f, 3.15f, 0.14f), new Vector3(-2.3f, 0f, 4.2f), new Color(0.30f, 0.30f, 0.32f));
-        Flat(root, new Vector3(0.14f, 3.15f, 0.14f), new Vector3(2.3f, 0f, 4.2f), new Color(0.30f, 0.30f, 0.32f));
-        // signboard
-        Flat(root, new Vector3(4.4f, 0.7f, 0.12f), new Vector3(0f, 3.4f, 2.72f), new Color(0.95f, 0.88f, 0.55f));
-        // two benches under the awning
-        Flat(root, new Vector3(2.2f, 0.1f, 0.5f), new Vector3(-1.2f, 0.5f, 3.9f), new Color(0.36f, 0.26f, 0.17f));
-        Flat(root, new Vector3(2.2f, 0.1f, 0.5f), new Vector3(1.6f, 0.5f, 3.9f), new Color(0.36f, 0.26f, 0.17f));
+        // the front of the shop is +Z: the road is that way
+        var concrete = new Color(0.72f, 0.71f, 0.68f);
+        var dark = new Color(0.10f, 0.08f, 0.07f);
+        var wood = new Color(0.42f, 0.28f, 0.16f);
+        var steel = new Color(0.66f, 0.68f, 0.70f);
+        // plinth and floor, so the shop sits on its own ground and not on the grass
+        Flat(root, new Vector3(7.2f, 0.14f, 5.8f), new Vector3(0f, -0.14f, 0.4f), concrete);
+        Flat(root, new Vector3(6.4f, 0.02f, 5.0f), new Vector3(0f, 0f, 0.2f), new Color(0.34f, 0.32f, 0.30f));
+        // three walls and a roof slab: the front is left open so the inside reads from the street
+        Box(root, new Vector3(6.4f, 3.0f, 0.28f), new Vector3(0f, 0f, -2.45f), _yellow, new Color(1f, 0.96f, 0.88f));
+        Box(root, new Vector3(0.28f, 3.0f, 5.2f), new Vector3(-3.06f, 0f, 0.15f), _yellow, new Color(1f, 0.96f, 0.88f));
+        Box(root, new Vector3(0.28f, 3.0f, 5.2f), new Vector3(3.06f, 0f, 0.15f), _yellow, new Color(1f, 0.96f, 0.88f));
+        Box(root, new Vector3(7.0f, 0.24f, 5.8f), new Vector3(0f, 3.0f, 0.15f), _cream, new Color(0.95f, 0.93f, 0.90f));
+        // a low parapet on the roof, so the top edge is not a bare slab
+        Flat(root, new Vector3(7.0f, 0.34f, 0.14f), new Vector3(0f, 3.24f, 2.98f), new Color(0.86f, 0.80f, 0.66f));
+        Flat(root, new Vector3(7.0f, 0.34f, 0.14f), new Vector3(0f, 3.24f, -2.68f), new Color(0.86f, 0.80f, 0.66f));
+        // the inside back wall, dark, so there is depth behind the counter
+        Flat(root, new Vector3(6.2f, 2.9f, 0.1f), new Vector3(0f, 0f, -2.28f), new Color(0.20f, 0.16f, 0.13f));
+        // two shelves with packets on them: the goods you see from across the street
+        for (int sh = 0; sh < 2; sh++)
+        {
+            float sy = 0.95f + sh * 0.72f;
+            Flat(root, new Vector3(5.6f, 0.06f, 0.44f), new Vector3(0f, sy, -2.02f), wood);
+            for (int g = 0; g < 9; g++)
+            {
+                float gx = -2.4f + g * 0.6f;
+                var tint = (g + sh) % 3 == 0 ? new Color(0.82f, 0.24f, 0.20f)
+                    : (g + sh) % 3 == 1 ? new Color(0.92f, 0.76f, 0.24f) : new Color(0.26f, 0.48f, 0.62f);
+                Flat(root, new Vector3(0.30f, 0.40f, 0.16f), new Vector3(gx, sy + 0.06f, -2.02f), tint);
+                Flat(root, new Vector3(0.30f, 0.16f, 0.17f), new Vector3(gx, sy + 0.06f, -2.02f), new Color(0.95f, 0.95f, 0.93f));
+            }
+        }
+        // a rod across the front with packets hanging from it
+        Flat(root, new Vector3(6.0f, 0.05f, 0.05f), new Vector3(0f, 2.42f, 1.30f), steel);
+        for (int h = 0; h < 7; h++)
+        {
+            float hx = -2.5f + h * 0.83f;
+            var tint = h % 2 == 0 ? new Color(0.90f, 0.44f, 0.12f) : new Color(0.20f, 0.55f, 0.28f);
+            Flat(root, new Vector3(0.26f, 0.85f, 0.03f), new Vector3(hx, 1.55f, 1.30f), tint);
+        }
+        // the counter, its top slab, a glass sweet box and two steel jars
+        Flat(root, new Vector3(5.2f, 0.92f, 0.55f), new Vector3(0f, 0f, 1.90f), wood);
+        Flat(root, new Vector3(5.3f, 0.07f, 0.66f), new Vector3(0f, 0.92f, 1.90f), new Color(0.30f, 0.30f, 0.32f));
+        Flat(root, new Vector3(1.30f, 0.42f, 0.50f), new Vector3(-1.2f, 0.99f, 1.90f), new Color(0.62f, 0.72f, 0.76f));
+        var jar = new CylinderMesh { TopRadius = 0.19f, BottomRadius = 0.19f, Height = 0.34f, RadialSegments = 12 };
+        for (int j = 0; j < 2; j++)
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = jar,
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = steel, Metallic = 0.6f, Roughness = 0.35f },
+                Position = new Vector3(1.1f + j * 0.6f, 1.16f, 1.90f),
+            });
+        // the awning out over the front, on two posts, with a fascia board
+        Flat(root, new Vector3(6.8f, 0.12f, 2.30f), new Vector3(0f, 2.92f, 2.30f), new Color(0.58f, 0.20f, 0.16f));
+        Flat(root, new Vector3(6.8f, 0.34f, 0.10f), new Vector3(0f, 2.58f, 3.40f), new Color(0.44f, 0.14f, 0.12f));
+        for (int s2 = 0; s2 < 2; s2++)
+            Flat(root, new Vector3(0.13f, 2.92f, 0.13f), new Vector3(s2 == 0 ? -3.0f : 3.0f, 0f, 3.36f), new Color(0.32f, 0.32f, 0.34f));
+        // the signboard above the awning, facing the road
+        Flat(root, new Vector3(5.6f, 0.90f, 0.10f), new Vector3(0f, 3.05f, 3.34f), new Color(0.96f, 0.90f, 0.42f));
+        Flat(root, new Vector3(5.6f, 0.10f, 0.11f), new Vector3(0f, 3.05f, 3.35f), new Color(0.70f, 0.12f, 0.10f));
+        var sign = new Label3D
+        {
+            Text = "TEA KADAI",
+            FontSize = 96,
+            PixelSize = 0.0042f,
+            Modulate = new Color(0.16f, 0.10f, 0.06f),
+            Position = new Vector3(0f, 3.50f, 3.41f),
+            NoDepthTest = false,
+            OutlineSize = 0,
+        };
+        root.AddChild(sign);
+        // a step up to the counter, a bench outside and a stool
+        Flat(root, new Vector3(2.4f, 0.14f, 0.60f), new Vector3(0f, -0.14f, 2.60f), concrete);
+        Flat(root, new Vector3(2.4f, 0.10f, 0.48f), new Vector3(-1.6f, 0.42f, 3.90f), wood);
+        for (int l = 0; l < 2; l++)
+            Flat(root, new Vector3(0.10f, 0.42f, 0.42f), new Vector3(-2.6f + l * 2.0f, 0f, 3.90f), new Color(0.30f, 0.30f, 0.32f));
+        Flat(root, new Vector3(0.38f, 0.44f, 0.38f), new Vector3(1.7f, 0f, 3.90f), new Color(0.72f, 0.22f, 0.18f));
+        // a vent pipe on the roof, so the roofline is not flat
+        Flat(root, new Vector3(0.22f, 1.10f, 0.22f), new Vector3(2.4f, 3.24f, -1.6f), new Color(0.50f, 0.50f, 0.52f));
         GD.Print($"OWSLANDMARK teashop at=({at.X:F1},{at.Y:F1},{at.Z:F1}) yaw={yaw:F2}");
         return root;
     }

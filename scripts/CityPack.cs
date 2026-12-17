@@ -13,6 +13,9 @@ public static class CityPack
     /// <summary>Where the pack buildings actually landed, so a probe can stand next to one and photograph it.</summary>
     public static readonly List<Vector3> Placed = new();
     public static readonly List<string> PlacedKinds = new();
+    /// <summary>Footprint of each placed building (centre of its base and the map box's size), so other builders can
+    /// put something against a wall instead of guessing where the walls are.</summary>
+    public static readonly List<(Vector3 pos, Vector3 size, float yaw)> PlacedBoxes = new();
 
     public static List<Box> LoadBoxes(string path)
     {
@@ -103,6 +106,7 @@ public static class CityPack
                     if (mats[s2] != null) inst.SetSurfaceOverrideMaterial(s2, mats[s2]);
             holder.AddChild(inst);
             Placed.Add(pos); PlacedKinds.Add(pick);
+            PlacedBoxes.Add((new Vector3(pos.X, box.Min.Y, pos.Z), new Vector3(w, h, d), yaw));
             int rk = RoofDetail(holder, box.Min.Y + (ab.Size.Y - 1.2f) * scale * vy, centre, w, d, yaw, rng);
             roofCount[rk]++;
             placed++;
