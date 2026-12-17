@@ -307,6 +307,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshops") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsstreet") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsopenshot") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarportrait") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstriplanar") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsrearshot") >= 0) AddChild(new ShopProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscollide") >= 0) AddChild(new CollideProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstrafficlane") >= 0) AddChild(new TrafficLaneProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsgroundsurf") >= 0) AddChild(new GroundSurfProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswallmat") >= 0) AddChild(new WallMatProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}

@@ -178,8 +178,11 @@ public partial class CityTiles : Node3D
         // height) turns the street a flat teal, so the base colour of the piece I am overriding is not the colour on
         // screen and the overlay is coming from somewhere else. It needs the drawn surface identified from a raycast
         // before it ships; until then the ground stays as it was.
-        // ApplyGroundMaterial(true, 0.62f, 0.34f);
-        // ApplyGroundMaterial(false, 0.60f, 0.40f);
+        // Pavement only for now: the pavement pieces are the one ground surface whose material is its own, and the
+        // measured result is a proper grey paving instead of green. The road and the town floor live in nodes that
+        // also carry the water and the hills, and every attempt to finish those has recoloured the water, so they
+        // stay as they are until the floor triangles can be split out of the node they share.
+        ApplyGroundMaterial(false, 0.62f, 0.45f);
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
     }
 
@@ -469,9 +472,9 @@ public partial class CityTiles : Node3D
                 int sx = (int)(u * per), sy = (int)(v * per);
                 float fu = u * per - sx, fv = v * per - sy;
                 bool joint = fu < 0.03f || fu > 0.97f || fv < 0.03f || fv > 0.97f;
-                float tone = 0.74f + (Hash2(sx, sy, 13) - 0.5f) * 0.13f;
+                float tone = 0.76f + (Hash2(sx, sy, 13) - 0.5f) * 0.20f;
                 tone += (PeriodicNoise(u, v, 40, 27) - 0.5f) * 0.05f;
-                if (joint) tone -= 0.14f;
+                if (joint) tone -= 0.22f;
                 tone = Mathf.Clamp(tone, 0f, 1f);
                 img.SetPixel(x, y, new Color(tone, tone * 0.995f, tone * 0.985f));
             }
@@ -531,11 +534,129 @@ public partial class CityTiles : Node3D
             mat.SetShaderParameter("mean_lum", asphalt ? 0.36f : 0.73f);
             if (pieceName == "Terrain") { mat.SetShaderParameter("band_lo", 13.4f); mat.SetShaderParameter("band_hi", 15.9f); }
             mat.SetShaderParameter("ground_y", 14.6f);
-            piece.Node.MaterialOverride = mat;
+            // the node-level override wins over a per-surface one, so it comes off and the original vertex-colour
+            // material is carried onto every surface that is not the floor
+            var carry = piece.Node.MaterialOverride;
+            piece.Node.MaterialOverride = null;
+            if (piece.Node.Mesh is ArrayMesh am2)
+            {
+                for (int sfc = 0; sfc < am2.GetSurfaceCount(); sfc++) piece.Node.SetSurfaceOverrideMaterial(sfc, carry);
+                piece.Node.SetSurfaceOverrideMaterial(0, mat);
+            }
+            else piece.Node.MaterialOverride = mat;
             n++;
         }
         GD.Print($"OWSGROUND {(asphalt ? "roads" : "pavement")} piece={want} pieces={n} tiling={tiling:F2}");
         return n;
+    }
+
+    /// <summary>Cast a ray against the drawn city meshes (no colliders involved) and report the first surface it
+    /// meets: piece name, surface index, hit point and distance. This is how the surface actually under his feet gets
+    /// named, instead of guessing from a node name.</summary>
+    public int LastHitPiece = -1;
+    public string GroundHit(Vector3 from, Vector3 dir, float maxDist, out string pieceName, out int surface, out Vector3 hit)
+    {
+        pieceName = "none"; surface = -1; hit = Vector3.Zero;
+        float best = maxDist;
+        LastHitPiece = -1;
+        for (int pi = 0; pi < _pieces.Count; pi++)
+        {
+            var piece = _pieces[pi];
+            if (piece.Node == null || piece.Node.Mesh is not ArrayMesh) continue;
+            var am = (ArrayMesh)piece.Node.Mesh;
+            if (new Vector2(piece.Centre.X - from.X, piece.Centre.Z - from.Z).Length() > 260f) continue;
+            var xf = piece.Node.GlobalTransform;
+            for (int sfc = 0; sfc < am.GetSurfaceCount(); sfc++)
+            {
+                var arrays = am.SurfaceGetArrays(sfc);
+                if (arrays.Count == 0) continue;
+                var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                var idx = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                if (idx.Length == 0) continue;
+                for (int i = 0; i + 2 < idx.Length; i += 3)
+                {
+                    var a = xf * verts[idx[i]];
+                    var b = xf * verts[idx[i + 1]];
+                    var c = xf * verts[idx[i + 2]];
+                    var e1 = b - a; var e2 = c - a;
+                    var pv = dir.Cross(e2);
+                    float det = e1.Dot(pv);
+                    if (Mathf.Abs(det) < 1e-7f) continue;
+                    float inv = 1f / det;
+                    var tv = from - a;
+                    float u = tv.Dot(pv) * inv;
+                    if (u < 0f || u > 1f) continue;
+                    var qv = tv.Cross(e1);
+                    float v = dir.Dot(qv) * inv;
+                    if (v < 0f || u + v > 1f) continue;
+                    float t = e2.Dot(qv) * inv;
+                    if (t <= 0.05f || t >= best) continue;
+                    best = t;
+                    pieceName = piece.Name;
+                    surface = sfc;
+                    LastHitPiece = pi;
+                    hit = from + dir * t;
+                }
+            }
+        }
+        return best < maxDist ? $"hit {pieceName} surface={surface} at=({hit.X:F1},{hit.Y:F2},{hit.Z:F1}) d={best:F2}m" : "no hit";
+    }
+
+    /// <summary>Surfaces carried by the nearest piece of a given name, with vertex counts, so a probe can see what a
+    /// node is really made of before a material is put on it.</summary>
+    public string SurfaceReport(string name, Vector3 near)
+    {
+        CityPiece best = null;
+        float bd = 1e9f;
+        foreach (var piece in _pieces)
+        {
+            if (piece.Name != name || piece.Node?.Mesh is not ArrayMesh) continue;
+            float d = new Vector2(piece.Centre.X - near.X, piece.Centre.Z - near.Z).Length();
+            if (d < bd) { bd = d; best = piece; }
+        }
+        if (best == null) return "none";
+        var am = (ArrayMesh)best.Node.Mesh;
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"piece@({best.Centre.X:F0},{best.Centre.Z:F0}) d={bd:F0}m ");
+        for (int i = 0; i < am.GetSurfaceCount(); i++)
+        {
+            var arrays = am.SurfaceGetArrays(i);
+            int v = arrays.Count > 0 ? arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length : 0;
+            var m = best.Node.GetSurfaceOverrideMaterial(i) ?? am.SurfaceGetMaterial(i);
+            sb.Append($"[s{i} verts={v} mat={m?.GetType().Name ?? "null"}] ");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Give one surface of one piece its own ground finish, leaving every other surface - the water
+    /// included - exactly as it was.</summary>
+    public string ApplyGroundToSurface(int pieceIndex, int surface, bool asphalt, float strength, float tiling)
+    {
+        if (pieceIndex < 0 || pieceIndex >= _pieces.Count) return "bad piece";
+        {
+            var piece = _pieces[pieceIndex];
+            if (piece.Node == null || piece.Node.Mesh is not ArrayMesh am) return "no mesh";
+            if (surface < 0 || surface >= am.GetSurfaceCount()) return "bad surface";
+            var top = asphalt ? BuildAsphaltTexture() : BuildPavementTexture();
+            var kerb = BuildKerbTexture();
+            var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/ground_axis.gdshader") };
+            mat.SetShaderParameter("top_tex", top);
+            mat.SetShaderParameter("kerb_tex", kerb);
+            mat.SetShaderParameter("strength", strength);
+            mat.SetShaderParameter("tiling", tiling);
+            mat.SetShaderParameter("mean_lum", asphalt ? 0.36f : 0.73f);
+            mat.SetShaderParameter("texture_albedo", 1f);   // both road and pavement take the texture as colour
+            mat.SetShaderParameter("ground_y", 14.6f);
+            mat.SetShaderParameter("band_lo", -1000f);
+            mat.SetShaderParameter("band_hi", 1000f);
+            // a node-level MaterialOverride wins over any per-surface override, so it has to come off first: the
+            // existing vertex-colour material is copied onto every other surface and only the chosen one changes
+            var carry = piece.Node.MaterialOverride;
+            piece.Node.MaterialOverride = null;
+            for (int i = 0; i < am.GetSurfaceCount(); i++) piece.Node.SetSurfaceOverrideMaterial(i, carry);
+            piece.Node.SetSurfaceOverrideMaterial(surface, mat);
+            return $"{piece.Name}#{pieceIndex} surface={surface} finished at ({piece.Centre.X:F0},{piece.Centre.Z:F0})";
+        }
     }
 
     /// <summary>Which map pieces are near a point, so a probe can say what surface it is actually looking at.</summary>
