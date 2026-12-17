@@ -589,10 +589,40 @@ public partial class CityTiles : Node3D
         GD.Print($"OWSLANDMARK teashop wall {shopWhy} at=({shopAt.X:F1},{shopAt.Z:F1}) yaw={shopYaw:F2}");
         AddChild(LandmarkModels.TeaShop(shopAt, shopYaw));
 
-        // the petrol bunk: at the edge of the grid, on the street line, well clear of a junction
-        float bx = StreetBuilder.NsX[StreetBuilder.NsX.Length - 1] + StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 12f;
+        // the petrol bunk: beside a street traffic actually runs on, nearest the spawn, clear of the junctions and
+        // of anything already standing there. Its forecourt faces the road, and the office sits at the back.
+        float bx = StreetBuilder.NsX[StreetBuilder.NsX.Length - 1] + StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 16f;
         float bz = StreetBuilder.EwZ[3];
-        AddChild(LandmarkModels.PetrolBunk(new Vector3(bx, MapImport.HeightAt(bx, bz), bz), Mathf.Pi * 0.5f));
+        float bunkYaw = Mathf.Pi * 0.5f;
+        float bestBunkD = float.MaxValue;
+        string bunkWhy = "fallback edge of grid";
+        for (int i = 0; i < StreetBuilder.NsX.Length; i++)
+        {
+            float sx3 = StreetBuilder.NsX[i];
+            for (int j = 0; j + 1 < StreetBuilder.EwZ.Length; j++)
+            {
+                float mz = (StreetBuilder.EwZ[j] + StreetBuilder.EwZ[j + 1]) * 0.5f;
+                for (int side = 0; side < 2; side++)
+                {
+                    bool east = side == 0;
+                    // the apron's front edge lands on the pavement: half the forecourt is 13.2 m
+                    float cx3 = sx3 + (east ? 1f : -1f) * (StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 13.4f);
+                    bool blocked3 = CityWorld.WallAt(cx3, mz);
+                    foreach (var q in CityPack.Placed)
+                        if (Mathf.Abs(q.X - cx3) < 17f && Mathf.Abs(q.Z - mz) < 17f) { blocked3 = true; break; }
+                    if (blocked3) continue;
+                    if (!StallClear(cx3, mz, 14f)) continue;
+                    float d3 = new Vector2(cx3 - (-140f), mz - 60f).Length();
+                    if (d3 >= bestBunkD) continue;
+                    bestBunkD = d3;
+                    bx = cx3; bz = mz;
+                    bunkYaw = east ? -Mathf.Pi * 0.5f : Mathf.Pi * 0.5f;
+                    bunkWhy = $"street x={sx3:F0} z={mz:F0} side={(east ? "east" : "west")} distFromSpawn={d3:F0}m";
+                }
+            }
+        }
+        GD.Print($"OWSLANDMARK bunk {bunkWhy}");
+        AddChild(LandmarkModels.PetrolBunk(new Vector3(bx, MapImport.HeightAt(bx, bz), bz), bunkYaw));
     }
 
     /// <summary>Is a square of ground round this point free of buildings, off the carriageway and clear of stalls?

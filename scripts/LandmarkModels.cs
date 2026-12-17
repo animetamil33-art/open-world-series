@@ -255,19 +255,52 @@ public static class LandmarkModels
     {
         LoadTextures();
         var root = new Node3D { Name = "PetrolBunk", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
-        Flat(root, new Vector3(18f, 0.35f, 12f), new Vector3(0f, 0f, 0f), new Color(0.55f, 0.56f, 0.58f));
+        var concrete = new Color(0.62f, 0.62f, 0.60f);
+        var brick = new Color(0.90f, 0.84f, 0.76f);
+        // the forecourt: a paved apron under the whole compound, so the bunk is not a canopy floating on grass
+        Flat(root, new Vector3(26.4f, 1.4f, 26.4f), new Vector3(0f, -1.18f, 0f), concrete);
+        Flat(root, new Vector3(18f, 0.22f, 12f), new Vector3(0f, 0f, 0f), new Color(0.70f, 0.70f, 0.69f));
+        // the compound wall, with a drive-through gap on the front and the back so a vehicle can come in and leave
+        Box(root, new Vector3(0.35f, 1.1f, 26f), new Vector3(-13f, 0f, 0f), _brick, brick);
+        Box(root, new Vector3(0.35f, 1.1f, 26f), new Vector3(13f, 0f, 0f), _brick, brick);
+        foreach (float zs in new[] { -13f, 13f })
+        {
+            Box(root, new Vector3(8.4f, 1.1f, 0.35f), new Vector3(-8.8f, 0f, zs), _brick, brick);
+            Box(root, new Vector3(8.4f, 1.1f, 0.35f), new Vector3(8.8f, 0f, zs), _brick, brick);
+            Flat(root, new Vector3(0.75f, 1.75f, 0.75f), new Vector3(-4.6f, 0f, zs), new Color(0.86f, 0.84f, 0.80f));
+            Flat(root, new Vector3(0.75f, 1.75f, 0.75f), new Vector3(4.6f, 0f, zs), new Color(0.86f, 0.84f, 0.80f));
+        }
+        // the canopy on four columns, with a fascia board and a sign across the front edge
         foreach (float sx in new[] { -7.5f, 7.5f })
             foreach (float sz in new[] { -4.5f, 4.5f })
-                Flat(root, new Vector3(0.45f, 5.2f, 0.45f), new Vector3(sx, 0.35f, sz), new Color(0.78f, 0.78f, 0.80f));
-        Flat(root, new Vector3(19f, 0.9f, 13f), new Vector3(0f, 5.55f, 0f), new Color(0.90f, 0.90f, 0.92f));
-        Flat(root, new Vector3(19f, 0.28f, 13f), new Vector3(0f, 6.45f, 0f), new Color(0.16f, 0.35f, 0.55f));
-        Box(root, new Vector3(4.2f, 3.0f, 3.2f), new Vector3(-6.0f, 0.35f, -3.2f), _cream, new Color(1f, 0.97f, 0.92f));
+                Flat(root, new Vector3(0.45f, 5.2f, 0.45f), new Vector3(sx, 0.22f, sz), new Color(0.78f, 0.78f, 0.80f));
+        Flat(root, new Vector3(19f, 0.9f, 13f), new Vector3(0f, 5.42f, 0f), new Color(0.90f, 0.90f, 0.92f));
+        Flat(root, new Vector3(19f, 0.28f, 13f), new Vector3(0f, 6.32f, 0f), new Color(0.16f, 0.35f, 0.55f));
+        Flat(root, new Vector3(12f, 1.0f, 0.14f), new Vector3(0f, 6.60f, 6.52f), new Color(0.96f, 0.94f, 0.88f));
+        Flat(root, new Vector3(12f, 0.16f, 0.15f), new Vector3(0f, 6.60f, 6.53f), new Color(0.72f, 0.14f, 0.12f));
+        // the office, with a door and a window
+        Box(root, new Vector3(4.2f, 3.0f, 3.2f), new Vector3(-6.0f, 0.22f, -3.2f), _cream, new Color(1f, 0.97f, 0.92f));
         Flat(root, new Vector3(1.6f, 0.9f, 0.1f), new Vector3(-6.0f, 1.9f, -1.55f), new Color(0.12f, 0.14f, 0.16f));
+        Flat(root, new Vector3(1.0f, 2.1f, 0.1f), new Vector3(-4.6f, 0.22f, -1.55f), new Color(0.30f, 0.20f, 0.12f));
+        // two pumps on their island
         foreach (float sx in new[] { 1.5f, 5.0f })
         {
-            Flat(root, new Vector3(0.9f, 1.7f, 0.6f), new Vector3(sx, 0.35f, 0.5f), new Color(0.88f, 0.86f, 0.82f));
-            Flat(root, new Vector3(0.95f, 0.5f, 0.65f), new Vector3(sx, 2.05f, 0.5f), new Color(0.72f, 0.14f, 0.12f));
+            Flat(root, new Vector3(0.9f, 1.7f, 0.6f), new Vector3(sx, 0.22f, 0.5f), new Color(0.88f, 0.86f, 0.82f));
+            Flat(root, new Vector3(0.95f, 0.5f, 0.65f), new Vector3(sx, 1.92f, 0.5f), new Color(0.72f, 0.14f, 0.12f));
         }
+        // the price totem by the gate, and a couple of tyre stacks against the wall
+        Flat(root, new Vector3(0.5f, 3.2f, 0.5f), new Vector3(6.6f, 0f, 10.4f), new Color(0.55f, 0.55f, 0.57f));
+        Flat(root, new Vector3(2.8f, 1.6f, 0.28f), new Vector3(6.6f, 3.2f, 10.4f), new Color(0.96f, 0.86f, 0.24f));
+        Flat(root, new Vector3(2.8f, 0.34f, 0.30f), new Vector3(6.6f, 3.2f, 10.41f), new Color(0.20f, 0.20f, 0.22f));
+        var tyre = new CylinderMesh { TopRadius = 0.44f, BottomRadius = 0.44f, Height = 0.30f, RadialSegments = 12 };
+        for (int t = 0; t < 2; t++)
+            for (int k = 0; k < 3; k++)
+                root.AddChild(new MeshInstance3D
+                {
+                    Mesh = tyre,
+                    MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.12f, 0.13f), Roughness = 0.95f },
+                    Position = new Vector3(11.0f + t * 1.1f, 0.15f + k * 0.31f, -7.5f),
+                });
         GD.Print($"OWSLANDMARK bunk at=({at.X:F1},{at.Y:F1},{at.Z:F1}) yaw={yaw:F2}");
         return root;
     }

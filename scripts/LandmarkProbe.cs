@@ -25,13 +25,13 @@ public partial class LandmarkProbe : Node
             // stand in front of the model, a little to one side, so the frontage and the depth both read
             var fwd = node.GlobalTransform.Basis.Z.Normalized();
             var side = node.GlobalTransform.Basis.X.Normalized();
-            float dist = _target == "TeaShop" ? 13f : _target == "PetrolBunk" ? 20f : 12f;
-            float off = _target == "TeaShop" ? 4.5f : _target == "PetrolBunk" ? 10f : 14f;
+            float dist = _target == "TeaShop" ? 13f : _target == "PetrolBunk" ? 26f : 12f;
+            float off = _target == "TeaShop" ? 4.5f : _target == "PetrolBunk" ? -11f : 14f;
             var cam = at + side * off + fwd * dist;
             float gy = Game.PlayerNode.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight;
             Game.PlayerNode.Position = new Vector3(cam.X, gy, cam.Z);
             Game.PlayerNode.Yaw = Mathf.Atan2(-(at.X - cam.X), -(at.Z - cam.Z));
-            Game.PlayerNode.Pitch = _target == "Temple" ? 0.34f : 0.06f;
+            Game.PlayerNode.Pitch = _target == "Temple" ? 0.34f : _target == "PetrolBunk" ? 0.11f : 0.06f;
             GD.Print($"OWSLANDMARKPROBE {_target} at=({at.X:F1},{at.Y:F2},{at.Z:F1}) cam=({cam.X:F1},{gy:F2},{cam.Z:F1})");
         }
         if (_f % 24 == 16 && k < Targets.Length)
