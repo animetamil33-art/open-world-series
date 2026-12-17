@@ -26,6 +26,86 @@ public static class CityWorld
     private static int _wallN;
     private static float _wallCell, _wallOrigin;
 
+    private static byte[] _roadMask;
+    private static int _roadN;
+    private static float _roadCell, _roadOrigin;
+    private static bool _roadTried;
+
+    /// <summary>The carriageway, measured off the road mesh itself at one metre per cell. The traffic loops were
+    /// generated from a smoothed path rather than from the road, so a third of their points sit on a pavement or
+    /// inside a building; every vehicle is held to this mask, which is why a car can no longer be drawn off the road.
+    /// </summary>
+    public static bool OnCarriageway(float x, float z)
+    {
+        if (!_roadTried)
+        {
+            _roadTried = true;
+            var raw = FileAccess.GetFileAsBytes("res://assets/city/road_mask.bin");
+            var meta = FileAccess.GetFileAsString("res://assets/city/road_mask.json");
+            if (raw != null && raw.Length > 0 && !string.IsNullOrEmpty(meta))
+            {
+                var m = Json.ParseString(meta).AsGodotDictionary();
+                _roadN = (int)m["n"].AsDouble();
+                _roadCell = (float)m["cell"].AsDouble();
+                _roadOrigin = (float)m["origin"].AsDouble();
+                _roadMask = raw;
+                int cells = 0;
+                foreach (var c in raw) if (c != 0) cells++;
+                GD.Print($"OWSCITY roadMask {_roadN}x{_roadN}@{_roadCell}m carriageway={cells} cells");
+            }
+            else GD.Print("OWSCITY no road mask");
+        }
+        if (_roadMask == null) return true;
+        int i = Mathf.FloorToInt((x - _roadOrigin) / _roadCell);
+        int j = Mathf.FloorToInt((z - _roadOrigin) / _roadCell);
+        if (i < 0 || j < 0 || i >= _roadN || j >= _roadN) return false;
+        return _roadMask[j * _roadN + i] != 0;
+    }
+
+    /// <summary>Nearest point on the carriageway within a radius, or false when there is none.</summary>
+    public static bool NearestCarriageway(float x, float z, float radius, out float rx, out float rz, out float dist)
+    {
+        rx = x; rz = z; dist = 0f;
+        if (_roadMask == null) return false;
+        if (OnCarriageway(x, z)) return true;
+        float best = radius + 1f;
+        int ci = Mathf.FloorToInt((x - _roadOrigin) / _roadCell);
+        int cj = Mathf.FloorToInt((z - _roadOrigin) / _roadCell);
+        int span = Mathf.CeilToInt(radius / _roadCell);
+        for (int j = cj - span; j <= cj + span; j++)
+            for (int i = ci - span; i <= ci + span; i++)
+            {
+                if (i < 0 || j < 0 || i >= _roadN || j >= _roadN) continue;
+                if (_roadMask[j * _roadN + i] == 0) continue;
+                float px = _roadOrigin + (i + 0.5f) * _roadCell, pz = _roadOrigin + (j + 0.5f) * _roadCell;
+                float d = new Vector2(px - x, pz - z).Length();
+                if (d < best) { best = d; rx = px; rz = pz; }
+            }
+        dist = best;
+        return best <= radius;
+    }
+
+    /// <summary>Distance from a point to the nearest cell that is not carriageway, up to a limit: how much road the
+    /// vehicle has left under it.</summary>
+    public static float CarriagewayEdgeDistance(float x, float z, float limit = 12f)
+    {
+        if (_roadMask == null) return -1f;
+        int ci = Mathf.FloorToInt((x - _roadOrigin) / _roadCell);
+        int cj = Mathf.FloorToInt((z - _roadOrigin) / _roadCell);
+        int span = Mathf.CeilToInt(limit / _roadCell);
+        for (float r = 0.5f; r <= limit; r += 0.5f)
+        {
+            for (float a = 0f; a < Mathf.Tau; a += 0.6f)
+            {
+                int i = Mathf.FloorToInt(ci + Mathf.Cos(a) * r / _roadCell);
+                int j = Mathf.FloorToInt(cj + Mathf.Sin(a) * r / _roadCell);
+                bool road = i >= 0 && j >= 0 && i < _roadN && j < _roadN && _roadMask[j * _roadN + i] != 0;
+                if (!road) return r;
+            }
+        }
+        return limit;
+    }
+
     /// <summary>Is this spot inside a building footprint, on the one-metre grid the city was measured into.</summary>
     public static bool WallAt(float x, float z)
     {

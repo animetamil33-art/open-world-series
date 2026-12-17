@@ -440,6 +440,30 @@ public partial class CityTraffic : Node3D
 
             var p2 = Sample(route, car.S, out var d2);
             var lane = LanePoint(p2, d2, car.LaneOffset);
+            // The loops came from a smoothed path, not from the road: hold every vehicle to the carriageway the road
+            // mesh actually describes, so one cannot be drawn on a pavement or through a building. A point that is
+            // off the road is pulled to the nearest road cell within 6 m; if there is none the vehicle waits where it
+            // is rather than driving across the pavement.
+            if (!CityWorld.OnCarriageway(lane.X, lane.Y))
+            {
+                if (CityWorld.NearestCarriageway(lane.X, lane.Y, 6f, out float rx, out float rz, out _))
+                {
+                    OffRoadSnapped++;
+                    lane = new Vector2(rx, rz);
+                }
+                else
+                {
+                    // no road within reach on this loop: the vehicle is not drawn while it is off the carriageway,
+                    // rather than being frozen there or driven across a pavement. It keeps its place on the loop and
+                    // reappears when the loop comes back to the road. The loops themselves still need regenerating on
+                    // the carriageway; this only guarantees nothing is ever drawn off it.
+                    OffRoadHeld++;
+                    if (car.Body != null) car.Body.Visible = false;
+                    lane = new Vector2(car.Pos.X, car.Pos.Z);
+                }
+            }
+            else OnRoadFrames++;
+            if (car.Body != null && !car.Body.Visible) car.Body.Visible = true;
             float y = MapImport.HeightAt(lane.X, lane.Y) + car.GroundOffset;
             var pos = new Vector3(lane.X, y, lane.Y);
             float yaw = Mathf.Atan2(-d2.X, -d2.Y) + car.YawOffset;
@@ -615,6 +639,11 @@ public partial class CityTraffic : Node3D
     }
 
     private CityCollision _collision;
+    /// <summary>How often the lane point had to be pulled back onto the carriageway, and how often a vehicle had to
+    /// wait because there was no road within reach. Both are printed by the traffic probe.</summary>
+    public int OffRoadSnapped { get; private set; }
+    public int OffRoadHeld { get; private set; }
+    public int OnRoadFrames { get; private set; }
 
     /// <summary>Every moving vehicle within a radius, for a probe that wants to photograph traffic.</summary>
     public void CarsNear(Vector3 from, float radius, List<Vector3> into)
