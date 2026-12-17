@@ -52,7 +52,10 @@ void fragment() {
     // the town floor sits inside the same node as the carriageway and is painted green, so the surface colour is the
     // texture; but the lane markings are paint, and they are saturated, so they keep their vertex colour
     float sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
-    vec3 road = mix(paved, base, smoothstep(0.12, 0.30, sat * paint_keep));
+    // The map paints its own floor teal in vertex colour. Keep a vertex colour only where it is paint on the road
+    // (white or yellow markings, where blue is not the strongest channel) and drop the teal floor to our texture.
+    float blueish = clamp((base.b - base.r) * 4.0, 0.0, 1.0);
+    vec3 road = mix(base, paved, blueish * paint_keep);
     ALBEDO = mix(tinted, road, texture_albedo) * mix(1.0, 0.90, edge * 0.6);
     ROUGHNESS = 0.94;
     SPECULAR = 0.10;

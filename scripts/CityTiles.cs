@@ -184,12 +184,82 @@ public partial class CityTiles : Node3D
         // stay as they are until the floor triangles can be split out of the node they share.
         ApplyGroundMaterial(false, 0.75f, 0.55f);
         CallDeferred(nameof(HideDuplicateFloorPlanes));
+        CallDeferred(nameof(LowerPavementToWalkHeight));
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
     }
 
     /// <summary>The map ships two duplicate quads 732 m on a side, one centimetre above the real street, each carrying
     /// a flat teal material. They covered the whole town floor, so every carriageway, kerb and lane marking under them
     /// was invisible and every ground material change looked like it did nothing. Drop them once the tree is up.</summary>
+    /// <summary>Print the material the ground piece under the camera actually carries, surface by surface, with the
+    /// uniforms that decide its colour. The generic scene scan matched a rooftop instead of the street.</summary>
+    public void DumpPieceMaterial(int index)
+    {
+        if (index < 0 || index >= _pieces.Count) { GD.Print($"OWSPMAT bad index={index}"); return; }
+        var p = _pieces[index];
+        if (p.Node?.Mesh is not ArrayMesh am) { GD.Print($"OWSPMAT index={index} name={p.Name} no-mesh"); return; }
+        GD.Print($"OWSPMAT index={index} name={p.Name} node={p.Node.GetPath()} surfaces={am.GetSurfaceCount()}");
+        for (int s = 0; s < am.GetSurfaceCount(); s++)
+        {
+            var ov = p.Node.GetSurfaceOverrideMaterial(s) as ShaderMaterial;
+            var m = ov ?? am.SurfaceGetMaterial(s) as ShaderMaterial;
+            GD.Print($"OWSPMAT surf={s} override={(ov != null)} shader={(m?.Shader?.ResourcePath ?? "none")}");
+            if (m == null) continue;
+            GD.Print($"OWSPMAT surf={s} ta={m.GetShaderParameter("texture_albedo")} pk={m.GetShaderParameter("paint_keep")} " +
+                     $"strength={m.GetShaderParameter("strength")} tiling={m.GetShaderParameter("tiling")} ml={m.GetShaderParameter("mean_lum")}");
+            if (m.GetShaderParameter("top_tex").As<Texture2D>() is Texture2D t && t.GetImage() is Image im)
+            {
+                var c = im.GetPixel(im.GetWidth() / 2, im.GetHeight() / 2);
+                GD.Print($"OWSPMAT surf={s} top_tex={im.GetWidth()} centre=({c.R:F2},{c.G:F2},{c.B:F2})");
+            }
+        }
+    }
+
+    /// <summary>The pavement band the map ships sits 0.91 m above the height the player actually walks on, so he walks
+    /// at road level and the pavement is a slab he cannot get onto - the shopfront problem in geometry form. Lower the
+    /// band so it stands a normal 0.15 m kerb above the walk height, which his step-up already clears.</summary>
+    private void LowerPavementToWalkHeight()
+    {
+        const float kerb = 0.15f;
+        int lowered = 0;
+        foreach (var piece in _pieces)
+        {
+            if (piece.Name != "Town_Ground" || piece.Node?.Mesh is not ArrayMesh am) continue;
+            var xf = piece.Node.GlobalTransform;
+            var outMesh = new ArrayMesh();
+            float maxDrop = 0f;
+            int moved = 0;
+            for (int sfc = 0; sfc < am.GetSurfaceCount(); sfc++)
+            {
+                var arr = am.SurfaceGetArrays(sfc);
+                if (arr[(int)Mesh.ArrayType.Vertex].AsVector3Array() is Vector3[] v && v.Length > 0)
+                {
+                    for (int i = 0; i < v.Length; i++)
+                    {
+                        // each vertex is laid down on the height the player actually walks on, 0.15 m above it, so the
+                        // pavement stops being a slab he cannot reach. Vertices already below that are left alone.
+                        var w = xf * v[i];
+                        float target = MapImport.HeightAt(w.X, w.Z) + kerb;
+                        if (v[i].Y > target + 0.02f)
+                        {
+                            maxDrop = Mathf.Max(maxDrop, v[i].Y - target);
+                            v[i].Y = target;
+                            moved++;
+                        }
+                    }
+                    arr[(int)Mesh.ArrayType.Vertex] = v;
+                }
+                outMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+                outMesh.SurfaceSetMaterial(sfc, am.SurfaceGetMaterial(sfc));
+            }
+            if (moved == 0) continue;
+            piece.Node.Mesh = outMesh;
+            lowered++;
+            GD.Print($"OWSPAVEHEIGHT piece={piece.Name} node={piece.Node.GetPath()} vertices={moved} maxDrop={maxDrop:F2}m kerb={kerb:F2}");
+        }
+        GD.Print($"OWSPAVEHEIGHT lowered={lowered}");
+    }
+
     private void HideDuplicateFloorPlanes()
     {
         int hidden = 0;
@@ -555,6 +625,8 @@ public partial class CityTiles : Node3D
             mat.SetShaderParameter("tiling", tiling);
             mat.SetShaderParameter("mean_lum", asphalt ? 0.36f : 0.73f);
             if (pieceName == "Terrain") { mat.SetShaderParameter("band_lo", 13.4f); mat.SetShaderParameter("band_hi", 15.9f); }
+            mat.SetShaderParameter("texture_albedo", 1f);   // the surface is our texture, not the map's teal vertex colour
+            mat.SetShaderParameter("paint_keep", asphalt ? 1f : 0f);   // road markings keep their own paint
             mat.SetShaderParameter("ground_y", 14.6f);
             // the node-level override wins over a per-surface one, so it comes off and the original vertex-colour
             // material is carried onto every surface that is not the floor
