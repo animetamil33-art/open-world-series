@@ -73,8 +73,16 @@ def main():
         for prim in js['meshes'][mi]['primitives']:
             pos = accessor(js, bin_, prim['attributes']['POSITION']).astype(np.float64)
             nrm = accessor(js, bin_, prim['attributes']['NORMAL']).astype(np.float64)
-            col = accessor(js, bin_, prim['attributes']['COLOR_0'])
-            idx = accessor(js, bin_, prim['indices']).astype(np.int64).reshape(-1)
+            if 'COLOR_0' in prim['attributes']:
+                col = accessor(js, bin_, prim['attributes']['COLOR_0'])
+            else:
+                # the newer map carries flat material colour instead of vertex colour on some primitives
+                col = np.full((len(pos), 4), 255, np.uint8)
+            if 'indices' in prim:
+                idx = accessor(js, bin_, prim['indices']).astype(np.int64).reshape(-1)
+            else:
+                # non-indexed primitive: every vertex triple is one triangle
+                idx = np.arange(len(pos), dtype=np.int64)
             if col.dtype != np.uint8:
                 col = (np.clip(col, 0, 1) * 255).astype(np.uint8) if col.max() <= 1.0 else np.clip(col, 0, 255).astype(np.uint8)
             if col.shape[1] == 3:
