@@ -197,6 +197,7 @@ public partial class CityTiles : Node3D
         CallDeferred(nameof(ReplaceTrees));
         // the building pack is the world's buildings now: the map's own boxes are hidden and the pack stands on their footprints
         CallDeferred(nameof(PlacePackBuildings));
+        CallDeferred(nameof(BuildStreetsDeferred));
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
         // what the cull lookup actually returns for the names this map uses, printed rather than assumed
         var seen = new HashSet<string>();
@@ -311,6 +312,34 @@ public partial class CityTiles : Node3D
         }
         int placed = CityPack.Build(this);
         GD.Print($"OWSPACKBUILD mapBuildingPiecesHidden={hidden} placed={placed}");
+    }
+
+    /// <summary>The street on the new map's own named grid: the map's street ribbons are hidden and ours is built in
+    /// their place, so the road follows the ground, has a kerb that reads as a step and lane paint that cannot turn a
+    /// whole surface a flat colour.</summary>
+    private bool _streetsBuilt;
+
+    /// <summary>The street cannot be built until the height field is loaded, or every vertex lands at y = 0.</summary>
+    private void BuildStreetsDeferred()
+    {
+        if (MapImport.Active) { BuildStreets(); return; }
+        CallDeferred(nameof(BuildStreetsDeferred));
+    }
+
+    private void BuildStreets()
+    {
+        if (_streetsBuilt) return;
+        _streetsBuilt = true;
+        int hidden = 0;
+        foreach (var piece in _pieces)
+        {
+            if (!piece.Name.StartsWith("City_Street") || piece.Node == null) continue;
+            piece.VisibleDistance = -1f;
+            piece.Node.Visible = false;
+            hidden++;
+        }
+        int tris = StreetBuilder.Build(this);
+        GD.Print($"OWSTREETBUILD mapStreetPiecesHidden={hidden} tris={tris}");
     }
 
     private void HideDuplicateFloorPlanes()

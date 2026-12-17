@@ -494,7 +494,7 @@ public partial class Main : Node3D
             // horizon colour is what makes a street read as depth instead of a flat diorama.
             env.FogEnabled = true;
             env.FogLightColor = new Color("c3d6e2");
-            env.FogDensity = 0.0011f;
+            env.FogDensity = 0.00032f;   // tuned for a 4 km view: haze at the far end of a long street, towers still readable at 1 km
             env.FogSkyAffect = 0.35f;
             env.FogSunScatter = 0.4f;
             env.FogHeightDensity = 0.0f;

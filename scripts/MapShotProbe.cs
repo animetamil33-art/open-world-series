@@ -41,6 +41,16 @@ public partial class MapShotProbe : Node
             im.SavePng("/downloads/map2-sea.png");
             GD.Print("OWSMAPSHOT saved sea");
         }
-        if (_f == 10) GetTree().Quit();
+        if (_f == 10)
+        {
+            // on the carriageway of the east-west street at z = 250, at eye height, looking down the street
+            float g = MapImport.HeightAt(0f, 250f);
+            pl.Position = new Vector3(0f, g + WorldSettings.EyeHeight + 0.02f, 250f);
+            pl.Yaw = -Mathf.Pi * 0.5f;   // looking along +x
+            pl.Pitch = -0.04f;
+            GD.Print($"OWSMAPSHOT street pos=({pl.Position.X:F1},{pl.Position.Y:F2},{pl.Position.Z:F1}) ground={g:F2}");
+        }
+        if (_f == 14) { using var im2 = Game.GetViewport().GetTexture().GetImage(); im2.SavePng("/downloads/map2-street.png"); GD.Print("OWSMAPSHOT saved street"); }
+        if (_f == 18) GetTree().Quit();
     }
 }
