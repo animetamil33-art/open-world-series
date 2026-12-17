@@ -326,7 +326,12 @@ public partial class CityTraffic : Node3D
             _gridRoutes = true;
             BuildGridRoutes();
             SpawnCars();
-            GD.Print($"OWSTRAFFICGRID spawned={_cars.Count}");
+            GD.Print($"OWSTRAFFICGRID spawned={_cars.Count} player=({Game.PlayerNode.Position.X:F0},{Game.PlayerNode.Position.Z:F0})");
+            for (int i = 0; i < Mathf.Min(3, _cars.Count); i++)
+            {
+                var c0 = _cars[i];
+                GD.Print($"OWSTRAFFICGRID car{i} body={(c0.Body != null)} vis={(c0.Body != null && c0.Body.Visible)} pos={(c0.Body != null ? c0.Body.Position.ToString() : "-")} s={c0.S:F1} len={_routes[c0.Route].Len:F1}");
+            }
         }
         if (_cars.Count == 0) return;
         float dt = Mathf.Min((float)delta, 0.1f);
