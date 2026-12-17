@@ -51,7 +51,9 @@ public partial class Player : CharacterBody3D
             Shape = new CapsuleShape3D { Radius = 0.28f, Height = 1.65f },
             Position = new Vector3(0, -0.7f, 0),
         });
-        Cam = new Camera3D { Name = "PlayerCam", Fov = BaseFov, Near = 0.1f, Far = 600f, Current = false };
+        // the city keeps its buildings and streets alive out to 1041 m, so a 600 m far plane was clipping everything past
+        // it: a distant building crossed that boundary and popped in and out of the sky as he walked
+        Cam = new Camera3D { Name = "PlayerCam", Fov = BaseFov, Near = 0.2f, Far = 1100f, Current = false };
         Cam.CullMask=1; // Head/hair are layer2, never drawn inside our own camera.
         AddChild(Cam);
         // b136: the axe and the pickaxe in his hand are his own models, replacing the modelled tools entirely.

@@ -36,6 +36,8 @@ public partial class FlickerProbe : Node
             p.Position = new Vector3(at.X, Game.PlayerNode.GroundHeight(at.X, at.Z) + WorldSettings.EyeHeight, at.Z);
             p.Yaw = 0f;
             p.Pitch = Up ? 1.10f : 0.30f;                      // up at the sky, buildings only at the edges
+            var tiles = Game.FindChild("City", true, false) as CityTiles;
+            if (tiles != null) GD.Print("OWSFLICKER " + tiles.AtRiskPieces(Game.PlayerNode.Position, 40f));
             GD.Print($"OWSFLICKER stand=({p.Position.X:F1},{p.Position.Y:F2},{p.Position.Z:F1}) cloudsFrozen={!MoveClouds} clock={(RunClock ? "running" : "held")} minute={Game.GameMinutes}");
         }
         if (_f > 8 && _shot < Shots)

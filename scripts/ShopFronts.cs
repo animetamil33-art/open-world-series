@@ -28,11 +28,16 @@ public static class ShopFronts
 
     public static int Build(Node3D parent)
     {
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopfrontsoff") >= 0) return 0;
+        bool oldStyle = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopold") >= 0;
+        bool drop = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopdrop") >= 0;
         var boxes = CityPack.LoadBoxes("res://assets/city2/buildings.json");
         if (boxes.Count == 0) return 0;
         _v.Clear(); _c.Clear(); _i.Clear();
         int fronts = 0;
         int pick = 0;
+        var _dzs = new List<float>(); int _floats = 0, _wide = 0; float _dzMin = 0f, _dzMed = 0f, _dzMax = 0f;
+        float _pave = 0f; var _glass = new List<float>(); var _wall = new List<float>();
         foreach (var b in boxes)
         {
             float cx = (b.Min.X + b.Max.X) * 0.5f, cz = (b.Min.Z + b.Max.Z) * 0.5f;
@@ -53,6 +58,8 @@ public static class ShopFronts
                 along = new Vector3(0f, 0f, 1f);
                 outward = new Vector3(east ? -1f : 1f, 0f, 0f);
                 baseY = MapImport.HeightAt(fx, cz) + StreetBuilder.PaveY;
+                if (drop) baseY = b.Min.Y + StreetBuilder.PaveY;
+                _pave = MapImport.HeightAt(fx, cz) + StreetBuilder.PaveY;
                 width = b.Max.Z - b.Min.Z;
                 face = new Vector3(fx, 0f, (b.Min.Z + b.Max.Z) * 0.5f);
             }
@@ -63,11 +70,18 @@ public static class ShopFronts
                 along = new Vector3(1f, 0f, 0f);
                 outward = new Vector3(0f, 0f, south ? -1f : 1f);
                 baseY = MapImport.HeightAt(cx, fz) + StreetBuilder.PaveY;
+                if (drop) baseY = b.Min.Y + StreetBuilder.PaveY;
+                _pave = MapImport.HeightAt(cx, fz) + StreetBuilder.PaveY;
                 width = b.Max.X - b.Min.X;
                 face = new Vector3((b.Min.X + b.Max.X) * 0.5f, 0f, fz);
             }
             width -= 0.8f;
             if (width < 2.4f) continue;
+            _glass.Add((baseY + 0.42f) - _pave); _wall.Add(baseY - b.Min.Y);
+            float dz = baseY - b.Min.Y;
+            _dzs.Add(dz);
+            if (Mathf.Abs(dz) > 1.2f) _floats++;
+            if (width > (ns ? (b.Max.Z - b.Min.Z) : (b.Max.X - b.Min.X)) + 0.01f) _wide++;
             var awning = pick % 3 == 0 ? AwningA : pick % 3 == 1 ? AwningB : AwningC;
             pick++;
             fronts++;
@@ -153,15 +167,40 @@ public static class ShopFronts
             var leafB = leafA + outward * -0.85f;
             Quad(new Vector3(leafA.X, yb, leafA.Z), new Vector3(leafB.X, yb, leafB.Z),
                  new Vector3(leafB.X, yb + 2.02f, leafB.Z), new Vector3(leafA.X, yb + 2.02f, leafA.Z), Door.Darkened(0.2f));
-            // awning: a slab over the paving, tilted down toward the street
-            var a0 = p0 + o * 2f + outward * 0.05f;
-            var a1 = p1 + o * 2f + outward * 0.05f;
-            var a0o = a0 + outward * 1.45f;
-            var a1o = a1 + outward * 1.45f;
-            Slab(a0, a1, a1o, a0o, baseY + 3.30f, baseY + 3.02f, awning);
-            // a fascia band above the awning, so the awning does not float on bare wall
-            Band(a0, a1, baseY + 3.34f, baseY + 3.62f, awning.Darkened(0.15f));
+            // awning: a slab over the paving, tilted down toward the street, closed at both ends and with a valance
+            // hanging off its outer edge. A bare slab reads at distance as a thin coloured line floating in the air,
+            // and a row of them at one height merges into a single ribbon across the horizon, so the height is
+            // staggered per building and one building in six has no awning at all.
+            if (oldStyle || pick % 6 != 3)
+            {
+                float st = oldStyle ? 0f : ((pick * 7) % 5 - 2) * 0.055f;
+                float yIn = baseY + 3.30f + st, yOut = baseY + 3.02f + st;
+                var a0 = p0 + o * 2f + outward * 0.05f;
+                var a1 = p1 + o * 2f + outward * 0.05f;
+                var a0o = a0 + outward * (oldStyle ? 1.45f : 0.95f);
+                var a1o = a1 + outward * (oldStyle ? 1.45f : 0.95f);
+                Slab(a0, a1, a1o, a0o, yIn, yOut, awning);
+                if (!oldStyle)
+                {
+                    Quad(new Vector3(a0o.X, yOut, a0o.Z), new Vector3(a1o.X, yOut, a1o.Z),
+                         new Vector3(a1o.X, yOut - 0.42f, a1o.Z), new Vector3(a0o.X, yOut - 0.42f, a0o.Z), awning.Darkened(0.10f));
+                    for (int sd = 0; sd < 2; sd++)
+                    {
+                        var inn = sd == 0 ? a0 : a1;
+                        var outr = sd == 0 ? a0o : a1o;
+                        Quad(new Vector3(inn.X, yIn, inn.Z), new Vector3(outr.X, yOut, outr.Z),
+                             new Vector3(outr.X, yOut - 0.42f, outr.Z), new Vector3(inn.X, yIn - 0.42f, inn.Z), awning.Darkened(0.22f));
+                    }
+                }
+                // a fascia band above the awning, so the awning does not float on bare wall
+                Band(a0, a1, yIn + 0.04f, yIn + 0.32f, awning.Darkened(0.15f));
+            }
         }
+        _glass.Sort(); _wall.Sort(); _dzs.Sort();
+        if (_dzs.Count > 0) { _dzMin = _dzs[0]; _dzMax = _dzs[^1]; _dzMed = _dzs[_dzs.Count / 2]; }
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopfrontsoff") < 0)
+            GD.Print($"OWSSHOPGEOM fronts={fronts} dz_min={_dzMin:F2} dz_med={_dzMed:F2} dz_max={_dzMax:F2} floats={_floats} wide={_wide} " +
+                     $"glassVsPave_min={_glass[0]:F2} med={_glass[_glass.Count / 2]:F2} max={_glass[^1]:F2} baseVsWall_min={_wall[0]:F2} med={_wall[_wall.Count / 2]:F2}");
         if (_i.Count == 0) return 0;
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);

@@ -305,6 +305,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owssavecheck") >= 0) AddChild(new SaveCityProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsvehicles") >= 0) AddChild(new VehicleProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsvehshot") >= 0) AddChild(new VehicleProbe { Game = this, Lean = true });
+
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslife") >= 0) AddChild(new LifeProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshops") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsstreet") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsopenshot") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarportrait") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstriplanar") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsrearshot") >= 0) AddChild(new ShopProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscollide") >= 0) AddChild(new CollideProbe { Game = this });
@@ -397,6 +398,7 @@ public partial class Main : Node3D
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickerclouds")>=0)AddChild(new FlickerProbe{Game=this,MoveClouds=true});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickersky")>=0)AddChild(new FlickerProbe{Game=this,Up=true});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickerclock")>=0)AddChild(new FlickerProbe{Game=this,Up=true,RunClock=true});
+        if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owscullwalk")>=0)AddChild(new CullWalkProbe{Game=this});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickernight")>=0)AddChild(new FlickerProbe{Game=this,Up=true,AtMinute=22*60});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsflickerdusk")>=0)AddChild(new FlickerProbe{Game=this,Up=true,AtMinute=18*60+25});
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsview")>=0)AddChild(new CityViewProbe{Game=this});

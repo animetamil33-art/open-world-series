@@ -1010,7 +1010,7 @@ public partial class CityTiles : Node3D
                 Tris = h.ic / 3,
                 Centre = box.GetCenter(),
                 Radius = box.Size.Length() * 0.5f,
-                VisibleDistance = LimitFor(h.name) + box.Size.Length() * 0.5f,
+                VisibleDistance = Mathf.Min(LimitFor(h.name) + box.Size.Length() * 0.5f, 1080f),
             });
             TriangleCount += h.ic / 3;
         }
@@ -1609,6 +1609,26 @@ public partial class CityTiles : Node3D
                $"totalAfterTier={total - saved} ({100f * saved / Mathf.Max(1, total):F0}% off) byName {sb}";
     }
 
+    /// <summary>Pieces whose centre sits within <paramref name="band"/> metres of their own cull limit from an eye
+    /// point: these are the ones that can flicker in and out as the player walks.</summary>
+    /// <summary>How many pieces have changed visibility, and the log of the first sixty.</summary>
+    public int FlipLog { get; private set; }
+
+    public string AtRiskPieces(Vector3 eye, float band)
+    {
+        var sb = new System.Text.StringBuilder();
+        int n = 0;
+        foreach (var piece in _pieces)
+        {
+            float d = piece.Centre.DistanceTo(eye);
+            if (Mathf.Abs(d - piece.VisibleDistance) > band) continue;
+            n++;
+            if (n > 14) continue;
+            sb.Append($"[{piece.Name} d={d:F0} limit={piece.VisibleDistance:F0} at=({piece.Centre.X:F0},{piece.Centre.Z:F0})] ");
+        }
+        return $"atRisk={n} {sb}";
+    }
+
     public override void _Process(double delta)
     {
         var cam = GetViewport().GetCamera3D();
@@ -1621,6 +1641,15 @@ public partial class CityTiles : Node3D
             // distant canopy blinking against the sky: show at the limit, hide only once it is 6% past it
             float d = piece.Centre.DistanceTo(eye);
             bool show = piece.Shown ? d <= piece.VisibleDistance * 1.06f : d <= piece.VisibleDistance;
+            bool interesting = piece.Name != null && (piece.Name.StartsWith("Building") || piece.Name.Contains("Market") ||
+                               piece.Name.Contains("Stall") || piece.Name.StartsWith("Coast") || piece.Name.StartsWith("Highway") ||
+                               piece.Name.StartsWith("City_Street"));
+            if (show != piece.Shown && interesting && FlipLog < 120)
+            {
+                FlipLog++;
+                GD.Print($"OWSCULLFLIP {(show ? "show" : "hide")} {piece.Name} d={d:F0} limit={piece.VisibleDistance:F0} " +
+                         $"at=({piece.Centre.X:F0},{piece.Centre.Z:F0}) eye=({eye.X:F0},{eye.Z:F0})");
+            }
             piece.Shown = show;
             piece.Node.Visible = show;
             if (show) { vis++; tris += piece.Tris; }
