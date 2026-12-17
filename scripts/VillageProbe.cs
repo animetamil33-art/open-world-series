@@ -7,13 +7,20 @@ public partial class VillageProbe : Node
 {
     public OpenWorldSeries.Main Game;
     private int _f;
+    public string Target = "Village_West";
+    public string File = "village-lane";
 
     public override void _Process(double delta)
     {
         _f++;
+        if (_f == 18)
+        {
+            // midday, so the frame is not shot in the long shadow of a six-thirty sun
+            Game.GameMinutes = 11 * 60 + 45;
+        }
         if (_f == 20)
         {
-            var node = Find(Game.GetTree().Root, "Village") as Node3D;
+            var node = Find(Game.GetTree().Root, Target) as Node3D;
             if (node == null) { GD.Print("OWSPROBE no Village"); GetTree().Quit(); return; }
             var at = node.GlobalPosition;
             var basis = node.GlobalTransform.Basis;
@@ -30,7 +37,7 @@ public partial class VillageProbe : Node
         if (_f == 42)
         {
             using var im = Game.GetViewport().GetTexture().GetImage();
-            im.SavePng("/downloads/village-lane.png");
+            im.SavePng($"/downloads/{File}.png");
             GD.Print("OWSPROBE saved village-lane");
         }
         if (_f == 58)

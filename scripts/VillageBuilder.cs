@@ -12,6 +12,7 @@ public static class VillageBuilder
     private static Texture2D _mud, _plaster, _mudWall, _limeWall, _thatch, _tile;
     private static float _groundY;
     private static Vector3 _rootPos;
+    private static float _rootYaw;
 
     private static void LoadTextures()
     {
@@ -123,11 +124,24 @@ public static class VillageBuilder
             {
                 float x0 = centre.X - halfX + 2f * halfX * i / nx, x1 = centre.X - halfX + 2f * halfX * (i + 1) / nx;
                 float z0 = centre.Z - halfZ + 2f * halfZ * j / nz, z1 = centre.Z - halfZ + 2f * halfZ * (j + 1) / nz;
-                // Ground() is given world coordinates, so every vertex is taken back into the village's local space
-                var a = new Vector3(x0 - _rootPos.X, MapImport.HeightAt(x0, z0) + lift - _groundY, z0 - _rootPos.Z);
-                var b = new Vector3(x0 - _rootPos.X, MapImport.HeightAt(x0, z1) + lift - _groundY, z1 - _rootPos.Z);
-                var c = new Vector3(x1 - _rootPos.X, MapImport.HeightAt(x1, z1) + lift - _groundY, z1 - _rootPos.Z);
-                var d = new Vector3(x1 - _rootPos.X, MapImport.HeightAt(x1, z0) + lift - _groundY, z0 - _rootPos.Z);
+                // Ground() is given world coordinates, so every vertex is taken back into the village's local space.
+                // The quad sits at the highest of its four corners: the terrain mesh is coarse (2 m a pixel) and on a
+                // slope its interpolated surface rises above the sampled height, which buried the lane and made it
+                // show as slivers.
+                float hq = Mathf.Max(Mathf.Max(MapImport.HeightAt(x0, z0), MapImport.HeightAt(x0, z1)),
+                    Mathf.Max(MapImport.HeightAt(x1, z0), MapImport.HeightAt(x1, z1))) + lift - _groundY;
+                // and turned back through the village's own yaw, or a village whose lane runs east-west gets its lane
+                // rotated off the houses
+                float cs = Mathf.Cos(_rootYaw), sn = Mathf.Sin(_rootYaw);
+                Vector3 L(float wx, float wz)
+                {
+                    float dx = wx - _rootPos.X, dz = wz - _rootPos.Z;
+                    return new Vector3(dx * cs - dz * sn, hq, dx * sn + dz * cs);
+                }
+                var a = L(x0, z0);
+                var b = L(x0, z1);
+                var c = L(x1, z1);
+                var d = L(x1, z0);
                 // Godot front faces are clockwise: a horizontal quad only faces up when (b-a)x(c-b).Y is negative,
                 // so the order is chosen by that test instead of drawing both and letting them fight
                 bool flip = (b - a).Cross(c - b).Y > 0f;
@@ -526,6 +540,7 @@ public static class VillageBuilder
         LoadTextures();
         _groundY = at.Y;
         _rootPos = at;
+        _rootYaw = yaw;
         var root = new Node3D { Name = label, Position = at, Rotation = new Vector3(0f, yaw, 0f) };
         var rng = new System.Random(seed);
         float baseY = at.Y;
@@ -534,13 +549,13 @@ public static class VillageBuilder
         // the lane, packed earth, following the ground. Ground() works in world space, so the lane is given its
         // world centre and the root's own height is taken back off inside.
         var earth = new Color(0.56f, 0.49f, 0.36f);
-        Ground(root, new Vector3(at.X, 0f, at.Z), 3.4f, 34f, 0.10f, earth);
-        Ground(root, new Vector3(at.X, 0f, at.Z + 30f), 18f, 6f, 0.10f, earth);
-        Ground(root, new Vector3(at.X, 0f, at.Z - 33f), 8f, 7f, 0.10f, earth);
+        Ground(root, new Vector3(at.X, 0f, at.Z), 3.4f, 34f, 0.35f, earth);
+        Ground(root, new Vector3(at.X, 0f, at.Z + 30f), 18f, 6f, 0.35f, earth);
+        Ground(root, new Vector3(at.X, 0f, at.Z - 33f), 8f, 7f, 0.35f, earth);
         for (int y2 = 0; y2 < 5; y2++)
         {
-            Ground(root, new Vector3(at.X - 7.4f, 0f, at.Z - 24f + y2 * 12.5f), 3.4f, 3.2f, 0.10f, earth);
-            Ground(root, new Vector3(at.X + 7.4f, 0f, at.Z - 24f + y2 * 12.5f), 3.4f, 3.2f, 0.10f, earth);
+            Ground(root, new Vector3(at.X - 7.4f, 0f, at.Z - 24f + y2 * 12.5f), 3.4f, 3.2f, 0.35f, earth);
+            Ground(root, new Vector3(at.X + 7.4f, 0f, at.Z - 24f + y2 * 12.5f), 3.4f, 3.2f, 0.35f, earth);
         }
         int idx = 0;
         foreach (float side in new[] { -1f, 1f })
