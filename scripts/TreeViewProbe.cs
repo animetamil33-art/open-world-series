@@ -16,8 +16,8 @@ public partial class TreeViewProbe : Node
         {
             // on the pavement of the street at x = -120, looking up the street: trees on both verges ahead
             float px = -120f + StreetBuilder.RoadHalf + StreetBuilder.PavementWidth * 0.5f;
-            float gy = StreetBuilder.SurfaceY(px, 40f) + WorldSettings.EyeHeight;
-            Game.PlayerNode.Position = new Vector3(px, gy, 40f);
+            float gy = StreetBuilder.SurfaceY(px, 24f) + WorldSettings.EyeHeight;
+            Game.PlayerNode.Position = new Vector3(px, gy, 24f);
             Game.PlayerNode.Yaw = 0f;
             Game.PlayerNode.Pitch = -0.03f;
             GD.Print($"OWSTREEVIEW street stand=({px:F1},{gy:F2},40)");

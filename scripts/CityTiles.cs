@@ -371,6 +371,7 @@ public partial class CityTiles : Node3D
         int built = CityTrees.Build(this, at);
         GD.Print($"OWSTREETTREES planted={at.Count} built={built}");
         StreetLights.Build(this);
+        AddChild(new GridSignals { Name = "GridSignals" });
     }
 
     private static bool NearJunction(float x, float z, float reach)
