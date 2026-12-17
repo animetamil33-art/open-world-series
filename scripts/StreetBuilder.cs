@@ -22,6 +22,9 @@ public static class StreetBuilder
     public const float RoadY = 0.09f;        // carriageway top above the map surface
     public const float PaveY = 0.24f;        // pavement top above the map surface
     public static bool Active;               // set once the surface mesh exists
+    /// <summary>Paved aprons in front of the buildings: x0,x1,z0,z1 in world space, at pavement height, so the shop
+    /// row meets paving instead of bare ground and the walk height steps onto it without a new lip.</summary>
+    public static readonly System.Collections.Generic.List<(float x0, float x1, float z0, float z1)> Aprons = new();
     public const float ZFromNs = -230f, ZToNs = 730f;
     public const float XFromEw = -480f, XToEw = 480f;
 
@@ -31,6 +34,8 @@ public static class StreetBuilder
     {
         float g = MapImport.HeightAt(x, z);
         float best = g;
+        foreach (var a in Aprons)
+            if (x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1) { best = Mathf.Max(best, g + PaveY); break; }
         for (int i = 0; i < NsX.Length; i++)
         {
             if (z < ZFromNs || z > ZToNs) continue;
@@ -183,6 +188,93 @@ public static class StreetBuilder
                      new Vector3(x + d + o - 0.28f, 0, z + RoadHalf - 0.4f) + Vector3.Up * (g + MarkY),
                      new Vector3(x + d + o + 0.28f, 0, z + RoadHalf - 0.4f) + Vector3.Up * (g + MarkY),
                      new Vector3(x + d + o + 0.28f, 0, z - RoadHalf + 0.4f) + Vector3.Up * (g + MarkY), white);
+            }
+        }
+    }
+
+    /// <summary>Paving in front of the shopfronts: for every building footprint, the strip from the pavement edge to
+    /// that building's own face, on the side it faces the street. It is built at pavement height so it meets the
+    /// pavement flat, and every apron is registered so the walk height knows it is there.</summary>
+    public static int BuildAprons(Node3D parent)
+    {
+        var boxes = CityPack.LoadBoxes("res://assets/city2/buildings.json");
+        if (boxes.Count == 0) { GD.Print("OWSTREETAPRONS no boxes"); return 0; }
+        _v.Clear(); _c.Clear(); _i.Clear();
+        Aprons.Clear();
+        var paving = new Color(0.63f, 0.615f, 0.585f);
+        float outer = RoadHalf + PavementWidth;
+        foreach (var b in boxes)
+        {
+            float cx = (b.Min.X + b.Max.X) * 0.5f, cz = (b.Min.Z + b.Max.Z) * 0.5f;
+            float bestD = float.MaxValue, line = 0f;
+            bool ns = true;
+            foreach (var sx in NsX) { float d = Mathf.Abs(cx - sx); if (d < bestD) { bestD = d; line = sx; ns = true; } }
+            foreach (var sz in EwZ) { float d = Mathf.Abs(cz - sz); if (d < bestD) { bestD = d; line = sz; ns = false; } }
+            float x0, x1, z0, z1;
+            if (ns)
+            {
+                bool east = cx > line;
+                float near = east ? line + outer : line - outer;
+                float face = east ? b.Min.X : b.Max.X;
+                float gap = east ? face - near : near - face;
+                if (gap < 1.2f) continue;
+                // the apron runs half a metre under the wall, so there is no strip of bare ground at the shopfront
+                // and no step down at the approach
+                float into = east ? 0.5f : -0.5f;
+                x0 = Mathf.Min(near, face + into); x1 = Mathf.Max(near, face + into);
+                z0 = b.Min.Z - 0.7f; z1 = b.Max.Z + 0.7f;
+            }
+            else
+            {
+                bool south = cz > line;
+                float near = south ? line + outer : line - outer;
+                float face = south ? b.Min.Z : b.Max.Z;
+                float gap = south ? face - near : near - face;
+                if (gap < 1.2f) continue;
+                float into = south ? 0.5f : -0.5f;
+                z0 = Mathf.Min(near, face + into); z1 = Mathf.Max(near, face + into);
+                x0 = b.Min.X - 0.7f; x1 = b.Max.X + 0.7f;
+            }
+            Aprons.Add((x0, x1, z0, z1));
+            ApronGrid(x0, x1, z0, z1, paving);
+        }
+        if (_i.Count == 0) return 0;
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = _v.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = Normals(_v);
+        arrays[(int)Mesh.ArrayType.Color] = _c.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = _i.ToArray();
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        var mat = new StandardMaterial3D
+        {
+            AlbedoColor = Colors.White,
+            VertexColorUseAsAlbedo = true,
+            Roughness = 0.95f,
+            SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        parent.AddChild(new MeshInstance3D { Name = "FrontagePaving", Mesh = mesh, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        GD.Print($"OWSTREETAPRONS aprons={Aprons.Count} verts={_v.Count} tris={_i.Count / 3}");
+        return Aprons.Count;
+    }
+
+    /// <summary>A flat apron, sampled every few metres so it follows the ground under it instead of cutting into it.</summary>
+    private static void ApronGrid(float x0, float x1, float z0, float z1, Color col)
+    {
+        int nx = Mathf.Max(1, Mathf.CeilToInt((x1 - x0) / 5f));
+        int nz = Mathf.Max(1, Mathf.CeilToInt((z1 - z0) / 5f));
+        for (int i = 0; i < nx; i++)
+        {
+            for (int j = 0; j < nz; j++)
+            {
+                float ax = Mathf.Lerp(x0, x1, (float)i / nx), bx = Mathf.Lerp(x0, x1, (float)(i + 1) / nx);
+                float az = Mathf.Lerp(z0, z1, (float)j / nz), bz = Mathf.Lerp(z0, z1, (float)(j + 1) / nz);
+                Quad(new Vector3(ax, MapImport.HeightAt(ax, az) + PaveY, az),
+                     new Vector3(bx, MapImport.HeightAt(bx, az) + PaveY, az),
+                     new Vector3(bx, MapImport.HeightAt(bx, bz) + PaveY, bz),
+                     new Vector3(ax, MapImport.HeightAt(ax, bz) + PaveY, bz), col);
             }
         }
     }

@@ -545,6 +545,7 @@ public partial class CityTiles : Node3D
         }
         int tris = StreetBuilder.Build(this);
         GD.Print($"OWSTREETBUILD mapStreetPiecesHidden={hidden} tris={tris}");
+        StreetBuilder.BuildAprons(this);
     }
 
     private void HideDuplicateFloorPlanes()
