@@ -861,6 +861,7 @@ public partial class CityTiles : Node3D
         GD.Print($"OWSTREETBUILD mapStreetPiecesHidden={hidden} tris={tris}");
         StreetBuilder.BuildAprons(this);
         ShopFronts.Build(this);
+        StallRow.Build(this);
         PlaceLandmarks();
     }
 
