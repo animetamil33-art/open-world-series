@@ -283,24 +283,195 @@ public partial class CityTiles : Node3D
 
     /// <summary>The map's trees read as one dark blob each: a flat leaf card with no trunk and no shape. Hide them and
     /// stand real trees on the trunk positions the collision already uses, so the physics does not change.</summary>
+    private readonly List<CityPiece> _clusterReplaced = new();
+
     private void ReplaceTrees()
     {
         var trunks = TreeTrunks();
+        string how = "trunk-quads";
+        if (trunks.Count == 0)
+        {
+            trunks = TreeClusters(out int pieces);
+            how = $"clusters pieces={pieces}";
+        }
         int built = CityTrees.Build(this, trunks);
         // only hide the map's own trees once real trees are standing: a hidden card with nothing in its place is a
         // street with no trees at all, which is worse than the cards
         int hidden = 0;
         if (built > 0)
         {
-            foreach (var piece in _pieces)
+            if (_clusterReplaced.Count > 0)
             {
-                if (!piece.Name.StartsWith("Tree") || piece.Node == null) continue;
-                piece.Node.Visible = false;
-                piece.VisibleDistance = -1f;
-                hidden++;
+                foreach (var piece in _clusterReplaced)
+                {
+                    piece.Node.Visible = false;
+                    piece.VisibleDistance = -1f;
+                    hidden++;
+                }
+            }
+            else
+            {
+                foreach (var piece in _pieces)
+                {
+                    if (!piece.Name.StartsWith("Tree") || piece.Node == null) continue;
+                    piece.Node.Visible = false;
+                    piece.VisibleDistance = -1f;
+                    hidden++;
+                }
             }
         }
-        GD.Print($"OWSTREES mapTreePiecesHidden={hidden} trunks={trunks.Count} built={built}");
+        GD.Print($"OWSTREES mapTreePiecesHidden={hidden} trunks={trunks.Count} built={built} how={how}");
+        PlantStreetTrees();
+    }
+
+    /// <summary>Street trees along the verge between the pavement and the buildings: the map has no trees in the city
+    /// itself, which is why the verge read as bare green. Planted clear of the junctions, so a tree never stands in a
+    /// crossing, and on the verge rather than the pavement.</summary>
+    private void PlantStreetTrees()
+    {
+        const int cap = 900;
+        var at = new List<(Vector3 at, float radius)>();
+        float side = StreetBuilder.RoadHalf + StreetBuilder.PavementWidth + 1.1f;
+        for (int i = 0; i < StreetBuilder.NsX.Length; i++)
+        {
+            float sx = StreetBuilder.NsX[i];
+            for (float z = StreetBuilder.ZFromNs + 18f; z <= StreetBuilder.ZToNs - 18f; z += 30f)
+            {
+                if (NearJunction(sx, z, 14f)) continue;
+                foreach (float sgn in new[] { -1f, 1f })
+                {
+                    float x = sx + sgn * side;
+                    if (CityWorld.WallAt(x, z)) continue;
+                    at.Add((new Vector3(x, MapImport.HeightAt(x, z), z), 0.28f));
+                    if (at.Count >= cap) break;
+                }
+                if (at.Count >= cap) break;
+            }
+            if (at.Count >= cap) break;
+        }
+        if (at.Count < cap)
+        {
+            for (int i = 0; i < StreetBuilder.EwZ.Length && at.Count < cap; i++)
+            {
+                float sz = StreetBuilder.EwZ[i];
+                for (float x = StreetBuilder.XFromEw + 18f; x <= StreetBuilder.XToEw - 18f; x += 30f)
+                {
+                    if (NearJunction(x, sz, 14f)) continue;
+                    foreach (float sgn in new[] { -1f, 1f })
+                    {
+                        float z = sz + sgn * side;
+                        if (CityWorld.WallAt(x, z)) continue;
+                        at.Add((new Vector3(x, MapImport.HeightAt(x, z), z), 0.28f));
+                        if (at.Count >= cap) break;
+                    }
+                    if (at.Count >= cap) break;
+                }
+            }
+        }
+        int built = CityTrees.Build(this, at);
+        GD.Print($"OWSTREETTREES planted={at.Count} built={built}");
+    }
+
+    private static bool NearJunction(float x, float z, float reach)
+    {
+        foreach (var sx in StreetBuilder.NsX)
+            if (Mathf.Abs(x - sx) < reach)
+                foreach (var sz in StreetBuilder.EwZ)
+                    if (Mathf.Abs(z - sz) < reach) return true;
+        return false;
+    }
+
+    /// <summary>This map's trees are many small canopy quads with no trunk quads at all, so the trunk finder finds
+    /// nothing. Cluster the triangles into 1.5 m XZ cells, join neighbouring cells with a cap so a dense stand does
+    /// not merge into one tree, and treat each cluster as one tree standing at its lowest point. Pieces are taken
+    /// nearest the city first under a total cap, so every piece that is hidden has real trees standing on it.</summary>
+    private List<(Vector3 at, float radius)> TreeClusters(out int pieces)
+    {
+        const int cap = 1500;
+        var all = new List<(Vector3 at, float radius)>();
+        _clusterReplaced.Clear();
+        var order = new List<CityPiece>();
+        foreach (var piece in _pieces)
+            if (piece.Name.StartsWith("Tree") && piece.Node?.Mesh is ArrayMesh) order.Add(piece);
+        var mid = new Vector3(0f, 0f, 250f);
+        order.Sort((a, b) => a.Centre.DistanceSquaredTo(mid).CompareTo(b.Centre.DistanceSquaredTo(mid)));
+        foreach (var piece in order)
+        {
+            var found = ClustersOf(piece, (ArrayMesh)piece.Node.Mesh);
+            if (found.Count == 0) continue;
+            if (all.Count + found.Count > cap) break;
+            all.AddRange(found);
+            _clusterReplaced.Add(piece);
+        }
+        pieces = _clusterReplaced.Count;
+        for (int i = 0; i < Mathf.Min(3, _clusterReplaced.Count); i++)
+            GD.Print($"OWSTREEPLACED i={i} centre=({_clusterReplaced[i].Centre.X:F0},{_clusterReplaced[i].Centre.Z:F0})");
+        return all;
+    }
+
+    private static List<(Vector3 at, float radius)> ClustersOf(CityPiece piece, ArrayMesh mesh)
+    {
+        var cells = new Dictionary<(int, int), (int n, float lo, float hi, float sx, float sz)>();
+        var xf = piece.Node.GlobalTransform;
+        for (int surf = 0; surf < mesh.GetSurfaceCount(); surf++)
+        {
+            var arrays = mesh.SurfaceGetArrays(surf);
+            if (arrays.Count == 0) continue;
+            var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var idx = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            int count = idx.Length > 0 ? idx.Length : verts.Length;
+            for (int i = 0; i + 2 < count; i += 3)
+            {
+                int i0 = idx.Length > 0 ? idx[i] : i;
+                int i1 = idx.Length > 0 ? idx[i + 1] : i + 1;
+                int i2 = idx.Length > 0 ? idx[i + 2] : i + 2;
+                var a = xf * verts[i0];
+                var b = xf * verts[i1];
+                var c = xf * verts[i2];
+                float cx = (a.X + b.X + c.X) / 3f, cz = (a.Z + b.Z + c.Z) / 3f;
+                float lo = Mathf.Min(a.Y, Mathf.Min(b.Y, c.Y));
+                float hi = Mathf.Max(a.Y, Mathf.Max(b.Y, c.Y));
+                var key = (Mathf.RoundToInt(cx / 1.5f), Mathf.RoundToInt(cz / 1.5f));
+                if (cells.TryGetValue(key, out var e))
+                    cells[key] = (e.n + 1, Mathf.Min(e.lo, lo), Mathf.Max(e.hi, hi), e.sx + cx, e.sz + cz);
+                else cells[key] = (1, lo, hi, cx, cz);
+            }
+        }
+        var found = new List<(Vector3, float)>();
+        var seen = new HashSet<(int, int)>();
+        var stack = new Stack<(int, int)>();
+        foreach (var start in cells.Keys)
+        {
+            if (seen.Contains(start)) continue;
+            stack.Clear();
+            stack.Push(start);
+            seen.Add(start);
+            int n = 0, cellCount = 0;
+            float lo2 = float.MaxValue, hi2 = float.MinValue, sx2 = 0f, sz2 = 0f;
+            while (stack.Count > 0 && cellCount < 9)
+            {
+                var k = stack.Pop();
+                var e = cells[k];
+                cellCount++;
+                n += e.n;
+                lo2 = Mathf.Min(lo2, e.lo);
+                hi2 = Mathf.Max(hi2, e.hi);
+                sx2 += e.sx;
+                sz2 += e.sz;
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    for (int dz = -1; dz <= 1; dz++)
+                    {
+                        var nk = (k.Item1 + dx, k.Item2 + dz);
+                        if (cells.ContainsKey(nk) && !seen.Contains(nk)) { seen.Add(nk); stack.Push(nk); }
+                    }
+                }
+            }
+            if (n < 3 || hi2 - lo2 < 2.5f) continue;
+            float tx = sx2 / n, tz = sz2 / n;
+            found.Add((new Vector3(tx, MapImport.HeightAt(tx, tz), tz), 0.3f));
+        }
+        return found;
     }
 
     /// <summary>Review pass: the map's own buildings are hidden and the pack's meshes stand on their footprints along
