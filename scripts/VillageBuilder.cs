@@ -172,6 +172,41 @@ public static class VillageBuilder
         });
     }
 
+    /// <summary>A packed-earth surface built from buried boxes, laid along the village's own local axis. Boxes are
+    /// used rather than a generated quad mesh: every other piece of village geometry is a box and renders correctly
+    /// under the village's yaw, while the quad strip drew black at a turned village.</summary>
+    private static void Strip(Node3D root, float lx, float lz, float width, float length, Color colour, bool alongX = false)
+    {
+        float cs = Mathf.Cos(_rootYaw), sn = Mathf.Sin(_rootYaw);
+        float segLen = 5f;
+        int n = Mathf.Max(1, Mathf.CeilToInt(length / segLen));
+        float step = length / n;
+        var mat = new StandardMaterial3D
+        {
+            AlbedoColor = colour,
+            Roughness = 1f,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled,
+        };
+        for (int i = 0; i < n; i++)
+        {
+            float off = -length * 0.5f + step * (i + 0.5f);
+            float cx = alongX ? lx + off : lx;
+            float cz = alongX ? lz : lz + off;
+            float wx = _rootPos.X + cx * cs + cz * sn;
+            float wz = _rootPos.Z - cx * sn + cz * cs;
+            float top = MapImport.HeightAt(wx, wz) + 0.35f - _groundY;
+            var size = alongX ? new Vector3(step + 0.1f, 1.2f, width) : new Vector3(width, 1.2f, step + 0.1f);
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = size },
+                MaterialOverride = mat,
+                Position = new Vector3(cx, top - 0.6f, cz),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+        }
+    }
+
     /// <summary>One village house: a plinth, mud or plastered walls, a door and a window, a veranda, and either a tiled
     /// gable roof or a thatched slope. One or two storeys, never more.</summary>
     private static void House(Node3D parent, Vector3 at, float yaw, float w, float d, int floors, bool thatch, Color tint)
@@ -546,16 +581,15 @@ public static class VillageBuilder
         float baseY = at.Y;
         float G(float gx, float gz) => MapImport.HeightAt(gx, gz) - baseY;
         // the lane, packed earth, following the ground
-        // the lane, packed earth, following the ground. Ground() works in world space, so the lane is given its
-        // world centre and the root's own height is taken back off inside.
+        // the lane, packed earth, following the ground in segments
         var earth = new Color(0.56f, 0.49f, 0.36f);
-        Ground(root, new Vector3(at.X, 0f, at.Z), 3.4f, 34f, 0.35f, earth);
-        Ground(root, new Vector3(at.X, 0f, at.Z + 30f), 18f, 6f, 0.35f, earth);
-        Ground(root, new Vector3(at.X, 0f, at.Z - 33f), 8f, 7f, 0.35f, earth);
+        Strip(root, 0f, 0f, 6.8f, 68f, earth);
+        Strip(root, 0f, 30f, 36f, 12f, earth, true);
+        Strip(root, 0f, -33f, 16f, 14f, earth);
         for (int y2 = 0; y2 < 5; y2++)
         {
-            Ground(root, new Vector3(at.X - 7.4f, 0f, at.Z - 24f + y2 * 12.5f), 3.4f, 3.2f, 0.35f, earth);
-            Ground(root, new Vector3(at.X + 7.4f, 0f, at.Z - 24f + y2 * 12.5f), 3.4f, 3.2f, 0.35f, earth);
+            Strip(root, -7.4f, -24f + y2 * 12.5f, 6.8f, 6.4f, earth);
+            Strip(root, 7.4f, -24f + y2 * 12.5f, 6.8f, 6.4f, earth);
         }
         int idx = 0;
         foreach (float side in new[] { -1f, 1f })
