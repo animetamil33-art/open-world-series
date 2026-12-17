@@ -12,6 +12,8 @@ public static class VillageBuilder
     private static Texture2D _mud, _plaster, _mudWall, _limeWall, _thatch, _tile;
     private static float _groundY;
     private static float _shoreZ = -1f;
+    /// <summary>Distance down the lane from the village centre to the water, for the fishing variant (0 when none).</summary>
+    public static float LastShoreZ => _shoreZ > 0f ? _shoreZ : 0f;
     private static Vector3 _rootPos;
     private static float _rootYaw;
 
@@ -610,36 +612,67 @@ public static class VillageBuilder
         var paint = new Color(0.26f, 0.44f, 0.54f);
         for (int b = 0; b < 4; b++)
         {
-            float bx = -9f + b * 6.5f + (float)rng.NextDouble() * 2f;
-            float bz = b < 2 ? shoreZ - 22f - (float)rng.NextDouble() * 6f : shoreZ - 5f - (float)rng.NextDouble() * 4f;
+            float bx = -8f + b * 4.2f + (float)rng.NextDouble() * 1.5f;
+            float bz = shoreZ - 5f - (float)rng.NextDouble() * 4f;
             float wx = at.X + bx * cs + bz * sn, wz = at.Z - bx * sn + bz * cs;
             float gy = MapImport.HeightAt(wx, wz) - at.Y;
             var boat = new Node3D { Name = "Boat", Position = new Vector3(bx, gy, bz), Rotation = new Vector3(0f, (float)rng.NextDouble() * 0.6f - 0.3f, 0f) };
             parent.AddChild(boat);
-            // hull, a narrower bow, and the painted gunwale: a box alone reads as a crate, not a boat
+            // a hull, not a crate: a floor, two flared sides whose tops rise toward the bow, a transom and a raked prow
+            var woodMat = new StandardMaterial3D { AlbedoColor = hull, Roughness = 0.95f };
+            var paintMat = new StandardMaterial3D { AlbedoColor = paint, Roughness = 0.9f };
             boat.AddChild(new MeshInstance3D
             {
-                Mesh = new BoxMesh { Size = new Vector3(1.5f, 0.72f, 3.8f) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = hull, Roughness = 0.95f },
-                Position = new Vector3(0f, 0.40f, -0.5f),
+                Mesh = new BoxMesh { Size = new Vector3(1.15f, 0.16f, 3.4f) },
+                MaterialOverride = woodMat,
+                Position = new Vector3(0f, 0.14f, 0f),
+            });
+            for (int sd = 0; sd < 2; sd++)
+            {
+                float sx = sd == 0 ? -1f : 1f;
+                // the side plank flares out and its top line rises toward the bow, which is the sheer
+                boat.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(0.10f, 0.62f, 3.3f) },
+                    MaterialOverride = woodMat,
+                    Position = new Vector3(sx * 0.62f, 0.44f, -0.1f),
+                    Rotation = new Vector3(0f, 0f, sx * 0.13f),
+                });
+                boat.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(0.12f, 0.13f, 3.3f) },
+                    MaterialOverride = paintMat,
+                    Position = new Vector3(sx * 0.66f, 0.76f, -0.1f),
+                    Rotation = new Vector3(0f, 0f, sx * 0.13f),
+                });
+            }
+            // transom at the stern, and a prow that rakes forward and up
+            boat.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(1.3f, 0.55f, 0.10f) },
+                MaterialOverride = woodMat,
+                Position = new Vector3(0f, 0.40f, -1.72f),
             });
             boat.AddChild(new MeshInstance3D
             {
-                Mesh = new BoxMesh { Size = new Vector3(0.95f, 0.66f, 1.3f) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = hull, Roughness = 0.95f },
-                Position = new Vector3(0f, 0.37f, 1.9f),
+                Mesh = new BoxMesh { Size = new Vector3(1.0f, 0.66f, 0.12f) },
+                MaterialOverride = woodMat,
+                Position = new Vector3(0f, 0.52f, 1.82f),
+                Rotation = new Vector3(-0.35f, 0f, 0f),
+            });
+            // a thwart across the middle and an oar lying in the boat
+            boat.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(1.2f, 0.10f, 0.30f) },
+                MaterialOverride = woodMat,
+                Position = new Vector3(0f, 0.62f, 0.1f),
             });
             boat.AddChild(new MeshInstance3D
             {
-                Mesh = new BoxMesh { Size = new Vector3(1.62f, 0.16f, 3.6f) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = paint, Roughness = 0.9f },
-                Position = new Vector3(0f, 0.76f, -0.6f),
-            });
-            boat.AddChild(new MeshInstance3D
-            {
-                Mesh = new BoxMesh { Size = new Vector3(0.10f, 0.10f, 2.6f) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.30f, 0.24f, 0.16f), Roughness = 1f },
-                Position = new Vector3(0.5f, 0.86f, 0.2f),
+                Mesh = new BoxMesh { Size = new Vector3(0.08f, 0.08f, 2.4f) },
+                MaterialOverride = woodMat,
+                Position = new Vector3(0.35f, 0.72f, 0.3f),
+                Rotation = new Vector3(0f, 0.10f, 0f),
             });
         }
         // nets drying on frames, set back from the water so they read against the boats
@@ -670,11 +703,11 @@ public static class VillageBuilder
         {
             Mesh = new BoxMesh { Size = new Vector3(jWide, 0.14f, jLen) },
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.48f, 0.38f, 0.26f), Roughness = 1f },
-            Position = new Vector3(0f, deckY, shoreZ + 1f + jLen * 0.5f),
+            Position = new Vector3(9.5f, deckY, shoreZ - 1f + jLen * 0.5f),
         });
         for (int i = 0; i < 5; i++)
         {
-            float pz = shoreZ + 2f + i * (jLen - 3f) / 4f;
+            float pz = shoreZ + i * (jLen - 3f) / 4f;
             float wx = Lx(pz), wz = Lz(pz);
             float bed = MapImport.HeightAt(wx, wz) - at.Y;
             float hgt = Mathf.Max(0.6f, deckY - bed);
@@ -683,7 +716,7 @@ public static class VillageBuilder
                 {
                     Mesh = new BoxMesh { Size = new Vector3(0.20f, hgt, 0.20f) },
                     MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.30f, 0.20f), Roughness = 1f },
-                    Position = new Vector3(px, bed + hgt * 0.5f, pz),
+                    Position = new Vector3(9.5f + px, bed + hgt * 0.5f, pz),
                 });
         }
     }
@@ -707,7 +740,7 @@ public static class VillageBuilder
         // so the fishing village's ground and lane are lifted clear of it rather than letting the dark map ground poke through
         float lift0 = fishing ? 0.95f : 0f;
         var earth = fishing ? new Color(0.46f, 0.39f, 0.29f) : new Color(0.56f, 0.49f, 0.36f);
-        Apron(root, 34f, 44f, new Color(0.52f, 0.47f, 0.34f), lift0);
+        Apron(root, fishing ? 26f : 34f, fishing ? 26f : 44f, new Color(0.52f, 0.47f, 0.34f), lift0);
         Strip(root, 0f, 0f, 6.8f, 68f, earth, false, lift0);
         if (fishing)
         {
@@ -721,12 +754,15 @@ public static class VillageBuilder
                 if (MapImport.HeightAt(at.X + z * sn0, at.Z + z * cs0) < MapImport.WaterY + 0.4f) { _shoreZ = z; break; }
             if (_shoreZ > 40f)
             {
-                float tLen = _shoreZ - 32f;
-                // the yard runs on down to the beach, so the map's own dark ground is not left showing in a band
-                Strip(root, 0f, 34f + tLen * 0.5f, 34f, tLen, new Color(0.52f, 0.47f, 0.34f), false, lift0);
-                Strip(root, 0f, 32f + tLen * 0.5f, 4.6f, tLen, earth, false, lift0);
-                Strip(root, -1.0f, 32f + tLen * 0.5f, 0.7f, tLen, rut, false, lift0 + 0.02f);
-                Strip(root, 1.0f, 32f + tLen * 0.5f, 0.7f, tLen, rut, false, lift0 + 0.02f);
+                // earth from the yard's edge down to the sand, then sand along the waterline itself
+                float sandZ = _shoreZ - 9f;
+                float tLen = Mathf.Max(4f, sandZ - 26f);
+                Strip(root, 0f, 26f + tLen * 0.5f, 4.6f, tLen, earth, false, lift0);
+                Strip(root, -1.0f, 26f + tLen * 0.5f, 0.7f, tLen, rut, false, lift0 + 0.02f);
+                Strip(root, 1.0f, 26f + tLen * 0.5f, 0.7f, tLen, rut, false, lift0 + 0.02f);
+                var sand = new Color(0.86f, 0.79f, 0.62f);
+                Strip(root, 0f, sandZ, 14f, 90f, sand, true, lift0);
+                Strip(root, 0f, sandZ - 9f, 10f, 90f, sand, true, lift0);
             }
             GD.Print($"OWSLANDMARK track label={label} shore={_shoreZ:F0}");
         }

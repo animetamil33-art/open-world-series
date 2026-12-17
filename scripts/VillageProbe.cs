@@ -28,8 +28,11 @@ public partial class VillageProbe : Node
             var basis = node.GlobalTransform.Basis;
             var fwd = basis.Z.Normalized();          // the lane runs along local +Z, the shrine is at local -Z
             // stand back down the lane so the lane, the houses both sides and the shrine fill the frame
-            var cam = Sea ? at + fwd * 66f : at + fwd * 30f;
-            var target = Sea ? at + fwd * 98f : at - fwd * 18f;
+            var right = basis.X.Normalized();
+            float shore = VillageBuilder.LastShoreZ;
+            // stand on the sand, low, with a boat and the jetty in the left third and the sea behind them
+            var cam = Sea && shore > 0f ? at + fwd * (shore - 17f) - right * 9f : at + fwd * 30f;
+            var target = Sea && shore > 0f ? at + fwd * (shore + 9f) + right * 9f : at - fwd * 18f;
             float gy = Game.PlayerNode.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight;
             Game.PlayerNode.Position = new Vector3(cam.X, gy, cam.Z);
             Game.PlayerNode.Yaw = Mathf.Atan2(-(target.X - cam.X), -(target.Z - cam.Z));

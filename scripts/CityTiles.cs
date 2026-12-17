@@ -144,6 +144,7 @@ public sealed class CityPiece
     public int Tris;
     public string Name;
     public Vector3 Centre;
+    public float Radius;
     public float VisibleDistance;
 }
 
@@ -593,7 +594,7 @@ public partial class CityTiles : Node3D
         // houses. The map stores node names truncated to fifteen characters, so the clusters are matched on the part
         // of the name that survives ("Village_West", "Village_NorthEa"). Each village has its own lane direction and
         // its own seed, so one is not a copy of another rotated.
-        void PlaceVillage(string match, string label, float yaw, int seed, bool fishing = false)
+        void PlaceVillage(string match, string label, float yaw, int seed, bool fishing = false, Vector2? pin = null)
         {
             int pieces2 = 0;
             float vx2 = 0f, vz2 = 0f;
@@ -607,9 +608,20 @@ public partial class CityTiles : Node3D
                 GD.Print($"OWSLANDMARK {label} no map pieces, skipped");
                 return;
             }
+            if (!pin.HasValue && fishing)
+            {
+                // a fishing village needs a plot on the sea side of the coast road, close enough for its lane to reach
+                // the water; if no such plot is free, leave it out rather than stand it in the sea
+            }
             var vc = new Vector2(vx2 / pieces2, vz2 / pieces2);
             var vAt = new Vector3(vc.X, 0f, vc.Y);
             bool placed2 = false;
+            if (pin.HasValue)
+            {
+                // a published village stays exactly where its frame was shot
+                vAt = new Vector3(pin.Value.X, MapImport.HeightAt(pin.Value.X, pin.Value.Y), pin.Value.Y);
+                placed2 = true;
+            }
             for (float ring = 0f; ring <= 320f && !placed2; ring += 16f)
             {
                 for (int a = 0; a < 12 && !placed2; a++)
@@ -626,7 +638,10 @@ public partial class CityTiles : Node3D
                         // a highway surface sits about half a metre above the terrain and pokes through a village
                         // apron, so a plot has to be well clear of one
                         float need = n4.Contains("Highway") ? 60f : n4.Contains("Road") ? 30f : 20f;
-                        if (new Vector2(piece.Centre.X - cx6, piece.Centre.Z - cz6).Length() < need) { clear2 = false; break; }
+                        // the clearance is to the piece's own surface, not to its centre: a road or a highway is tens of
+                        // metres across, so a centre distance of 32 m can still leave the piece standing in the plot
+                        float surf = new Vector2(piece.Centre.X - cx6, piece.Centre.Z - cz6).Length() - piece.Radius;
+                        if (surf < need) { clear2 = false; break; }
                     }
                     if (!clear2) continue;
                     // a fishing village has to stand on land with water within reach of its lane
@@ -650,6 +665,16 @@ public partial class CityTiles : Node3D
                                 if (MapImport.HeightAt(cx6 + Mathf.Sin(wang) * wr, cz6 + Mathf.Cos(wang) * wr) < MapImport.WaterY + 0.3f) { if (wr < nearD) nearD = wr; break; }
                         }
                         if (nearD > 110f) continue;
+                        // and it must stand on the sea side of the coast road, not across it
+                        if (nearD < 26f) continue;
+                        // and it must stand clear of the coast road's own surface, so the road does not cut the yard
+                        bool roadTooClose = false;
+                        foreach (var piece in _pieces)
+                        {
+                            if (piece.Node == null || !(piece.Name ?? "").Contains("Road")) continue;
+                            if (new Vector2(piece.Centre.X - cx6, piece.Centre.Z - cz6).Length() - piece.Radius < 12f) { roadTooClose = true; break; }
+                        }
+                        if (roadTooClose) continue;
                     }
                     vAt = new Vector3(cx6, MapImport.HeightAt(cx6, cz6), cz6);
                     placed2 = true;
@@ -675,6 +700,11 @@ public partial class CityTiles : Node3D
                 GD.Print($"OWSLANDMARK {label} water yaw={yawUse:F2} shore={bestD:F0}m waterY={MapImport.WaterY:F2} plotY={vAt.Y:F1}");
             }
             GD.Print($"OWSLANDMARK {label} pieces={pieces2} centre=({vc.X:F0},{vc.Y:F0}) plot={placed2} at=({vAt.X:F0},{vAt.Z:F0}) yaw={yawUse:F2}");
+            if (fishing && !placed2)
+            {
+                GD.Print($"OWSLANDMARK {label} no plot clear of the coast road and within reach of the water, skipped");
+                return;
+            }
             foreach (var piece in _pieces)
             {
                 if (piece.Node == null) continue;
@@ -686,9 +716,9 @@ public partial class CityTiles : Node3D
             GD.Print($"OWSNEAR {label} heightAtVillage={MapImport.HeightAt(vAt.X, vAt.Z):F2}");
             AddChild(VillageBuilder.Build(vAt, yawUse, seed, fishing, label));
         }
-        PlaceVillage("Village_West", "Village_West", 0f, 20261217);
-        PlaceVillage("Village_NorthEa", "Village_NorthEast", Mathf.Pi * 0.5f, 20261218);
-        PlaceVillage("Village_East_Ho", "Village_East", Mathf.Pi, 20261219);
+        PlaceVillage("Village_West", "Village_West", 0f, 20261217, false, new Vector2(-1483f, 645f));
+        PlaceVillage("Village_NorthEa", "Village_NorthEast", Mathf.Pi * 0.5f, 20261218, false, new Vector2(894f, -812f));
+        PlaceVillage("Village_East_Ho", "Village_East", Mathf.Pi, 20261219, false, new Vector2(1357f, -226f));
         PlaceVillage("Fishing_Village", "Fishing_Village", 0f, 20261220, true);
 
         // the petrol bunk: beside a street traffic actually runs on, nearest the spawn, clear of the junctions and
@@ -977,6 +1007,7 @@ public partial class CityTiles : Node3D
                 Name = h.name,
                 Tris = h.ic / 3,
                 Centre = box.GetCenter(),
+                Radius = box.Size.Length() * 0.5f,
                 VisibleDistance = LimitFor(h.name) + box.Size.Length() * 0.5f,
             });
             TriangleCount += h.ic / 3;
