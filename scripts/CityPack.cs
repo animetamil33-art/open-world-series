@@ -31,7 +31,7 @@ public static class CityPack
     }
 
     /// <summary>Street band for the review pass: the east-west street at z = 250, 130 m either side.</summary>
-    public static int Build(Node3D parent, float bandZ = 250f, float bandHalf = 130f, int maxTowers = 2)
+    public static int Build(Node3D parent, float bandZ = 0f, float bandHalf = 5000f, int maxTowers = 2)
     {
         var ps = GD.Load<PackedScene>("res://assets/pack/building_pack.glb");
         if (ps == null) { GD.Print("OWSPACKBUILD scene missing"); return 0; }
@@ -45,7 +45,7 @@ public static class CityPack
         src.QueueFree();
         if (proto.Count == 0) { GD.Print("OWSPACKBUILD no meshes in the pack"); return 0; }
 
-        int towers = 0, placed = 0;
+        int towers = 0, placed = 0, commercials = 0, apartments = 0;
         foreach (var box in boxes)
         {
             var size = box.Max - box.Min;
@@ -55,8 +55,8 @@ public static class CityPack
 
             string pick;
             if (h >= 40f && towers < maxTowers) { pick = "Tower"; towers++; }
-            else if (w >= 25f) pick = "Commercial";
-            else if (w >= 19f) pick = "Apartment";
+            else if (w >= 25f) { pick = commercials < 8 ? "Commercial" : "Apartment"; commercials++; }
+            else if (w >= 19f) { pick = apartments < 30 ? "Apartment" : "Shop_House"; apartments++; }
             else if (w >= 12f) pick = "Shop_House";
             else if (w >= 9.5f) pick = "House_TwoFloor";
             else pick = (placed % 2 == 0) ? "House_Tiled" : "House_Brick";
