@@ -303,6 +303,8 @@ public partial class CityTiles : Node3D
         foreach (var piece in _pieces)
         {
             if (!piece.Name.StartsWith("Building") || piece.Node == null) continue;
+            // the per-frame cull loop sets Visible from the piece's own cull distance, so hiding has to go through that
+            piece.VisibleDistance = -1f;
             piece.Node.Visible = false;
             hidden++;
         }
