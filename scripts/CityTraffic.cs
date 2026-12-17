@@ -261,6 +261,7 @@ public partial class CityTraffic : Node3D
             if (art != null)
             {
                 root.AddChild(new MeshInstance3D { Mesh = art.Mesh });
+                if (car.Kind == KindRickshaw) root.AddChild(DriverFigure(index));
                 // the models are built front +Z with the wheels on y=0; the traffic code drives -Z forward and
                 // puts the root at road + RideHeight, so both are corrected from the model's own bounds
                 car.YawOffset = Mathf.Pi;
@@ -826,6 +827,63 @@ public partial class CityTraffic : Node3D
         car.Speed = startSpeed >= 0f ? startSpeed : car.Cruise;
         GD.Print($"OWSTRAFFIC staged car{index} on route{car.Route} at s={car.S:F0} aiming at a point {bestD:F0}m off the loop");
     }
+
+    /// <summary>A placeholder driver seated at the rickshaw's bars, so no auto drives itself. When he sends NPC
+    /// models with animations, set NpcScenePath and this is swapped for the real driver in the same seat.</summary>
+    public static string NpcScenePath = "";
+
+    private static Node3D DriverFigure(int index)
+    {
+        var root = new Node3D { Name = "Driver" };
+        if (!string.IsNullOrEmpty(NpcScenePath) && ResourceLoader.Exists(NpcScenePath))
+        {
+            var scene = GD.Load<PackedScene>(NpcScenePath);
+            if (scene != null)
+            {
+                var npc = scene.Instantiate<Node3D>();
+                npc.Name = "DriverModel";
+                npc.Position = Seat;
+                root.AddChild(npc);
+                return root;
+            }
+        }
+        var shirt = DriverShirts[Mathf.Abs(index) % DriverShirts.Length];
+        var skin = new Color(0.52f, 0.36f, 0.24f);
+        var cloth = new StandardMaterial3D { AlbedoColor = shirt, Roughness = 0.9f };
+        var flesh = new StandardMaterial3D { AlbedoColor = skin, Roughness = 0.8f };
+        var hair = new StandardMaterial3D { AlbedoColor = new Color(0.07f, 0.06f, 0.05f), Roughness = 1f };
+        void Part(StandardMaterial3D mat, Vector3 size, Vector3 at, Vector3? rot = null)
+        {
+            var mi = new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = size },
+                MaterialOverride = mat,
+                Position = Seat + at,
+            };
+            if (rot.HasValue) mi.Rotation = rot.Value;
+            root.AddChild(mi);
+        }
+        // seated: hips, a leaning torso, a head with hair, two arms out to the bars and two legs forward
+        Part(cloth, new Vector3(0.34f, 0.16f, 0.26f), new Vector3(0f, 0.02f, 0f));
+        Part(cloth, new Vector3(0.38f, 0.46f, 0.24f), new Vector3(0f, 0.30f, 0.04f), new Vector3(0.18f, 0f, 0f));
+        Part(flesh, new Vector3(0.19f, 0.21f, 0.19f), new Vector3(0f, 0.63f, 0.08f));
+        Part(hair, new Vector3(0.20f, 0.09f, 0.20f), new Vector3(0f, 0.73f, 0.07f));
+        for (int sd = 0; sd < 2; sd++)
+        {
+            float sx = sd == 0 ? -0.24f : 0.24f;
+            Part(flesh, new Vector3(0.09f, 0.09f, 0.42f), new Vector3(sx, 0.40f, 0.26f), new Vector3(-0.55f, 0f, 0f));
+            Part(cloth, new Vector3(0.13f, 0.40f, 0.15f), new Vector3(sx * 0.6f, 0.05f, 0.24f), new Vector3(1.25f, 0f, 0f));
+            Part(flesh, new Vector3(0.10f, 0.36f, 0.11f), new Vector3(sx * 0.6f, -0.18f, 0.44f), new Vector3(0.25f, 0f, 0f));
+        }
+        return root;
+    }
+
+    private static readonly Vector3 Seat = new Vector3(0f, 0.42f, -0.18f);
+    private static readonly Color[] DriverShirts =
+    {
+        new(0.72f, 0.26f, 0.22f), new(0.24f, 0.36f, 0.55f), new(0.85f, 0.78f, 0.62f),
+        new(0.30f, 0.45f, 0.32f), new(0.62f, 0.50f, 0.30f),
+    };
 }
 
 /// <summary>--owstrafficshot: stand on the pavement, photograph a car going past, then stand in the road and
@@ -914,4 +972,5 @@ public partial class CityTrafficShot : Node
         }
         if (_frames > 430) GetTree().Quit();
     }
+
 }
