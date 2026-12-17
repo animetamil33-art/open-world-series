@@ -196,13 +196,14 @@ public partial class CityTraffic : Node3D
     {
         if (_routes.Count == 0) return;
         // his street: autos are the common vehicle, a couple of cars, a couple of cycles at the edge
-        const int cars = 20;
+        const int cars = 60;
         for (int c = 0; c < cars; c++)
         {
             int r = c % _routes.Count;
             var route = _routes[r];
             // spread the cars round their loop so they do not start in a queue
-            float s = route.Len * ((c / _routes.Count) + 0.15f * ((c * 7) % 5) / 5f);
+            // spread right round the loop, so the street he looks down has traffic on it rather than a queue at one corner
+            float s = route.Len * Mathf.PosMod(c * 0.37f, 1f);
             int kind = c % 7 == 5 ? KindCar : c % 7 == 6 ? KindBike : KindRickshaw;
             float cruise = kind == KindBike ? 4.2f : kind == KindRickshaw ? 7.6f + 0.4f * ((c * 3) % 4) : 9.2f + 0.6f * ((c * 3) % 4);
             var car = new Car
