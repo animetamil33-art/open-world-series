@@ -158,10 +158,16 @@ public partial class CityTiles : Node3D
 
     private static float LimitFor(string node)
     {
-        if (node == "Trees") return 320f;
+        if (node == "Trees" || node == "Tree") return 320f;
         if (node == "Bushes_Rocks") return 280f;
         if (node == "Terrain") return 900f;
-        if (node == "Water") return 2400f;
+        if (node == "Water" || node == "Sea") return 3000f;
+        // the newer map's own names: its buildings have to be visible from far enough away to read as a city, and its
+        // streets, villages and highways carry the shape of the world
+        if (node.StartsWith("Building")) return 900f;
+        if (node.StartsWith("City_Street") || node.StartsWith("Stall") || node.StartsWith("Village")) return 800f;
+        if (node.StartsWith("Highway") || node.StartsWith("Coast") || node.StartsWith("Mountain") ||
+            node.StartsWith("Forest") || node.StartsWith("Fishing") || node.StartsWith("Market")) return 900f;
         return 620f;
     }
 
@@ -190,6 +196,14 @@ public partial class CityTiles : Node3D
         CallDeferred(nameof(LowerPavementToWalkHeight));
         CallDeferred(nameof(ReplaceTrees));
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
+        // what the cull lookup actually returns for the names this map uses, printed rather than assumed
+        var seen = new HashSet<string>();
+        foreach (var piece in _pieces)
+        {
+            if (!seen.Add(piece.Name)) continue;
+            if (seen.Count > 14) break;
+            GD.Print($"OWSCITYCULL name={piece.Name} limit={LimitFor(piece.Name):F0}m centre=({piece.Centre.X:F0},{piece.Centre.Z:F0})");
+        }
     }
 
     /// <summary>The map ships two duplicate quads 732 m on a side, one centimetre above the real street, each carrying

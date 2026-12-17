@@ -16,9 +16,9 @@ public partial class MapShotProbe : Node
         if (pl == null) { if (_f > 60) GetTree().Quit(); return; }
         if (_f == 3)
         {
-            pl.Position = new Vector3(-420f, 150f, -420f);
-            pl.Yaw = Mathf.Atan2(-0.35f, -1f);   // looking north-east across the grid
-            pl.Pitch = -0.36f;
+            pl.Position = new Vector3(0f, 240f, -300f);
+            pl.Yaw = Mathf.Pi;   // looking north up the grid, city centre within the cull range
+            pl.Pitch = -0.34f;
             pl.MoveX = 0f; pl.MoveY = 0f;
             GD.Print($"OWSMAPSHOT grid pos=({pl.Position.X:F0},{pl.Position.Y:F0},{pl.Position.Z:F0})");
         }

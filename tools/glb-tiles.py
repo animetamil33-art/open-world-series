@@ -58,6 +58,33 @@ def components(idx):
     uniq, inv = np.unique(roots, return_inverse=True)
     return inv
 
+def node_world(js):
+    """World matrix per node. This map puts a translation on every building node, so a primitive read in node-local
+    space lands at the origin: all the buildings stack in one place and the streets look empty."""
+    nodes = js['nodes']
+    def local(n):
+        if 'matrix' in n:
+            m = n['matrix']
+            return np.array([[m[c*4+r] for c in range(4)] for r in range(4)], dtype=np.float64)
+        t = n.get('translation', [0.0, 0.0, 0.0]); r = n.get('rotation', [0.0, 0.0, 0.0, 1.0]); sc = n.get('scale', [1.0, 1.0, 1.0])
+        x, y, z, w = r
+        R = np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
+                      [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
+                      [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]], dtype=np.float64)
+        M = np.eye(4); M[:3, :3] = R * np.array(sc, dtype=np.float64)[None, :]; M[:3, 3] = t
+        return M
+    world = {}
+    kids = set()
+    for n in nodes:
+        for c in n.get('children', []): kids.add(c)
+    def walk(i, parent):
+        M = parent @ local(nodes[i]); world[i] = M
+        for c in nodes[i].get('children', []): walk(c, M)
+    for i in range(len(nodes)):
+        if i not in kids: walk(i, np.eye(4))
+    return world
+
+
 def main():
     src, outdir = sys.argv[1], sys.argv[2]
     tile = float(sys.argv[3]) if len(sys.argv) > 3 else 200.0
@@ -66,13 +93,20 @@ def main():
     js, bin_ = load_glb(src)
     tiles = {}
     report = []
-    for node in js['nodes']:
+    world = node_world(js)
+    for ni, node in enumerate(js['nodes']):
         name = node.get('name', '?')
         mi = node.get('mesh')
         if mi is None: continue
         for prim in js['meshes'][mi]['primitives']:
             pos = accessor(js, bin_, prim['attributes']['POSITION']).astype(np.float64)
             nrm = accessor(js, bin_, prim['attributes']['NORMAL']).astype(np.float64)
+            M = world.get(ni)
+            if M is not None and not np.allclose(M, np.eye(4)):
+                pos = pos @ M[:3, :3].T + M[:3, 3]
+                n = nrm @ M[:3, :3].T
+                ln = np.linalg.norm(n, axis=1, keepdims=True)
+                nrm = n / np.maximum(ln, 1e-9)
             if 'COLOR_0' in prim['attributes']:
                 col = accessor(js, bin_, prim['attributes']['COLOR_0'])
             else:
