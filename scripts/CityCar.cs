@@ -14,6 +14,11 @@ public partial class CityCar : Node3D
     public bool Driving;
     /// <summary>Probe only: hold the throttle down so a frame can be taken at speed.</summary>
     public bool Autodrive;
+    /// <summary>Drive the auto instead of the car: his rickshaw model, and the camera rig dropped to a cab's height
+    /// so he sits in the auto rather than looking down on it from above the roof.</summary>
+    public bool IsAuto;
+    private float CamBack => IsAuto ? 5.4f : 6.5f;
+    private float CamUp => IsAuto ? 1.95f : 2.6f;
     private float _yaw;
     private Vector3 _pos;
     private bool _eHeld;
@@ -79,6 +84,17 @@ public partial class CityCar : Node3D
     {
         _body = new Node3D { Name = "Body" };
         AddChild(_body);
+        if (IsAuto)
+        {
+            var art = VehicleArt.Get("rickshaw");
+            if (art != null)
+            {
+                _body.AddChild(new MeshInstance3D { Mesh = art.Mesh });
+                GD.Print($"OWSCAR auto mesh tris={art.Triangles} box=({art.Box.Size.X:F2},{art.Box.Size.Y:F2},{art.Box.Size.Z:F2})m");
+                return;
+            }
+            GD.Print("OWSCAR auto model did not load, building the car instead");
+        }
         var bodyColour = new Color("8c2f2f");
         var paint = new StandardMaterial3D { AlbedoColor = bodyColour, Roughness = 0.45f, Metallic = 0.25f };
         var cabinMat = new StandardMaterial3D { AlbedoColor = bodyColour.Lerp(new Color("25323d"), 0.9f), Roughness = 0.25f, Metallic = 0.15f };
@@ -228,7 +244,7 @@ public partial class CityCar : Node3D
 
         // the game's third-person rig sits a few metres behind the player node, so putting the node behind
         // the car is what makes the camera sit behind the car rather than on its roof
-        Game.PlayerNode.Position = _pos - fwd * 6.5f + new Vector3(0f, 2.6f, 0f);
+        Game.PlayerNode.Position = _pos - fwd * CamBack + new Vector3(0f, CamUp, 0f);
         Game.PlayerNode.Yaw = _yaw;
     }
 

@@ -295,6 +295,7 @@ public partial class Main : Node3D
         WireUi();
         if (CityWorld.Active && State == GameState.Menu) SetState(GameState.Game);
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarshot") >= 0) AddChild(new CityCarShot { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsauto") >= 0) { var ac = GetNodeOrNull<CityCar>("CityCar"); if (ac != null) { ac.IsAuto = true; ac.Autodrive = true; } }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarlife") >= 0) AddChild(new CityCarLife { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstrafficshot") >= 0) AddChild(new CityTrafficShot { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspeopleshot") >= 0) AddChild(new CityPeopleShot { Game = this });
