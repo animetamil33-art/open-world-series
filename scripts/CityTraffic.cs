@@ -125,6 +125,52 @@ public partial class CityTraffic : Node3D
         }
     }
 
+    private bool _gridRoutes;
+
+    /// <summary>The new map names its streets on a 120 m grid, so the loops come from the grid itself instead of an
+    /// offline trace of the old map's roads: one loop round each block, corners pulled inside the junction so the
+    /// turn happens in the crossing rather than on the corner.</summary>
+    private void BuildGridRoutes()
+    {
+        var nx = StreetBuilder.NsX;
+        var ez = StreetBuilder.EwZ;
+        float pull = StreetBuilder.RoadHalf * 0.6f;
+        for (int i = 0; i + 1 < nx.Length; i++)
+        {
+            for (int j = 0; j + 1 < ez.Length; j++)
+            {
+                float x0 = nx[i] + pull, x1 = nx[i + 1] - pull;
+                float z0 = ez[j] + pull, z1 = ez[j + 1] - pull;
+                var pts = new List<Vector2>();
+                AddRun(pts, new Vector2(x0, z0), new Vector2(x1, z0));
+                AddRun(pts, new Vector2(x1, z0), new Vector2(x1, z1));
+                AddRun(pts, new Vector2(x1, z1), new Vector2(x0, z1));
+                AddRun(pts, new Vector2(x0, z1), new Vector2(x0, z0));
+                if (pts.Count < 8) continue;
+                var arr = pts.ToArray();
+                var cum = new float[arr.Length];
+                float total = 0f;
+                for (int k = 1; k < arr.Length; k++) { total += arr[k].DistanceTo(arr[k - 1]); cum[k] = total; }
+                if (total < 40f) continue;
+                _routes.Add(new Route { P = arr, Cum = cum, Len = total });
+                RouteMetres += total;
+            }
+        }
+        GD.Print($"OWSTRAFFICGRID blocks={_routes.Count} metres={RouteMetres:F0}");
+    }
+
+    private static void AddRun(List<Vector2> pts, Vector2 a, Vector2 b)
+    {
+        float len = a.DistanceTo(b);
+        int steps = Mathf.Max(1, Mathf.CeilToInt(len / 4f));
+        for (int k = 0; k <= steps; k++)
+        {
+            var p = a.Lerp(b, (float)k / steps);
+            if (pts.Count > 0 && pts[^1].DistanceTo(p) < 0.01f) continue;
+            pts.Add(p);
+        }
+    }
+
     private Vector2 Sample(Route r, float s, out Vector2 dir)
     {
         s = Mathf.PosMod(s, r.Len);
@@ -273,6 +319,14 @@ public partial class CityTraffic : Node3D
 
     public override void _Process(double delta)
     {
+        // the street grid exists only once the city has built it, so the loops are made here rather than in _Ready
+        if (!_gridRoutes && _routes.Count == 0 && StreetBuilder.Active)
+        {
+            _gridRoutes = true;
+            BuildGridRoutes();
+            SpawnCars();
+            GD.Print($"OWSTRAFFICGRID spawned={_cars.Count}");
+        }
         if (_cars.Count == 0) return;
         float dt = Mathf.Min((float)delta, 0.1f);
         var player = PlayerPoint();
@@ -464,7 +518,7 @@ public partial class CityTraffic : Node3D
             }
             else OnRoadFrames++;
             if (car.Body != null && !car.Body.Visible) car.Body.Visible = true;
-            float y = MapImport.HeightAt(lane.X, lane.Y) + car.GroundOffset;
+            float y = (StreetBuilder.Active ? StreetBuilder.SurfaceY(lane.X, lane.Y) : MapImport.HeightAt(lane.X, lane.Y)) + car.GroundOffset;
             var pos = new Vector3(lane.X, y, lane.Y);
             float yaw = Mathf.Atan2(-d2.X, -d2.Y) + car.YawOffset;
             float aheadY = MapImport.HeightAt(lane.X + d2.X * 2f, lane.Y + d2.Y * 2f);
