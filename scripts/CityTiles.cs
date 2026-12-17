@@ -10,17 +10,20 @@ namespace OpenWorldSeries;
 public static class CityWorld
 {
     public static bool Active;
-    public const float WaterY = 2.0f;
-    public const float HeightMin = -31.64f;
-    public const float HeightMax = 148.32f;
-    public const float MapSpan = 2400f;
+    public const float WaterY = 0.0f;
+    public const float HeightMin = -48.38f;
+    public const float HeightMax = 342.97f;
+    public const float MapSpan = 4000f;
     public const float MetresPerPixel = 2.0f;
-    public static readonly Vector3 Spawn = new Vector3(-180.0f, 14.56f, -11.5f);
+    public static readonly Vector3 Spawn = new Vector3(0.0f, 8.60f, 250.0f);
     public const float SpawnYawDeg = 180.0f;  // down the street, which runs along Z here
     /// <summary>How far from the centre he can walk or drive: the map is 1,200 m to its edge and the stop is 20 m inside it.</summary>
-    public const float PlayLimit = 1180f;
-    public const string HeightMap = "res://assets/maps/city-surface.h16";   // 16-bit bake, unimported so it packs as-is
-    public const string TileDir = "res://assets/city/";
+    public const float PlayLimit = 1960f;
+    public const string HeightMap = "res://assets/maps/map2-surface.h16";   // 16-bit bake, unimported so it packs as-is
+    public const string TileDir = "res://assets/city2/";
+    /// <summary>World coordinate of the height field's first cell: the map is centred on the origin.</summary>
+    public const float OriginX = -2000f;
+    public const float OriginZ = -2000f;
 
     private static byte[] _wallGrid;
     private static int _wallN;
@@ -40,8 +43,8 @@ public static class CityWorld
         if (!_roadTried)
         {
             _roadTried = true;
-            var raw = FileAccess.GetFileAsBytes("res://assets/city/road_mask.bin");
-            var meta = FileAccess.GetFileAsString("res://assets/city/road_mask.json");
+            var raw = FileAccess.GetFileAsBytes("res://assets/city2/road_mask.bin");
+            var meta = FileAccess.GetFileAsString("res://assets/city2/road_mask.json");
             if (raw != null && raw.Length > 0 && !string.IsNullOrEmpty(meta))
             {
                 var m = Json.ParseString(meta).AsGodotDictionary();
@@ -111,8 +114,8 @@ public static class CityWorld
     {
         if (_wallGrid == null)
         {
-            var meta = FileAccess.GetFileAsString("res://assets/city/buildings_grid.json");
-            var raw = FileAccess.GetFileAsBytes("res://assets/city/buildings_grid.bin");
+            var meta = FileAccess.GetFileAsString("res://assets/city2/buildings_grid.json");
+            var raw = FileAccess.GetFileAsBytes("res://assets/city2/buildings_grid.bin");
             if (string.IsNullOrEmpty(meta) || raw == null || raw.Length == 0) return false;
             var m = Json.ParseString(meta).AsGodotDictionary();
             _wallN = (int)m["n"].AsDouble();
@@ -284,6 +287,8 @@ public partial class CityTiles : Node3D
         {
             if (piece.Node == null || piece.Node.Mesh == null) continue;
             var ab = piece.Node.GlobalTransform * piece.Node.GetAabb();
+            // the sea is a single 4 km quad at water level and must stay; only the flat duplicate floor quads go
+            if (piece.Name == "Sea" || piece.Name.StartsWith("Sea")) continue;
             if (ab.Size.X < 700f || ab.Size.Z < 700f) continue;
             piece.Node.Visible = false;
             hidden++;
@@ -825,8 +830,8 @@ public partial class CityTiles : Node3D
     public static ImageTexture FacadeMask()
     {
         if (_facadeMask != null) return _facadeMask;
-        var raw = FileAccess.GetFileAsBytes("res://assets/city/facade_mask.bin");
-        var meta = FileAccess.GetFileAsString("res://assets/city/facade_mask.json");
+        var raw = FileAccess.GetFileAsBytes("res://assets/city2/facade_mask.bin");
+        var meta = FileAccess.GetFileAsString("res://assets/city2/facade_mask.json");
         if (raw == null || raw.Length == 0) { GD.Print("OWSWALL no facade mask"); return null; }
         var m = Json.ParseString(meta).AsGodotDictionary();
         int n = (int)m["n"].AsDouble();
@@ -1124,7 +1129,7 @@ public partial class CityCarShot : Node
             WorldSeedManager.SetWorld(7, 14);
             // the city map is the one that must be active: an older world entry can load another map first
             MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
-                          CityWorld.WaterY, -1200f, -1200f);
+                          CityWorld.WaterY, CityWorld.OriginX, CityWorld.OriginZ);
             Game.DropSpawnCover();
             _car = Game.GetNodeOrNull<CityCar>("CityCar");
             if (_car != null)
@@ -1167,7 +1172,7 @@ public partial class CityCarLife : Node
             Game.SetState(OpenWorldSeries.GameState.Game);
             WorldSeedManager.SetWorld(7, 14);
             MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
-                          CityWorld.WaterY, -1200f, -1200f);
+                          CityWorld.WaterY, CityWorld.OriginX, CityWorld.OriginZ);
             Game.DropSpawnCover();
             _car = Game.GetNodeOrNull<CityCar>("CityCar");
             if (_car != null) { _car.SnapToSurface(); _car.Enter(); _car.Autodrive = true; }

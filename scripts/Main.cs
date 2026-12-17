@@ -127,7 +127,7 @@ public partial class Main : Node3D
         {
             CityWorld.Active = true;
             MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
-                          CityWorld.WaterY, -1200f, -1200f);
+                          CityWorld.WaterY, CityWorld.OriginX, CityWorld.OriginZ);
         }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmapcheck") >= 0) { MapImportCheck.Run(); GetTree().Quit(); return; }
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslabels") >= 0) { MapLabels.Run(); GetTree().Quit(); return; }
@@ -194,7 +194,7 @@ public partial class Main : Node3D
         {
             CityWorld.Active = true;
             MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
-                          CityWorld.WaterY, -1200f, -1200f);
+                          CityWorld.WaterY, CityWorld.OriginX, CityWorld.OriginZ);
             _world = new WorldStore.WorldEntry
             {
                 id = "probe-city", name = "city", seed = 7, generator = 14, mode = "creative",
@@ -310,6 +310,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspave") >= 0) AddChild(new GroundSurfProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsfloor") >= 0) AddChild(new FloorProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopwalk") >= 0) AddChild(new ShopWalkProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnewmap") >= 0) AddChild(new MapShotProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswallmat") >= 0) AddChild(new WallMatProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owswalk") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslope") >= 0) AddChild(new WalkProbe { Game = this });
         if(System.Array.IndexOf(OS.GetCmdlineUserArgs(),"--owsbushcheck")>=0){GetTree().Quit(VegetationGenerator.CheckMeshGeometry()?0:1);return;}

@@ -78,8 +78,8 @@ public partial class CityTraffic : Node3D
 
     private void LoadWalls()
     {
-        var meta = FileAccess.GetFileAsString("res://assets/city/buildings_grid.json");
-        var raw = FileAccess.GetFileAsBytes("res://assets/city/buildings_grid.bin");
+        var meta = FileAccess.GetFileAsString("res://assets/city2/buildings_grid.json");
+        var raw = FileAccess.GetFileAsBytes("res://assets/city2/buildings_grid.bin");
         if (string.IsNullOrEmpty(meta) || raw == null || raw.Length == 0) return;
         var m = Json.ParseString(meta).AsGodotDictionary();
         _gridN = (int)m["n"].AsDouble();
@@ -99,7 +99,7 @@ public partial class CityTraffic : Node3D
 
     private void LoadRoutes()
     {
-        var text = FileAccess.GetFileAsString("res://assets/city/traffic.json");
+        var text = FileAccess.GetFileAsString("res://assets/city2/traffic.json");
         if (string.IsNullOrEmpty(text)) { GD.Print("OWSTRAFFIC no traffic.json"); return; }
         var json = Json.ParseString(text).AsGodotDictionary();
         foreach (var r in json["routes"].AsGodotArray())
@@ -772,7 +772,7 @@ public partial class CityTrafficShot : Node
             Game.SetState(OpenWorldSeries.GameState.Game);
             WorldSeedManager.SetWorld(7, 14);
             MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
-                          CityWorld.WaterY, -1200f, -1200f);
+                          CityWorld.WaterY, CityWorld.OriginX, CityWorld.OriginZ);
             Game.DropSpawnCover();
             _car = Game.GetNodeOrNull<CityCar>("CityCar");
             _traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");

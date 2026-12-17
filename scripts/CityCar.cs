@@ -43,7 +43,7 @@ public partial class CityCar : Node3D
 
     private void LoadBoxes()
     {
-        var text = FileAccess.GetFileAsString("res://assets/city/buildings.json");
+        var text = FileAccess.GetFileAsString("res://assets/city2/buildings.json");
         if (string.IsNullOrEmpty(text)) { GD.Print("OWSCAR no building boxes"); return; }
         var json = Json.ParseString(text).AsGodotDictionary();
         foreach (var b in json["boxes"].AsGodotArray())
@@ -54,8 +54,8 @@ public partial class CityCar : Node3D
             _boxes.Add((new Vector3((float)mn[0].AsDouble(), (float)mn[1].AsDouble(), (float)mn[2].AsDouble()),
                         new Vector3((float)mx[0].AsDouble(), (float)mx[1].AsDouble(), (float)mx[2].AsDouble())));
         }
-        var meta = FileAccess.GetFileAsString("res://assets/city/buildings_grid.json");
-        var raw = FileAccess.GetFileAsBytes("res://assets/city/buildings_grid.bin");
+        var meta = FileAccess.GetFileAsString("res://assets/city2/buildings_grid.json");
+        var raw = FileAccess.GetFileAsBytes("res://assets/city2/buildings_grid.bin");
         if (!string.IsNullOrEmpty(meta) && raw != null && raw.Length > 0)
         {
             var m = Json.ParseString(meta).AsGodotDictionary();

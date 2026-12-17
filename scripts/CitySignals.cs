@@ -43,7 +43,7 @@ public partial class CitySignals : Node3D
 
     private void LoadRoutePoints()
     {
-        var text = FileAccess.GetFileAsString("res://assets/city/traffic.json");
+        var text = FileAccess.GetFileAsString("res://assets/city2/traffic.json");
         if (string.IsNullOrEmpty(text)) return;
         var json = Json.ParseString(text).AsGodotDictionary();
         foreach (var r in json["routes"].AsGodotArray())
@@ -67,7 +67,7 @@ public partial class CitySignals : Node3D
     private void BuildSignals()
     {
         LoadRoutePoints();
-        var text = FileAccess.GetFileAsString("res://assets/city/people.json");
+        var text = FileAccess.GetFileAsString("res://assets/city2/people.json");
         if (string.IsNullOrEmpty(text)) return;
         var json = Json.ParseString(text).AsGodotDictionary();
         var paths = json["paths"].AsGodotArray();

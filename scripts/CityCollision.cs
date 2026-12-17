@@ -60,7 +60,7 @@ public partial class CityCollision : Node3D
 
     private void BuildBuildings()
     {
-        var text = FileAccess.GetFileAsString("res://assets/city/buildings.json");
+        var text = FileAccess.GetFileAsString("res://assets/city2/buildings.json");
         if (string.IsNullOrEmpty(text)) { GD.Print("OWSCOLLISION no building boxes"); return; }
         var json = Json.ParseString(text).AsGodotDictionary();
         foreach (var b in json["boxes"].AsGodotArray())

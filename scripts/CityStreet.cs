@@ -50,8 +50,8 @@ public partial class CityStreet : Node3D
 
     private void LoadWalls()
     {
-        var meta = FileAccess.GetFileAsString("res://assets/city/buildings_grid.json");
-        var raw = FileAccess.GetFileAsBytes("res://assets/city/buildings_grid.bin");
+        var meta = FileAccess.GetFileAsString("res://assets/city2/buildings_grid.json");
+        var raw = FileAccess.GetFileAsBytes("res://assets/city2/buildings_grid.bin");
         if (string.IsNullOrEmpty(meta) || raw == null || raw.Length == 0) return;
         var m = Json.ParseString(meta).AsGodotDictionary();
         _gridN = (int)m["n"].AsDouble();
@@ -62,7 +62,7 @@ public partial class CityStreet : Node3D
 
     private void LoadWalks()
     {
-        var text = FileAccess.GetFileAsString("res://assets/city/people.json");
+        var text = FileAccess.GetFileAsString("res://assets/city2/people.json");
         if (string.IsNullOrEmpty(text)) return;
         var json = Json.ParseString(text).AsGodotDictionary();
         foreach (var w in json["paths"].AsGodotArray())

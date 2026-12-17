@@ -206,7 +206,7 @@ public partial class CityPeople : Node3D
 
     private void LoadWalks()
     {
-        var text = FileAccess.GetFileAsString("res://assets/city/people.json");
+        var text = FileAccess.GetFileAsString("res://assets/city2/people.json");
         if (string.IsNullOrEmpty(text)) { GD.Print("OWSPEOPLE no people.json"); return; }
         var json = Json.ParseString(text).AsGodotDictionary();
         foreach (var w in json["paths"].AsGodotArray())
@@ -458,7 +458,7 @@ public partial class CityPeopleShot : Node
             Game.SetState(OpenWorldSeries.GameState.Game);
             WorldSeedManager.SetWorld(7, 14);
             MapImport.Set(CityWorld.HeightMap, CityWorld.MetresPerPixel, CityWorld.HeightMin, CityWorld.HeightMax,
-                          CityWorld.WaterY, -1200f, -1200f);
+                          CityWorld.WaterY, CityWorld.OriginX, CityWorld.OriginZ);
             Game.DropSpawnCover();
             _people = Game.GetNodeOrNull<CityPeople>("CityPeople");
             _traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");

@@ -29,7 +29,7 @@ public partial class CityBikes : Node3D
 
     private void LoadWalks()
     {
-        var text = FileAccess.GetFileAsString("res://assets/city/people.json");
+        var text = FileAccess.GetFileAsString("res://assets/city2/people.json");
         if (string.IsNullOrEmpty(text)) return;
         var json = Json.ParseString(text).AsGodotDictionary();
         foreach (var w in json["paths"].AsGodotArray())

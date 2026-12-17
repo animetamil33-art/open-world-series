@@ -76,8 +76,12 @@ def main():
             if 'COLOR_0' in prim['attributes']:
                 col = accessor(js, bin_, prim['attributes']['COLOR_0'])
             else:
-                # the newer map carries flat material colour instead of vertex colour on some primitives
-                col = np.full((len(pos), 4), 255, np.uint8)
+                # this map carries its colour in the glTF material rather than in vertex colour, so the material's
+                # base colour is baked into the vertex colour. glTF gives it linear, the tile wants display values.
+                m = js['materials'][prim.get('material', 0)] if js.get('materials') else {}
+                f = m.get('pbrMetallicRoughness', {}).get('baseColorFactor', [1.0, 1.0, 1.0, 1.0])
+                srgb = [min(1.0, max(0.0, c)) ** (1.0 / 2.2) * 255.0 for c in f[:3]]
+                col = np.tile(np.array(srgb + [255.0], dtype=np.uint8), (len(pos), 1))
             if 'indices' in prim:
                 idx = accessor(js, bin_, prim['indices']).astype(np.int64).reshape(-1)
             else:
@@ -116,6 +120,24 @@ def main():
                     'idx': remap[sub].astype(np.uint32), 'tris': len(chunk)})
                 report.append((name, len(chunk)))
     manifest = []; total_bytes = 0
+    # One drawable per material per tile instead of one per source node: this map has 4,848 nodes, which as separate
+    # meshes made 40,454 drawables and a two-minute load. Material is what the shader needs; node identity is not.
+    for key in list(tiles.keys()):
+        bymat = {}
+        for sub in tiles[key]:
+            m = bymat.get(sub['mat'])
+            if m is None:
+                bymat[sub['mat']] = dict(sub)
+                continue
+            off = len(m['pos'])
+            m['pos'] = np.concatenate([m['pos'], sub['pos']])
+            m['nrm'] = np.concatenate([m['nrm'], sub['nrm']])
+            m['col'] = np.concatenate([m['col'], sub['col']])
+            m['idx'] = np.concatenate([m['idx'], sub['idx'] + off])
+            m['tris'] += sub['tris']
+            if sub['node'].startswith(('Terrain', 'Sea', 'Tree', 'City_Street', 'Building')):
+                m['node'] = sub['node'].split('_')[0] if not sub['node'].startswith('City_Street') else 'City_Street'
+        tiles[key] = list(bymat.values())
     for (kx, kz), subs in sorted(tiles.items()):
         allp = np.concatenate([s['pos'] for s in subs])
         lo = allp.min(axis=0); hi = allp.max(axis=0)
