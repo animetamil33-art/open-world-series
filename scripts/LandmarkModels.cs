@@ -58,31 +58,71 @@ public static class LandmarkModels
     {
         LoadTextures();
         var root = new Node3D { Name = "Temple", Position = at, Rotation = new Vector3(0f, yaw, 0f) };
+        var stone = new Color(1f, 0.95f, 0.86f);
+        var stoneWarm = new Color(0.98f, 0.90f, 0.78f);
+        var trim = new Color(0.86f, 0.78f, 0.68f);
+        var dark = new Color(0.09f, 0.07f, 0.06f);
         // the compound floor: paving under the whole plot, so the temple does not stand on bare ground
         Flat(root, new Vector3(17f, 0.16f, 17f), new Vector3(0f, -0.02f, 0f), new Color(0.60f, 0.585f, 0.55f));
+        // plinth, with a moulding band along the top of it
         Box(root, new Vector3(14f, 1.1f, 14f), new Vector3(0f, 0.14f, 0f), _brick, new Color(0.95f, 0.9f, 0.85f));
-        Box(root, new Vector3(9f, 4.4f, 9f), new Vector3(0f, 1.24f, 0f), _cream, new Color(1f, 0.96f, 0.88f));
-        // the doorway, dark and recessed into the front face
-        Flat(root, new Vector3(2.4f, 3.1f, 0.35f), new Vector3(0f, 1.3f, 4.55f), new Color(0.09f, 0.07f, 0.06f));
-        // five tiers, each smaller than the one below, which is what makes a gopuram read
-        float y = 5.65f;
+        Box(root, new Vector3(14.4f, 0.22f, 14.4f), new Vector3(0f, 1.24f, 0f), _brick, trim);
+        // the sanctum, with pilasters round it and a niche on each face
+        float sy = 1.46f, sw = 9f, sh = 4.2f;
+        Box(root, new Vector3(sw, sh, sw), new Vector3(0f, sy, 0f), _cream, stone);
+        Pilasters(root, sy, sw, sh, 1.15f, 0.26f, 0.16f, trim, false);
+        // the doorway on the front face: jambs, a lintel, a threshold, two leaves and a dark recess
+        Flat(root, new Vector3(2.5f, 3.2f, 0.30f), new Vector3(0f, sy, sw * 0.5f + 0.02f), dark);
+        for (int j = 0; j < 2; j++)
+            Flat(root, new Vector3(0.38f, 3.5f, 0.30f), new Vector3(j == 0 ? -1.42f : 1.42f, sy, sw * 0.5f + 0.08f), trim);
+        Flat(root, new Vector3(3.3f, 0.42f, 0.32f), new Vector3(0f, sy + 3.5f, sw * 0.5f + 0.08f), trim);
+        Flat(root, new Vector3(3.4f, 0.18f, 0.90f), new Vector3(0f, sy - 0.02f, sw * 0.5f + 0.42f), new Color(0.72f, 0.70f, 0.66f));
+        Flat(root, new Vector3(1.0f, 2.6f, 0.10f), new Vector3(-0.56f, sy, sw * 0.5f + 0.16f), new Color(0.34f, 0.20f, 0.10f));
+        Flat(root, new Vector3(1.0f, 2.6f, 0.10f), new Vector3(0.56f, sy, sw * 0.5f + 0.16f), new Color(0.34f, 0.20f, 0.10f));
+        // a lamp stand either side of the door
+        for (int l = 0; l < 2; l++)
+        {
+            float lx = l == 0 ? -2.5f : 2.5f;
+            Flat(root, new Vector3(0.14f, 1.5f, 0.14f), new Vector3(lx, sy, sw * 0.5f + 0.6f), new Color(0.30f, 0.30f, 0.32f));
+            Flat(root, new Vector3(0.42f, 0.18f, 0.42f), new Vector3(lx, sy + 1.5f, sw * 0.5f + 0.6f), new Color(0.80f, 0.60f, 0.20f));
+        }
+        // five tiers, each smaller than the one below, which is what makes a gopuram read.
+        // Every tier carries pilaster relief on all four faces and a niche in the middle of each face.
+        float y = sy + sh;
         float w = 8.4f;
         for (int t = 0; t < 5; t++)
         {
-            Box(root, new Vector3(w, 2.3f, w), new Vector3(0f, y, 0f), _cream, new Color(1f, 0.93f, 0.8f));
+            Box(root, new Vector3(w, 2.3f, w), new Vector3(0f, y, 0f), _cream, stoneWarm);
+            Pilasters(root, y, w, 2.3f, 0.92f, 0.30f, 0.20f, trim, true);
             // the lip of each tier, standing proud of the one above it
             Box(root, new Vector3(w + 0.7f, 0.35f, w + 0.7f), new Vector3(0f, y + 2.3f, 0f), _brick, new Color(0.9f, 0.82f, 0.74f));
             y += 2.65f;
             w -= 1.25f;
         }
-        // the barrel roof and the kalasam finial
-        Box(root, new Vector3(w + 0.4f, 1.6f, w - 0.4f), new Vector3(0f, y, 0f), _brick, new Color(0.88f, 0.8f, 0.72f));
-        var finial = new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.9f, Height = 2.2f, RadialSegments = 10, Rings = 3 };
+        // the barrel roof, then the kalasam: pot, neck, three rings and a spire
+        Box(root, new Vector3(w + 0.4f, 1.5f, w - 0.4f), new Vector3(0f, y, 0f), _brick, new Color(0.88f, 0.8f, 0.72f));
+        float ky = y + 1.5f;
+        var gold = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.70f, 0.24f), Metallic = 0.8f, Roughness = 0.3f };
         root.AddChild(new MeshInstance3D
         {
-            Mesh = finial,
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.85f, 0.68f, 0.25f), Metallic = 0.75f, Roughness = 0.35f },
-            Position = new Vector3(0f, y + 1.6f + 1.1f, 0f),
+            Mesh = new SphereMesh { Radius = 0.52f, Height = 0.92f, RadialSegments = 12, Rings = 6 },
+            MaterialOverride = gold, Position = new Vector3(0f, ky + 0.42f, 0f),
+        });
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 0.20f, BottomRadius = 0.20f, Height = 0.34f, RadialSegments = 10 },
+            MaterialOverride = gold, Position = new Vector3(0f, ky + 1.02f, 0f),
+        });
+        for (int r = 0; r < 3; r++)
+            root.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = 0.34f - r * 0.06f, BottomRadius = 0.34f - r * 0.06f, Height = 0.10f, RadialSegments = 10 },
+                MaterialOverride = gold, Position = new Vector3(0f, ky + 1.24f + r * 0.24f, 0f),
+            });
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new CylinderMesh { TopRadius = 0.04f, BottomRadius = 0.26f, Height = 1.30f, RadialSegments = 10 },
+            MaterialOverride = gold, Position = new Vector3(0f, ky + 1.95f, 0f),
         });
         // a low wall round the compound, so it sits in a plot rather than on bare ground
         Box(root, new Vector3(14f, 1.0f, 0.5f), new Vector3(0f, 0.14f, -6.8f), _brick, new Color(0.9f, 0.84f, 0.76f));
@@ -90,6 +130,36 @@ public static class LandmarkModels
         Box(root, new Vector3(0.5f, 1.0f, 13.6f), new Vector3(6.8f, 0.14f, 0f), _brick, new Color(0.9f, 0.84f, 0.76f));
         GD.Print($"OWSLANDMARK temple at=({at.X:F1},{at.Y:F1},{at.Z:F1}) yaw={yaw:F2}");
         return root;
+    }
+
+    /// <summary>Vertical ribs standing proud of a square block's four faces, evenly spaced, with a recessed niche in
+    /// the middle of each face. This is what stops a gopuram tier reading as a plain stepped box.</summary>
+    private static void Pilasters(Node3D root, float y, float w, float h, float step, float ribW, float ribD, Color colour,
+        bool niche)
+    {
+        float half = w * 0.5f;
+        int n = Mathf.Max(2, Mathf.FloorToInt((w - 0.6f) / step));
+        for (int i = 0; i <= n; i++)
+        {
+            float p = -half + 0.3f + i * ((w - 0.6f) / n);
+            for (int side = 0; side < 4; side++)
+            {
+                bool alongZ = side < 2;
+                float sign = side % 2 == 0 ? 1f : -1f;
+                var at = alongZ ? new Vector3(p, y, sign * (half + ribD * 0.5f)) : new Vector3(sign * (half + ribD * 0.5f), y, p);
+                var size = alongZ ? new Vector3(ribW, h, ribD) : new Vector3(ribD, h, ribW);
+                Flat(root, size, at, colour);
+            }
+        }
+        if (!niche) return;
+        for (int side = 0; side < 4; side++)
+        {
+            bool alongZ = side < 2;
+            float sign = side % 2 == 0 ? 1f : -1f;
+            var at = alongZ ? new Vector3(0f, y + h * 0.30f, sign * (half + 0.05f)) : new Vector3(sign * (half + 0.05f), y + h * 0.30f, 0f);
+            var size = alongZ ? new Vector3(0.86f, h * 0.52f, 0.12f) : new Vector3(0.12f, h * 0.52f, 0.86f);
+            Flat(root, size, at, new Color(0.55f, 0.44f, 0.34f));
+        }
     }
 
     /// <summary>A tea shop: one small room, an open front with a counter, a projecting awning and a signboard.</summary>

@@ -507,14 +507,14 @@ public partial class CityTiles : Node3D
         float tx = market.X, tz = market.Z;
         float yaw = 0f;
         bool plot = false;
-        for (float ring = 0f; ring <= 120f && !plot; ring += 12f)
+        for (float ring = 0f; ring <= 220f && !plot; ring += 10f)
         {
             for (int a = 0; a < 16 && !plot; a++)
             {
                 float ang = a * Mathf.Pi / 8f;
                 float cx2 = market.X + Mathf.Cos(ang) * ring;
                 float cz2 = market.Z + Mathf.Sin(ang) * ring;
-                if (ClearPlot(cx2, cz2, 13f))
+                if (ClearPlot(cx2, cz2, 13f) && StallClear(cx2, cz2, 19f))
                 {
                     tx = cx2; tz = cz2; plot = true;
                     float nearNs2 = StreetBuilder.NsX[0];
@@ -597,6 +597,20 @@ public partial class CityTiles : Node3D
 
     /// <summary>Is a square of ground round this point free of buildings, off the carriageway and clear of stalls?
     /// Used to give a landmark a plot instead of standing it inside whatever is already there.</summary>
+    /// <summary>True when nothing but ground and paving is within <paramref name="r"/> metres: the market's stall rows
+    /// count as obstacles, so the temple does not end up wedged between snack stalls with a canopy across the view.</summary>
+    private bool StallClear(float x, float z, float r)
+    {
+        foreach (var piece in _pieces)
+        {
+            if (piece.Node == null) continue;
+            var n = piece.Name ?? "";
+            if (n.Contains("Paving") || n.Contains("Road") || n.Contains("Terrain") || n.Contains("Ground")) continue;
+            if (new Vector2(piece.Centre.X - x, piece.Centre.Z - z).Length() < r) return false;
+        }
+        return true;
+    }
+
     private bool ClearPlot(float x, float z, float half)
     {
         if (CityWorld.WallAt(x, z)) return false;
