@@ -195,7 +195,8 @@ public partial class CityTiles : Node3D
         CallDeferred(nameof(HideDuplicateFloorPlanes));
         CallDeferred(nameof(LowerPavementToWalkHeight));
         CallDeferred(nameof(ReplaceTrees));
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspackplace") >= 0) CallDeferred(nameof(PlacePackBuildings));
+        // the building pack is the world's buildings now: the map's own boxes are hidden and the pack stands on their footprints
+        CallDeferred(nameof(PlacePackBuildings));
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
         // what the cull lookup actually returns for the names this map uses, printed rather than assumed
         var seen = new HashSet<string>();
