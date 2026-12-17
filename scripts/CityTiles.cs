@@ -185,6 +185,7 @@ public partial class CityTiles : Node3D
         ApplyGroundMaterial(false, 0.75f, 0.55f);
         CallDeferred(nameof(HideDuplicateFloorPlanes));
         CallDeferred(nameof(LowerPavementToWalkHeight));
+        CallDeferred(nameof(ReplaceTrees));
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
     }
 
@@ -258,6 +259,22 @@ public partial class CityTiles : Node3D
             GD.Print($"OWSPAVEHEIGHT piece={piece.Name} node={piece.Node.GetPath()} vertices={moved} maxDrop={maxDrop:F2}m kerb={kerb:F2}");
         }
         GD.Print($"OWSPAVEHEIGHT lowered={lowered}");
+    }
+
+    /// <summary>The map's trees read as one dark blob each: a flat leaf card with no trunk and no shape. Hide them and
+    /// stand real trees on the trunk positions the collision already uses, so the physics does not change.</summary>
+    private void ReplaceTrees()
+    {
+        int hidden = 0;
+        foreach (var piece in _pieces)
+        {
+            if (piece.Name != "Trees" || piece.Node == null) continue;
+            piece.Node.Visible = false;
+            hidden++;
+        }
+        var trunks = TreeTrunks();
+        int built = CityTrees.Build(this, trunks);
+        GD.Print($"OWSTREES mapTreePiecesHidden={hidden} trunks={trunks.Count} built={built}");
     }
 
     private void HideDuplicateFloorPlanes()
