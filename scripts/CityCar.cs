@@ -91,10 +91,31 @@ public partial class CityCar : Node3D
             var art = VehicleArt.Get("rickshaw");
             if (art != null)
             {
-                _body.AddChild(new MeshInstance3D { Mesh = art.Mesh });
+                var autoMi = new MeshInstance3D { Mesh = art.Mesh };
+                if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoshadow") >= 0)
+                { autoMi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; GD.Print("OWSCAR auto shadow off"); }
+                _body.AddChild(autoMi);
                 // the rickshaw model faces +Z; the car drives toward -Z, so turn the whole visual body round, and the
                 // seated driver with it, or he sits facing backwards
                 _body.RotationDegrees = new Vector3(0f, 180f, 0f);
+                if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmeshdump") >= 0)
+                {
+                    int nSurf = art.Mesh.GetSurfaceCount();
+                    for (int s = 0; s < nSurf; s++)
+                    {
+                        var arr2 = art.Mesh.SurfaceGetArrays(s);
+                        var vs2 = (Vector3[])arr2[(int)Mesh.ArrayType.Vertex];
+                        var cs2 = (Color[])arr2[(int)Mesh.ArrayType.Color];
+                        var bb = new Aabb(vs2[0], Vector3.Zero);
+                        float r = 0f, g = 0f, b2 = 0f;
+                        foreach (var v in vs2) bb = bb.Expand(v);
+                        if (cs2 != null) foreach (var c in cs2) { r += c.R; g += c.G; b2 += c.B; }
+                        int n = vs2.Length;
+                        GD.Print($"OWSMESH surface {s} verts={n} box=({bb.Size.X:F2},{bb.Size.Y:F2},{bb.Size.Z:F2}) " +
+                                 $"min=({bb.Position.X:F2},{bb.Position.Y:F2},{bb.Position.Z:F2}) " +
+                                 $"meanCol=({r / n:F2},{g / n:F2},{b2 / n:F2}) cols={(cs2 != null)}");
+                    }
+                }
                 if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsseatmap") >= 0)
                 {
                     var arr = art.Mesh.SurfaceGetArrays(0);
@@ -310,7 +331,16 @@ public partial class CityCar : Node3D
         // through it: the same seated figure the traffic autos use, in the same seat
         if (IsAuto && _body != null)
         {
-            if (_seated == null) { _seated = CityTraffic.DriverFigure(0, new Vector3(0f, 0.52f, -0.08f)); _seated.Name = "SeatedPlayer"; _body.AddChild(_seated); }
+            if (_seated == null)
+            {
+                _seated = CityTraffic.DriverFigure(0, new Vector3(0f, 0.52f, -0.08f));
+                _seated.Name = "SeatedPlayer";
+                // he sits inside the cab, so his boxes must not throw a shadow of their own: they are the only
+                // shadow caster above the road there and the sun throws that shadow out behind the auto as a
+                // detached dark blob on the tarmac
+                foreach (var c in _seated.GetChildren()) if (c is GeometryInstance3D gi) gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                _body.AddChild(_seated);
+            }
             _seated.Visible = true;
         }
         Game.PlayerNode.Position = _pos + new Vector3(0f, 1.4f, 0f);
