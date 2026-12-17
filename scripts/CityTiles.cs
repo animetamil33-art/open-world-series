@@ -195,6 +195,7 @@ public partial class CityTiles : Node3D
         CallDeferred(nameof(HideDuplicateFloorPlanes));
         CallDeferred(nameof(LowerPavementToWalkHeight));
         CallDeferred(nameof(ReplaceTrees));
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owspackplace") >= 0) CallDeferred(nameof(PlacePackBuildings));
         GD.Print($"OWSCITY tiles={_pieces.Count} tris={TriangleCount}");
         // what the cull lookup actually returns for the names this map uses, printed rather than assumed
         var seen = new HashSet<string>();
@@ -292,6 +293,21 @@ public partial class CityTiles : Node3D
         var trunks = TreeTrunks();
         int built = CityTrees.Build(this, trunks);
         GD.Print($"OWSTREES mapTreePiecesHidden={hidden} trunks={trunks.Count} built={built}");
+    }
+
+    /// <summary>Review pass: the map's own buildings are hidden and the pack's meshes stand on their footprints along
+    /// one street, so the swap can be looked at before it goes everywhere.</summary>
+    private void PlacePackBuildings()
+    {
+        int hidden = 0;
+        foreach (var piece in _pieces)
+        {
+            if (!piece.Name.StartsWith("Building") || piece.Node == null) continue;
+            piece.Node.Visible = false;
+            hidden++;
+        }
+        int placed = CityPack.Build(this);
+        GD.Print($"OWSPACKBUILD mapBuildingPiecesHidden={hidden} placed={placed}");
     }
 
     private void HideDuplicateFloorPlanes()
