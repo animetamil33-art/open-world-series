@@ -62,11 +62,13 @@ public partial class ShopFrontProbe : Node
                 // prefer a frontage on the street he spawns in, then the nearest one
                 float dSpawn = new Vector2(face.X - spawn.X, face.Z - spawn.Z).Length();
                 if (dSpawn > 220f) continue;
-                float score = dSpawn + (width < 8f ? 20f : 0f);
+                // a frontage on a raised bank cannot be photographed from the pavement, so prefer one that is not
+                float drop = Mathf.Abs(MapImport.HeightAt(face.X, face.Z) - MapImport.HeightAt(face.X + outward.X * 12f, face.Z + outward.Z * 12f));
+                float score = dSpawn + (width < 8f ? 20f : 0f) + drop * 60f;
                 if (score >= bestScore) continue;
                 bestScore = score;
                 float cy = MapImport.HeightAt(face.X, face.Z) + StreetBuilder.PaveY + WorldSettings.EyeHeight;
-                cam = face + outward * 9f;
+                cam = face + outward * 12f;
                 cam.Y = cy;
                 faceAt = face;
                 look = face + outward * -1.2f;
