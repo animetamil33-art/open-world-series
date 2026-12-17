@@ -14,6 +14,14 @@ public static class ShopFronts
     private static readonly Color Glass = new(0.10f, 0.17f, 0.19f);
     private static readonly Color Frame = new(0.86f, 0.83f, 0.76f);
     private static readonly Color Door = new(0.16f, 0.13f, 0.11f);
+    private static readonly Color LitWall = new(0.74f, 0.62f, 0.44f);
+    private static readonly Color Shelf = new(0.36f, 0.26f, 0.17f);
+    private static readonly Color Counter = new(0.46f, 0.33f, 0.21f);
+    private static readonly Color[] Goods =
+    {
+        new(0.72f, 0.20f, 0.16f), new(0.85f, 0.72f, 0.30f), new(0.24f, 0.44f, 0.30f),
+        new(0.30f, 0.34f, 0.58f), new(0.80f, 0.52f, 0.20f), new(0.62f, 0.30f, 0.46f),
+    };
     private static readonly Color AwningA = new(0.46f, 0.17f, 0.15f);
     private static readonly Color AwningB = new(0.15f, 0.31f, 0.24f);
     private static readonly Color AwningC = new(0.22f, 0.24f, 0.34f);
@@ -68,22 +76,83 @@ public static class ShopFronts
             var p0 = face - along * half;
             var p1 = face + along * half;
 
-            // frame behind the glass, then the glass band itself
+            // the surround stays on the wall face; everything inside it is set back, so the opening has depth
             Band(p0 + o, p1 + o, baseY + 0.35f, baseY + 3.05f, Frame);
-            Band(p0 + o * 2f + along * 0.25f, p1 + o * 2f - along * 0.25f, baseY + 0.55f, baseY + 2.85f, Glass);
-            // mullions
+            float yb = baseY + 0.42f, yt = baseY + 2.92f;
+            float inw = 0.55f;                       // how deep the opening is recessed
+            float room = inw + 1.15f;                // and how deep the shop box behind it goes
+            var innerP0 = p0 + outward * -inw;
+            var innerP1 = p1 + outward * -inw;
+            var backP0 = p0 + outward * -room;
+            var backP1 = p1 + outward * -room;
+            // jambs and soffit: the reveal that gives the opening its depth
+            for (int sd = 0; sd < 2; sd++)
+            {
+                var edge = sd == 0 ? p0 : p1;
+                var inn = sd == 0 ? innerP0 : innerP1;
+                Quad(new Vector3(edge.X, yb, edge.Z), new Vector3(edge.X, yt, edge.Z),
+                     new Vector3(inn.X, yt, inn.Z), new Vector3(inn.X, yb, inn.Z), Frame.Darkened(0.12f));
+            }
+            Quad(new Vector3(p0.X, yt, p0.Z), new Vector3(p1.X, yt, p1.Z),
+                 new Vector3(innerP1.X, yt, innerP1.Z), new Vector3(innerP0.X, yt, innerP0.Z), Frame.Darkened(0.22f));
+            Quad(new Vector3(p0.X, yb, p0.Z), new Vector3(innerP0.X, yb, innerP0.Z),
+                 new Vector3(innerP1.X, yb, innerP1.Z), new Vector3(p1.X, yb, p1.Z), new Color(0.56f, 0.53f, 0.47f));
+            // the shop box: a lit back wall, a counter and two shelves of goods, so the opening is not a void
+            Quad(new Vector3(innerP0.X, yb, innerP0.Z), new Vector3(innerP0.X, yt, innerP0.Z),
+                 new Vector3(backP0.X, yt, backP0.Z), new Vector3(backP0.X, yb, backP0.Z), LitWall);
+            Quad(new Vector3(innerP1.X, yb, innerP1.Z), new Vector3(innerP1.X, yt, innerP1.Z),
+                 new Vector3(backP1.X, yt, backP1.Z), new Vector3(backP1.X, yb, backP1.Z), LitWall);
+            Quad(new Vector3(backP0.X, yb, backP0.Z), new Vector3(backP0.X, yt, backP0.Z),
+                 new Vector3(backP1.X, yt, backP1.Z), new Vector3(backP1.X, yb, backP1.Z), LitWall.Darkened(0.10f));
+            // shelves on the back wall, with goods, and a counter across the front of the box
+            float shelfW = width * 0.86f;
+            var shA = face - along * (shelfW * 0.5f) + outward * -(room - 0.06f);
+            var shB = face + along * (shelfW * 0.5f) + outward * -(room - 0.06f);
+            for (int sh = 0; sh < 2; sh++)
+            {
+                float sy = yb + 0.95f + sh * 0.62f;
+                Quad(new Vector3(shA.X, sy, shA.Z), new Vector3(shB.X, sy, shB.Z),
+                     new Vector3(shB.X, sy + 0.07f, shB.Z), new Vector3(shA.X, sy + 0.07f, shA.Z), Shelf);
+                // coloured packets standing on the shelf
+                int nGoods = Mathf.Max(3, Mathf.RoundToInt(shelfW / 0.9f));
+                for (int g = 0; g < nGoods; g++)
+                {
+                    float t0 = (g + 0.18f) / nGoods, t1 = (g + 0.82f) / nGoods;
+                    var g0 = shA.Lerp(shB, t0) + outward * 0.04f;
+                    var g1 = shA.Lerp(shB, t1) + outward * 0.04f;
+                    var col = Goods[(pick + g + sh * 3) % Goods.Length];
+                    Quad(new Vector3(g0.X, sy + 0.07f, g0.Z), new Vector3(g1.X, sy + 0.07f, g1.Z),
+                         new Vector3(g1.X, sy + 0.42f, g1.Z), new Vector3(g0.X, sy + 0.42f, g0.Z), col);
+                }
+            }
+            var cA = face - along * (width * 0.28f) + outward * -(inw + 0.55f);
+            var cB = face + along * (width * 0.28f) + outward * -(inw + 0.55f);
+            Quad(new Vector3(cA.X, yb, cA.Z), new Vector3(cB.X, yb, cB.Z),
+                 new Vector3(cB.X, yb + 0.92f, cB.Z), new Vector3(cA.X, yb + 0.92f, cA.Z), Counter);
+            Quad(new Vector3(cA.X, yb + 0.92f, cA.Z), new Vector3(cB.X, yb + 0.92f, cB.Z),
+                 new Vector3(cB.X, yb + 0.98f, cB.Z), new Vector3(cA.X, yb + 0.98f, cA.Z), Counter.Darkened(0.25f));
+            // mullions and a glazed transom over the opening, at the recess plane
             int mull = Mathf.Max(2, Mathf.RoundToInt(width / 2.2f));
             for (int m = 1; m < mull; m++)
             {
                 float t = (float)m / mull;
-                var at = p0.Lerp(p1, t) + o * 3f;
-                Band(at - along * 0.07f, at + along * 0.07f, baseY + 0.55f, baseY + 2.85f, Frame);
+                var at = innerP0.Lerp(innerP1, t);
+                Quad(new Vector3(at.X - along.X * 0.07f, yb, at.Z - along.Z * 0.07f),
+                     new Vector3(at.X + along.X * 0.07f, yb, at.Z + along.Z * 0.07f),
+                     new Vector3(at.X + along.X * 0.07f, yt, at.Z + along.Z * 0.07f),
+                     new Vector3(at.X - along.X * 0.07f, yt, at.Z - along.Z * 0.07f), Frame);
             }
-            // doorway at one end, alternating so a row of shops is not identical
-            float doorAt = (pick % 2 == 0) ? -half + 0.75f : half - 0.75f;
-            var d0 = face + along * (doorAt - 0.6f) + o * 3f;
-            var d1 = face + along * (doorAt + 0.6f) + o * 3f;
-            Band(d0, d1, baseY + 0.02f, baseY + 2.45f, Door);
+            Band(innerP0, innerP1, baseY + 2.42f, yt, Glass);
+            // a doorway he could walk through, one bay at one end, alternating along the row
+            float doorAt = (pick % 2 == 0) ? -half + 0.85f : half - 0.85f;
+            var d0 = face + along * (doorAt - 0.62f) + outward * -inw;
+            var d1 = face + along * (doorAt + 0.62f) + outward * -inw;
+            Band(d0, d1, yb, yb + 2.05f, Door);
+            // its leaf stands open into the shop, so the doorway reads as an opening, not a dark panel
+            var leafA = face + along * (doorAt + 0.62f) + outward * -inw;
+            var leafB = leafA + outward * -0.85f;
+            Quad(new Vector3(leafA.X, yb, leafA.Z), new Vector3(leafB.X, yb, leafB.Z),
+                 new Vector3(leafB.X, yb + 2.02f, leafB.Z), new Vector3(leafA.X, yb + 2.02f, leafA.Z), Door.Darkened(0.2f));
             // awning: a slab over the paving, tilted down toward the street
             var a0 = p0 + o * 2f + outward * 0.05f;
             var a1 = p1 + o * 2f + outward * 0.05f;
@@ -125,6 +194,18 @@ public static class ShopFronts
         for (int k = 0; k < 4; k++) _c.Add(col);
         _i.Add(i0); _i.Add(i0 + 1); _i.Add(i0 + 2);
         _i.Add(i0); _i.Add(i0 + 2); _i.Add(i0 + 3);
+    }
+
+    /// <summary>Any quad, given its four corners in order, wound both ways so it is never culled.</summary>
+    private static void Quad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Color col)
+    {
+        int i0 = _v.Count;
+        _v.Add(p0); _v.Add(p1); _v.Add(p2); _v.Add(p3);
+        for (int k = 0; k < 4; k++) _c.Add(col);
+        _i.Add(i0); _i.Add(i0 + 1); _i.Add(i0 + 2);
+        _i.Add(i0); _i.Add(i0 + 2); _i.Add(i0 + 3);
+        _i.Add(i0 + 2); _i.Add(i0 + 1); _i.Add(i0);
+        _i.Add(i0 + 3); _i.Add(i0 + 2); _i.Add(i0);
     }
 
     /// <summary>The awning: four corners, high at the wall and low at the street edge.</summary>
