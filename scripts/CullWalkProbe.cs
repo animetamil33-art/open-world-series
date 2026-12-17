@@ -26,18 +26,27 @@ public partial class CullWalkProbe : Node
         if (_f > 3)
         {
             var p = Game.PlayerNode;
-            float t = Mathf.Min(1f, (_f - 3) / 240f);
+            float t = Mathf.Min(0.05f, (_f - 3) / 240f);
             float z = _start.Z - Metres * t;
             p.Position = new Vector3(_start.X, p.GroundHeight(_start.X, z) + WorldSettings.EyeHeight, z);
             p.Yaw = Mathf.Sin(t * Mathf.Pi * 2f) * 0.9f;   // pan left and right as he does
         }
-        if (_f == 20 || _f == 120)
+        if (_f == 30 || _f == 34 || _f == 38)
         {
+            string tag = _f == 30 ? "all" : _f == 34 ? "nostall" : "noauto";
             using var im = Game.GetViewport().GetTexture().GetImage();
-            string tag = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopold") >= 0 ? "before" : "after";
-            im.SavePng($"/downloads/cullwalk-{tag}-{_f}.png");
-            GD.Print($"OWSCULLWALK shot /downloads/cullwalk-{tag}-{_f}.png");
+            im.SavePng($"/downloads/yellow-{tag}.png");
+            GD.Print($"OWSCULLWALK shot /downloads/yellow-{tag}.png");
         }
+        if (_f == 32 || _f == 36)
+        {
+            var tiles = Game.FindChild("City", true, false) as CityTiles;
+            int n = 0;
+            if (tiles != null) foreach (var c in tiles.GetChildren()) if (c.Name.ToString().StartsWith("Stall")) n++;
+            if (_f == 32) { if (tiles != null) tiles.HidePrefix = "Stall"; GD.Print($"OWSCULLWALK hideStall tiles={(tiles != null)} stallNodes={n}"); }
+            if (_f == 36) { if (tiles != null) tiles.HidePrefix = null; GD.Print($"OWSCULLWALK restore"); }
+        }
+        if (_f == 40) { GetTree().Quit(); }
         if (_f == 250)
         {
             var tiles = Game.FindChild("City", true, false) as CityTiles;

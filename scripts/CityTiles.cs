@@ -977,6 +977,11 @@ public partial class CityTiles : Node3D
             }
             var idx = new int[h.ic];
             for (int i = 0; i < h.ic; i++) { idx[i] = (int)BitConverter.ToUInt32(b, off); off += 4; }
+            // The map's stall pieces are a bare canopy slab: every vertex sits in a 0.35 m band about 3.3 m above
+            // the pavement, with no legs, no table and no roof under it. At distance that draws as a bright yellow,
+            // red and blue ribbon floating across the horizon with sky under it, which is what he filmed as the
+            // orange blink. Hidden until our own stalls, with legs and a proper roof, stand on the same rows.
+            if (h.name.StartsWith("Stall")) { HiddenStalls++; continue; }
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
             arrays[(int)Mesh.ArrayType.Vertex] = verts;
@@ -1629,6 +1634,11 @@ public partial class CityTiles : Node3D
         return $"atRisk={n} {sb}";
     }
 
+    /// <summary>Probe hook: hide every piece whose surface name starts with this prefix, so a suspect piece can be
+    /// named by removing it from the frame rather than by reading colours.</summary>
+    public string HidePrefix;
+    public static int HiddenStalls;
+
     public override void _Process(double delta)
     {
         var cam = GetViewport().GetCamera3D();
@@ -1637,6 +1647,8 @@ public partial class CityTiles : Node3D
         int vis = 0, tris = 0;
         foreach (var piece in _pieces)
         {
+            if (HidePrefix != null && piece.Name != null && piece.Name.StartsWith(HidePrefix))
+            { piece.Shown = false; piece.Node.Visible = false; continue; }
             // a piece exactly at its limit flickers on and off as the eye moves a few centimetres, which reads as a
             // distant canopy blinking against the sky: show at the limit, hide only once it is 6% past it
             float d = piece.Centre.DistanceTo(eye);
