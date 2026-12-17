@@ -674,7 +674,8 @@ public static class VillageBuilder
         {
             float tx = (float)(rng.NextDouble() - 0.5) * 44f;
             float tz = -30f + (float)rng.NextDouble() * 66f;
-            if (Mathf.Abs(tx) < 4.5f) continue;
+            // keep the lane itself clear of trees, so the view down it is not blocked
+            if (Mathf.Abs(tx) < 9f) continue;
             float gy = G(at.X + tx, at.Z + tz);
             root.AddChild(new MeshInstance3D
             {

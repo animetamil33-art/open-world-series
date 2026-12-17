@@ -646,6 +646,7 @@ public partial class CityTiles : Node3D
         }
         PlaceVillage("Village_West", "Village_West", 0f, 20261217);
         PlaceVillage("Village_NorthEa", "Village_NorthEast", Mathf.Pi * 0.5f, 20261218);
+        PlaceVillage("Village_East_Ho", "Village_East", Mathf.Pi, 20261219);
 
         // the petrol bunk: beside a street traffic actually runs on, nearest the spawn, clear of the junctions and
         // of anything already standing there. Its forecourt faces the road, and the office sits at the back.
