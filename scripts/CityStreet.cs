@@ -247,7 +247,7 @@ public partial class CityStreet : Node3D
     private void BuildAutos()
     {
         if (_autoSpots.Count == 0) return;
-        var art = VehicleArt.GetLow("rickshaw", 0.03f);
+        var art = VehicleArt.Get("rickshaw");
         if (art == null) { GD.Print("OWSSTREET rickshaw model did not load"); return; }
         var mm = new MultiMesh
         {

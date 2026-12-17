@@ -61,30 +61,31 @@ public partial class CityBikes : Node3D
         return w.P[i - 1].Lerp(w.P[i], t);
     }
 
-    /// <summary>Rows spread along the pavements inside the town, at least 30 m apart, four to eight cycles each.</summary>
+    /// <summary>A pair of cycles per block, a block left empty between pairs, on the pavements around the spawn so a
+    /// player walks a short way and finds one. Two to a row, the full model rather than a welded copy.</summary>
     private void PlaceRows()
     {
-        int seed = 20251216;
         var used = new List<Vector2>();
+        var spawn = new Vector2(CityWorld.Spawn.X, CityWorld.Spawn.Z);
         int colour = 0;
+        const int Count = 2;
+        const float Reach = 340f;
+        const int MaxRows = 12;
         foreach (var w in _walks)
         {
-            for (float s = 12f; s < w.Len - 12f; s += 34f)
+            // 240 m is two blocks on this grid: a pair, then a block with none, then a pair
+            for (float s = 16f; s < w.Len - 16f; s += 240f)
             {
+                if (RowCount >= MaxRows) break;
                 var p = Sample(w, s, out var dir);
-                if (new Vector2(p.X, p.Y).Length() > 520f) continue;
+                if (p.DistanceTo(spawn) > Reach) continue;
                 bool near = false;
-                foreach (var u in used) if (u.DistanceTo(p) < 30f) { near = true; break; }
+                foreach (var u in used) if (u.DistanceTo(p) < 40f) { near = true; break; }
                 if (near) continue;
-                if (RowCount >= 4) break;
-                seed = seed * 1103515245 + 12345;
-                int count = 4;                 // his full model costs 40,658 triangles each: four to a row, four rows
-                // parked perpendicular to the pavement, front wheel toward the road, shoulder to shoulder
                 var across = new Vector2(dir.Y, -dir.X);
-                // side by side ALONG the pavement, each cycle's front wheel toward the road
-                var rowStart = p - dir * (0.375f * (count - 1));
+                var rowStart = p - dir * (0.75f * (Count - 1) * 0.5f);
                 int placedHere = 0;
-                for (int k = 0; k < count; k++)
+                for (int k = 0; k < Count; k++)
                 {
                     var at = rowStart + dir * (0.75f * k);
                     float y = MapImport.HeightAt(at.X, at.Y);

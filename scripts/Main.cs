@@ -303,6 +303,7 @@ public partial class Main : Node3D
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsmenuart") >= 0) AddChild(new MenuArtProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owssavecheck") >= 0) AddChild(new SaveCityProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsvehicles") >= 0) AddChild(new VehicleProbe { Game = this });
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsvehshot") >= 0) AddChild(new VehicleProbe { Game = this, Lean = true });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owslife") >= 0) AddChild(new LifeProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshops") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsshopclose") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsstreet") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsspawn") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsopenshot") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscarportrait") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owstriplanar") >= 0 || System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsrearshot") >= 0) AddChild(new ShopProbe { Game = this });
         if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owscollide") >= 0) AddChild(new CollideProbe { Game = this });

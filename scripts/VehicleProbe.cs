@@ -17,6 +17,8 @@ public partial class VehicleProbe : Node
     public override void _Process(double delta)
     {
         _f++;
+        if (Lean) { LeanShots(); return; }
+        if (_f == 4) Game.GameMinutes = 11 * 60 + 45;
         if (_f == 20)
         {
             var auto = VehicleArt.Get("rickshaw");
@@ -91,7 +93,88 @@ public partial class VehicleProbe : Node
             }
         }
         if (_f == 124) Shot("bikes");
-        if (_f > 128) GetTree().Quit();
+        // photograph the nearest parked auto, the one that was welded down before
+        if (_f == 128)
+        {
+            var street = Game.GetNodeOrNull<CityStreet>("CityStreet");
+            if (street != null && street.AutoPositions.Count > 0)
+            {
+                var p = Game.PlayerNode;
+                Vector3 best = street.AutoPositions[0];
+                float bd = float.MaxValue;
+                foreach (var a in street.AutoPositions) { float d = a.DistanceTo(p.Position); if (d < bd) { bd = d; best = a; } }
+                var stand = best + new Vector3(3.4f, 0f, 3.4f);
+                p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+                var look = best + new Vector3(0f, 0.85f, 0f) - p.Position;
+                p.Yaw = Mathf.Atan2(-look.X, -look.Z);
+                p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+                GD.Print($"OWSHOT parkedAuto at=({best.X:F1},{best.Z:F1}) d={p.Position.DistanceTo(best):F1}m");
+            }
+        }
+        if (_f == 132) Shot("parked-auto");
+        if (_f > 136) GetTree().Quit();
+    }
+
+    /// <summary>--owsvehshot: three frames only, the moving rickshaw, the nearest pair of parked cycles and the nearest
+    /// parked auto, all at 11:45, so the models can be judged without waiting on the frame-cost loop.</summary>
+    public bool Lean;
+
+    private void LeanShots()
+    {
+        if (_f == 10) Game.GameMinutes = 11 * 60 + 45;
+        if (_f == 6)
+        {
+            var traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
+            if (traffic != null && traffic.NearestOfKind(CityTraffic.KindRickshaw, Game.PlayerNode.Position, out var where, out var facing))
+            {
+                var p = Game.PlayerNode;
+                var side = new Vector3(-facing.Z, 0f, facing.X);
+                var stand = where + side * 3.6f - facing * 2.6f;
+                p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+                var look = where + new Vector3(0f, 0.85f, 0f) - p.Position;
+                p.Yaw = Mathf.Atan2(-look.X, -look.Z);
+                p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+                GD.Print($"OWSHOT rickshaw d={p.Position.DistanceTo(where):F1}m");
+            }
+        }
+        if (_f == 8) Shot("rickshaw");
+        if (_f == 9)
+        {
+            var bikes = Game.GetNodeOrNull<CityBikes>("CityBikes");
+            if (bikes != null && bikes.BestRow(out var pos, out var dir, out int count))
+            {
+                var p = Game.PlayerNode;
+                var across = new Vector3(dir.Z, 0f, -dir.X);
+                var stand = pos + across * 4.2f - dir * 2.2f;
+                p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+                var look = pos + new Vector3(0f, 0.65f, 0f) - p.Position;
+                p.Yaw = Mathf.Atan2(-look.X, -look.Z);
+                p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+                GD.Print($"OWSHOT bikes row=({pos.X:F1},{pos.Z:F1}) count={count} d={p.Position.DistanceTo(pos):F1}m");
+            }
+            else GD.Print("OWSHOT bikes none");
+        }
+        if (_f == 11) Shot("bikes");
+        if (_f == 12)
+        {
+            var street = Game.GetNodeOrNull<CityStreet>("CityStreet");
+            if (street != null && street.AutoPositions.Count > 0)
+            {
+                var p = Game.PlayerNode;
+                Vector3 best = street.AutoPositions[0];
+                float bd = float.MaxValue;
+                foreach (var a in street.AutoPositions) { float d = a.DistanceTo(p.Position); if (d < bd) { bd = d; best = a; } }
+                var stand = best + new Vector3(3.2f, 0f, 3.2f);
+                p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
+                var look = best + new Vector3(0f, 0.85f, 0f) - p.Position;
+                p.Yaw = Mathf.Atan2(-look.X, -look.Z);
+                p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
+                GD.Print($"OWSHOT parkedAuto at=({best.X:F1},{best.Z:F1}) d={p.Position.DistanceTo(best):F1}m");
+            }
+            else GD.Print("OWSHOT parkedAuto none");
+        }
+        if (_f == 14) Shot("parked-auto");
+        if (_f > 17) GetTree().Quit();
     }
 
     private void SetVisible(bool on)
