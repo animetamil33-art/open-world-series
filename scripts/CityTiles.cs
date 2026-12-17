@@ -301,17 +301,43 @@ public partial class CityTiles : Node3D
     /// one street, so the swap can be looked at before it goes everywhere.</summary>
     private void PlacePackBuildings()
     {
-        int hidden = 0;
+        int placed = CityPack.Build(this);
+        // hide by footprint, not by name: a map building only goes if a pack building stands on its own footprint,
+        // so a block the pack does not cover keeps its building instead of becoming an empty lot
+        int hidden = 0, kept = 0;
+        var perKind = new Dictionary<string, int>();
+        var keptNames = new Dictionary<string, int>();
         foreach (var piece in _pieces)
         {
             if (!piece.Name.StartsWith("Building") || piece.Node == null) continue;
-            // the per-frame cull loop sets Visible from the piece's own cull distance, so hiding has to go through that
-            piece.VisibleDistance = -1f;
-            piece.Node.Visible = false;
-            hidden++;
+            var box = piece.Node.GlobalTransform * piece.Node.GetAabb();
+            Vector3 c = box.GetCenter();
+            int hit = -1;
+            for (int i = 0; i < CityPack.Placed.Count; i++)
+            {
+                Vector3 p = CityPack.Placed[i];
+                if (Mathf.Abs(p.X - c.X) <= box.Size.X * 0.5f + 0.5f && Mathf.Abs(p.Z - c.Z) <= box.Size.Z * 0.5f + 0.5f) { hit = i; break; }
+            }
+            if (hit >= 0)
+            {
+                // the per-frame cull loop sets Visible from the piece's own cull distance, so hiding has to go through that
+                piece.VisibleDistance = -1f;
+                piece.Node.Visible = false;
+                hidden++;
+                string k = CityPack.PlacedKinds[hit];
+                perKind[k] = perKind.TryGetValue(k, out int n) ? n + 1 : 1;
+            }
+            else
+            {
+                kept++;
+                string nm = piece.Name.Length > 24 ? piece.Name[..24] : piece.Name;
+                keptNames[nm] = keptNames.TryGetValue(nm, out int n2) ? n2 + 1 : 1;
+            }
         }
-        int placed = CityPack.Build(this);
-        GD.Print($"OWSPACKBUILD mapBuildingPiecesHidden={hidden} placed={placed}");
+        var sb = new System.Text.StringBuilder();
+        foreach (var kv in perKind) sb.Append($"{kv.Key}={kv.Value} ");
+        GD.Print($"OWSPACKBUILD placed={placed} mapPiecesHidden={hidden} kept={kept} perKind[{sb.ToString().Trim()}]");
+        foreach (var kv in keptNames) GD.Print($"OWSPACKKEPT name={kv.Key} n={kv.Value}");
     }
 
     /// <summary>The street on the new map's own named grid: the map's street ribbons are hidden and ours is built in
