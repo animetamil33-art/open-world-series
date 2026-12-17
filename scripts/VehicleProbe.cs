@@ -122,7 +122,7 @@ public partial class VehicleProbe : Node
     private void LeanShots()
     {
         if (_f == 10) Game.GameMinutes = 11 * 60 + 45;
-        if (_f == 6)
+        if (_f == 12)
         {
             var traffic = Game.GetNodeOrNull<CityTraffic>("CityTraffic");
             if (traffic != null && traffic.NearestOfKind(CityTraffic.KindRickshaw, Game.PlayerNode.Position, out var where, out var facing))
@@ -137,8 +137,8 @@ public partial class VehicleProbe : Node
                 GD.Print($"OWSHOT rickshaw d={p.Position.DistanceTo(where):F1}m");
             }
         }
-        if (_f == 8) Shot("rickshaw");
-        if (_f == 11)
+        if (_f == 16) Shot("rickshaw");
+        if (_f == 18)
         {
             var bikes = Game.GetNodeOrNull<CityBikes>("CityBikes");
             if (bikes != null && bikes.BestRow(out var pos, out var dir, out int count))
@@ -154,8 +154,8 @@ public partial class VehicleProbe : Node
             }
             else GD.Print("OWSHOT bikes none");
         }
-        if (_f == 15) Shot("bikes");
-        if (_f == 17)
+        if (_f == 21) Shot("bikes");
+        if (_f == 23)
         {
             var street = Game.GetNodeOrNull<CityStreet>("CityStreet");
             if (street != null && street.AutoPositions.Count > 0)
@@ -173,8 +173,8 @@ public partial class VehicleProbe : Node
             }
             else GD.Print("OWSHOT parkedAuto none");
         }
-        if (_f == 20) Shot("parked-auto");
-        if (_f > 23) GetTree().Quit();
+        if (_f == 26) Shot("parked-auto");
+        if (_f > 29) GetTree().Quit();
     }
 
     private void SetVisible(bool on)

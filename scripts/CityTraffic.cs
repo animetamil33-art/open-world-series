@@ -17,6 +17,7 @@ public partial class CityTraffic : Node3D
     public int RouteCount => _routes.Count;
     /// <summary>How many times a vehicle body changed visibility: a rising count means something is blinking.</summary>
     public int BlinkFixes { get; private set; }
+    private double _blinkReport;
     public float RouteMetres { get; private set; }
     /// <summary>Two boxes and four 14-segment wheels, the same parts his parked cars use.</summary>
     public const int PerCarTriangles = 2 * 12 + 4 * (14 * 2 + 14 * 2);
@@ -326,6 +327,8 @@ public partial class CityTraffic : Node3D
 
     public override void _Process(double delta)
     {
+        _blinkReport += delta;
+        if (_blinkReport >= 10.0) { _blinkReport = 0; GD.Print($"OWSTRAFFICBLINK changes={BlinkFixes} offRoadHeld={OffRoadHeld}"); }
         // the street grid exists only once the city has built it, so the loops are made here rather than in _Ready
         if (!_gridRoutes && _routes.Count == 0 && StreetBuilder.Active)
         {
