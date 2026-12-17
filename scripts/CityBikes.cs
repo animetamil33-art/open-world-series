@@ -141,7 +141,7 @@ public partial class CityBikes : Node3D
         var people = Game?.GetNodeOrNull<CityPeople>("CityPeople");
         foreach (var r in _rows)
         {
-            if (r.count < 5) continue;
+            if (r.count < 2) continue;
             float clear = people != null ? people.NearestPersonDistance(r.pos) : 99f;
             if (clear > bestClear) { bestClear = clear; count = r.count; pos = r.pos; dir = r.dir; }
         }

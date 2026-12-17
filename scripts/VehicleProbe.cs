@@ -18,7 +18,7 @@ public partial class VehicleProbe : Node
     {
         _f++;
         if (Lean) { LeanShots(); return; }
-        if (_f == 4) Game.GameMinutes = 11 * 60 + 45;
+        if (_f == 2) Game.GameMinutes = 11 * 60 + 45;
         if (_f == 20)
         {
             var auto = VehicleArt.Get("rickshaw");
@@ -138,24 +138,24 @@ public partial class VehicleProbe : Node
             }
         }
         if (_f == 8) Shot("rickshaw");
-        if (_f == 9)
+        if (_f == 11)
         {
             var bikes = Game.GetNodeOrNull<CityBikes>("CityBikes");
             if (bikes != null && bikes.BestRow(out var pos, out var dir, out int count))
             {
                 var p = Game.PlayerNode;
                 var across = new Vector3(dir.Z, 0f, -dir.X);
-                var stand = pos + across * 4.2f - dir * 2.2f;
+                var stand = pos + across * 4.6f - dir * 1.7f;
                 p.Position = new Vector3(stand.X, MapImport.HeightAt(stand.X, stand.Z) + WorldSettings.EyeHeight, stand.Z);
-                var look = pos + new Vector3(0f, 0.65f, 0f) - p.Position;
+                var look = pos + new Vector3(0f, 0.58f, 0f) - p.Position;
                 p.Yaw = Mathf.Atan2(-look.X, -look.Z);
                 p.Pitch = Mathf.Asin(Mathf.Clamp(look.Normalized().Y, -1f, 1f));
                 GD.Print($"OWSHOT bikes row=({pos.X:F1},{pos.Z:F1}) count={count} d={p.Position.DistanceTo(pos):F1}m");
             }
             else GD.Print("OWSHOT bikes none");
         }
-        if (_f == 11) Shot("bikes");
-        if (_f == 12)
+        if (_f == 15) Shot("bikes");
+        if (_f == 17)
         {
             var street = Game.GetNodeOrNull<CityStreet>("CityStreet");
             if (street != null && street.AutoPositions.Count > 0)
@@ -173,8 +173,8 @@ public partial class VehicleProbe : Node
             }
             else GD.Print("OWSHOT parkedAuto none");
         }
-        if (_f == 14) Shot("parked-auto");
-        if (_f > 17) GetTree().Quit();
+        if (_f == 20) Shot("parked-auto");
+        if (_f > 23) GetTree().Quit();
     }
 
     private void SetVisible(bool on)
