@@ -85,7 +85,7 @@ public partial class RouteProbe : Node
             }
             // stand him at the shopfront approach and frame it
             // stand back on the pavement and look at the shopfront, so the frame shows pavement, apron and wall
-            var stand = _from.Lerp(_to, 0.42f);
+            var stand = _from.Lerp(_to, 0.26f);
             float gy = Game.PlayerNode.GroundHeight(stand.X, stand.Z) + WorldSettings.EyeHeight;
             Game.PlayerNode.Position = new Vector3(stand.X, gy, stand.Z);
             var dir = (_to - _from).Normalized();
