@@ -843,7 +843,10 @@ public partial class CityTraffic : Node3D
     /// models with animations, set NpcScenePath and this is swapped for the real driver in the same seat.</summary>
     public static string NpcScenePath = "";
 
-    private static Node3D DriverFigure(int index)
+    public static Node3D DriverFigure(int index) => DriverFigure(index, Seat);
+
+    /// <summary>The same seated figure at a chosen seat offset, for the auto he drives himself.</summary>
+    public static Node3D DriverFigure(int index, Vector3 seat)
     {
         var root = new Node3D { Name = "Driver" };
         if (!string.IsNullOrEmpty(NpcScenePath) && ResourceLoader.Exists(NpcScenePath))
@@ -853,7 +856,7 @@ public partial class CityTraffic : Node3D
             {
                 var npc = scene.Instantiate<Node3D>();
                 npc.Name = "DriverModel";
-                npc.Position = Seat;
+                npc.Position = seat;
                 root.AddChild(npc);
                 return root;
             }
@@ -869,7 +872,7 @@ public partial class CityTraffic : Node3D
             {
                 Mesh = new BoxMesh { Size = size },
                 MaterialOverride = mat,
-                Position = Seat + at,
+                Position = seat + at,
             };
             if (rot.HasValue) mi.Rotation = rot.Value;
             root.AddChild(mi);

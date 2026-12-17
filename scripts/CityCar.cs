@@ -28,6 +28,7 @@ public partial class CityCar : Node3D
     private float _gridCell, _gridOrigin;
     public int BuildingClusters => _boxes.Count;
     private Node3D _body;
+    private Node3D _seated;
 
     public const float MaxSpeed = 22.0f;
     private const float Accel = 7.0f, BrakeF = 16.0f, Drag = 1.8f, SteerRate = 1.5f;
@@ -38,6 +39,7 @@ public partial class CityCar : Node3D
 
     public override void _Ready()
     {
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsauto") >= 0) { IsAuto = true; Autodrive = true; }
         _pos = new Vector3(Start.X, 0f, Start.Z);
         _yaw = Mathf.DegToRad(StartYawDeg);
         BuildCar();
@@ -90,6 +92,22 @@ public partial class CityCar : Node3D
             if (art != null)
             {
                 _body.AddChild(new MeshInstance3D { Mesh = art.Mesh });
+                // the rickshaw model faces +Z; the car drives toward -Z, so turn the whole visual body round, and the
+                // seated driver with it, or he sits facing backwards
+                _body.RotationDegrees = new Vector3(0f, 180f, 0f);
+                if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsseatmap") >= 0)
+                {
+                    var arr = art.Mesh.SurfaceGetArrays(0);
+                    var vs = (Vector3[])arr[(int)Mesh.ArrayType.Vertex];
+                    for (float z0 = -1.5f; z0 < 1.5f; z0 += 0.25f)
+                    {
+                        float top = -9f; int n = 0; float ysum = 0f;
+                        foreach (var v in vs)
+                            if (v.Z >= z0 && v.Z < z0 + 0.25f && Mathf.Abs(v.X) < 0.55f && v.Y > 0.2f)
+                            { n++; ysum += v.Y; if (v.Y > top) top = v.Y; }
+                        GD.Print($"OWSSEATMAP z {z0:F2}..{z0 + 0.25f:F2} verts={n} topY={(n > 0 ? top : 0f):F2} meanY={(n > 0 ? ysum / n : 0f):F2}");
+                    }
+                }
                 GD.Print($"OWSCAR auto mesh tris={art.Triangles} box=({art.Box.Size.X:F2},{art.Box.Size.Y:F2},{art.Box.Size.Z:F2})m");
                 return;
             }
@@ -288,6 +306,13 @@ public partial class CityCar : Node3D
         _enter.Visible = false;
         _getOut.Visible = true;
         Game.PlayerNode.GetNodeOrNull<Node3D>("ExplorerBody")?.Hide();
+        // his own body in the driver's seat while he drives the auto, so he is sitting in it and not walking
+        // through it: the same seated figure the traffic autos use, in the same seat
+        if (IsAuto && _body != null)
+        {
+            if (_seated == null) { _seated = CityTraffic.DriverFigure(0, new Vector3(0f, 0.56f, 0.10f)); _seated.Name = "SeatedPlayer"; _body.AddChild(_seated); }
+            _seated.Visible = true;
+        }
         Game.PlayerNode.Position = _pos + new Vector3(0f, 1.4f, 0f);
         Game.PlayerNode.Yaw = _yaw;
         GD.Print($"OWSCAR entered at ({_pos.X:F1},{_pos.Y:F2},{_pos.Z:F1})");
@@ -297,6 +322,7 @@ public partial class CityCar : Node3D
     {
         Driving = false;
         _cooldown = 1.5f;
+        if (_seated != null) _seated.Visible = false;
         if (_getOut != null) _getOut.Visible = false;
         Speed = 0f;
         Game.PlayerNode.GetNodeOrNull<Node3D>("ExplorerBody")?.Show();
