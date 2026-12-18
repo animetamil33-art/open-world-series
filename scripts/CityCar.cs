@@ -97,11 +97,14 @@ public partial class CityCar : Node3D
             var art = VehicleArt.Get("rickshaw");
             if (art != null)
             {
-                var autoMi = new MeshInstance3D { Mesh = OpenAutoRear(art.Mesh) };
+                // the rear stays closed: the comparison run of 18 Dec showed the closed back reads better from
+                // behind and from the side, so the opened body is kept only behind a probe flag
+                bool open = System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsopen") >= 0;
+                var autoMi = new MeshInstance3D { Mesh = open ? OpenAutoRear(art.Mesh) : art.Mesh };
                 if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoshadow") >= 0)
                 { autoMi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; GD.Print("OWSCAR auto shadow off"); }
                 _body.AddChild(autoMi);
-                AddAutoRear(_body);
+                if (open) AddAutoRear(_body);
                 // the rickshaw model faces +Z; the car drives toward -Z, so turn the whole visual body round, and the
                 // seated driver with it, or he sits facing backwards
                 _body.RotationDegrees = new Vector3(0f, 180f, 0f);
@@ -406,13 +409,13 @@ public partial class CityCar : Node3D
                 int a = indexed ? idx[t] : t, b = indexed ? idx[t + 1] : t + 1, c = indexed ? idx[t + 2] : t + 2;
                 if (a >= verts.Length || b >= verts.Length || c >= verts.Length) continue;
                 var cen = (verts[a] + verts[b] + verts[c]) / 3f;
-                // the panel's own colour, read off its lower half, so the wall that replaces it matches the body
-                if (cols != null && a < cols.Length && cen.Z < -1.05f && cen.Y > 0.45f && cen.Y < 0.85f && Mathf.Abs(cen.X) < 0.55f)
+                // the colour of the very panel that comes out, so the wall that replaces it matches what was there
+                if (cols != null && a < cols.Length && cen.Z < -1.02f && cen.Z > -1.45f && cen.Y > 0.90f && cen.Y < 1.44f && Mathf.Abs(cen.X) < 0.50f)
                 {
                     var c0 = cols[a];
                     _bodySum += new Vector3(c0.R, c0.G, c0.B); _bodyN++;
                 }
-                if (cen.Z < -1.02f && cen.Z > -1.45f && cen.Y > 0.90f && cen.Y < 1.50f && Mathf.Abs(cen.X) < 0.50f)
+                if (cen.Z < -1.02f && cen.Z > -1.45f && cen.Y > 0.90f && cen.Y < 1.44f && Mathf.Abs(cen.X) < 0.50f)
                 {
                     cut++;
                     continue;
@@ -472,6 +475,8 @@ public partial class CityCar : Node3D
         // the cab's own rear corner, behind the right half of the window, so looking in shows trim and not the
         // street through the far side of an open cab
         Box(dark, new Vector3(0.34f, 0.50f, 0.06f), new Vector3(0.39f, 1.14f, -1.18f));
+        // the far side of the cab above the waistline, so the window looks into the vehicle instead of through it
+        Box(dark, new Vector3(0.06f, 0.42f, 1.30f), new Vector3(-0.58f, 1.02f, -0.52f));
         Box(cushion, new Vector3(1.10f, 0.34f, 0.12f), new Vector3(0f, 0.70f, -1.02f));
         Box(cushion, new Vector3(1.10f, 0.12f, 0.48f), new Vector3(0f, 0.52f, -0.76f));
     }
