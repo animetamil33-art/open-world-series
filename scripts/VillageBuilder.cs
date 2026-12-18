@@ -11,6 +11,7 @@ public static class VillageBuilder
 {
     private static Texture2D _mud, _plaster, _mudWall, _limeWall, _thatch, _tile;
     private static float _groundY;
+    private static float _sandLift;
     private static float _shoreZ = -1f;
     /// <summary>Distance down the lane from the village centre to the water, for the fishing variant (0 when none).</summary>
     public static float LastShoreZ => _shoreZ > 0f ? _shoreZ : 0f;
@@ -604,7 +605,7 @@ public static class VillageBuilder
         float shoreZ = _shoreZ;
         if (shoreZ < 0f)
             for (float z = 8f; z <= 240f; z += 2f)
-                if (MapImport.HeightAt(Lx(z), Lz(z)) < MapImport.WaterY + 0.4f) { shoreZ = z; break; }
+                if (MapImport.HeightAt(Lx(z), Lz(z)) < MapImport.WaterY + 0.05f) { shoreZ = z; break; }
         GD.Print($"OWSLANDMARK shore label={parent.Name} localZ={shoreZ:F0} waterY={MapImport.WaterY:F2}");
         if (shoreZ < 0f) return;
 
@@ -613,9 +614,9 @@ public static class VillageBuilder
         for (int b = 0; b < 4; b++)
         {
             float bx = -8f + b * 4.2f + (float)rng.NextDouble() * 1.5f;
-            float bz = shoreZ - 5f - (float)rng.NextDouble() * 4f;
+            float bz = shoreZ - 2f - (float)rng.NextDouble() * 4f;
             float wx = at.X + bx * cs + bz * sn, wz = at.Z - bx * sn + bz * cs;
-            float gy = MapImport.HeightAt(wx, wz) - at.Y;
+            float gy = MapImport.HeightAt(wx, wz) - at.Y + _sandLift;
             var boat = new Node3D { Name = "Boat", Position = new Vector3(bx, gy, bz), Rotation = new Vector3(0f, (float)rng.NextDouble() * 0.6f - 0.3f, 0f) };
             parent.AddChild(boat);
             // a hull, not a crate: a floor, two flared sides whose tops rise toward the bow, a transom and a raked prow
@@ -680,7 +681,7 @@ public static class VillageBuilder
         {
             float nx = -9f + n * 9f, nz = shoreZ - 14f - n * 3f;
             float wx = at.X + nx * cs + nz * sn, wz = at.Z - nx * sn + nz * cs;
-            float gy = MapImport.HeightAt(wx, wz) - at.Y;
+            float gy = MapImport.HeightAt(wx, wz) - at.Y + _sandLift;
             for (int i = 0; i < 2; i++)
                 parent.AddChild(new MeshInstance3D
                 {
@@ -697,7 +698,7 @@ public static class VillageBuilder
             });
         }
         // the jetty: a plank deck on posts that reach the bed, running out from the waterline
-        float deckY = MapImport.WaterY + 0.55f - at.Y;
+        float deckY = MapImport.WaterY + 0.55f - at.Y + _sandLift * 0.5f;
         const float jLen = 16f, jWide = 2.6f;
         parent.AddChild(new MeshInstance3D
         {
@@ -709,7 +710,7 @@ public static class VillageBuilder
         {
             float pz = shoreZ + i * (jLen - 3f) / 4f;
             float wx = Lx(pz), wz = Lz(pz);
-            float bed = MapImport.HeightAt(wx, wz) - at.Y;
+            float bed = MapImport.HeightAt(wx, wz) - at.Y + _sandLift * 0.5f;
             float hgt = Mathf.Max(0.6f, deckY - bed);
             foreach (float px in new[] { -1.15f, 1.15f })
                 parent.AddChild(new MeshInstance3D
@@ -739,46 +740,49 @@ public static class VillageBuilder
         // on a plot that slopes down to the water the 2 m terrain mesh stands further above the sampled heights,
         // so the fishing village's ground and lane are lifted clear of it rather than letting the dark map ground poke through
         float lift0 = fishing ? 0.95f : 0f;
+        _sandLift = lift0;
         var earth = fishing ? new Color(0.46f, 0.39f, 0.29f) : new Color(0.56f, 0.49f, 0.36f);
-        Apron(root, fishing ? 26f : 34f, fishing ? 26f : 44f, new Color(0.52f, 0.47f, 0.34f), lift0);
-        Strip(root, 0f, 0f, 6.8f, 68f, earth, false, lift0);
+        Apron(root, fishing ? 22f : 34f, fishing ? 30f : 44f, new Color(0.52f, 0.47f, 0.34f), lift0);
+        Strip(root, 0f, 0f, 6.8f, fishing ? 44f : 68f, earth, false, lift0);
         if (fishing)
         {
             var rut = new Color(0.54f, 0.47f, 0.36f);
-            Strip(root, -1.15f, 0f, 0.8f, 68f, rut, false, lift0 + 0.02f);
-            Strip(root, 1.15f, 0f, 0.8f, 68f, rut, false, lift0 + 0.02f);
+            Strip(root, -1.15f, 0f, 0.8f, 44f, rut, false, lift0 + 0.02f);
+            Strip(root, 1.15f, 0f, 0.8f, 44f, rut, false, lift0 + 0.02f);
             // the lane does not stop at the last house: a trodden track carries it on down to the water
             float cs0 = Mathf.Cos(yaw), sn0 = Mathf.Sin(yaw);
             _shoreZ = -1f;
-            for (float z = 34f; z <= 240f; z += 2f)
-                if (MapImport.HeightAt(at.X + z * sn0, at.Z + z * cs0) < MapImport.WaterY + 0.4f) { _shoreZ = z; break; }
-            if (_shoreZ > 40f)
+            for (float z = 16f; z <= 240f; z += 2f)
+                if (MapImport.HeightAt(at.X + z * sn0, at.Z + z * cs0) < MapImport.WaterY + 0.05f) { _shoreZ = z; break; }
+            if (_shoreZ > 20f)
             {
                 // earth from the yard's edge down to the sand, then sand along the waterline itself
                 float sandZ = _shoreZ - 9f;
-                float tLen = Mathf.Max(4f, sandZ - 26f);
-                Strip(root, 0f, 26f + tLen * 0.5f, 4.6f, tLen, earth, false, lift0);
-                Strip(root, -1.0f, 26f + tLen * 0.5f, 0.7f, tLen, rut, false, lift0 + 0.02f);
-                Strip(root, 1.0f, 26f + tLen * 0.5f, 0.7f, tLen, rut, false, lift0 + 0.02f);
+                float tLen = Mathf.Max(4f, sandZ - 14f);
+                Strip(root, 0f, 14f + tLen * 0.5f, 4.6f, tLen, earth, false, lift0);
+                Strip(root, -1.0f, 14f + tLen * 0.5f, 0.7f, tLen, rut, false, lift0 + 0.02f);
+                Strip(root, 1.0f, 14f + tLen * 0.5f, 0.7f, tLen, rut, false, lift0 + 0.02f);
+                // the sand is a band at the waterline, not a sheet out over the sea: it stops just past the
+                // shoreline so the water is what the eye meets beyond it
                 var sand = new Color(0.86f, 0.79f, 0.62f);
-                Strip(root, 0f, sandZ, 14f, 90f, sand, true, lift0);
-                Strip(root, 0f, sandZ - 9f, 10f, 90f, sand, true, lift0);
+                Strip(root, 0f, sandZ + 1.5f, 16f, 19f, sand, true, lift0);
+                Strip(root, 0f, sandZ - 11f, 11f, 9f, sand, true, lift0);
             }
             GD.Print($"OWSLANDMARK track label={label} shore={_shoreZ:F0}");
         }
-        Strip(root, 0f, 30f, 36f, 12f, earth, true);
-        Strip(root, 0f, -33f, 16f, 14f, earth);
-        for (int y2 = 0; y2 < 5; y2++)
+        Strip(root, 0f, fishing ? 18f : 30f, fishing ? 26f : 36f, 12f, earth, true);
+        Strip(root, 0f, fishing ? -20f : -33f, 16f, 14f, earth);
+        for (int y2 = 0; y2 < (fishing ? 3 : 5); y2++)
         {
-            Strip(root, -7.4f, -24f + y2 * 12.5f, 6.8f, 6.4f, earth);
-            Strip(root, 7.4f, -24f + y2 * 12.5f, 6.8f, 6.4f, earth);
+            Strip(root, -7.4f, -14f + y2 * 12f, 6.8f, 6.4f, earth);
+            Strip(root, 7.4f, -14f + y2 * 12f, 6.8f, 6.4f, earth);
         }
         int idx = 0;
         foreach (float side in new[] { -1f, 1f })
         {
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < (fishing ? 3 : 5); i++)
             {
-                float z = -26f + i * 12.5f + (float)(rng.NextDouble() - 0.5) * 3f;
+                float z = (fishing ? -14f + i * 12f : -26f + i * 12.5f) + (float)(rng.NextDouble() - 0.5) * 3f;
                 float x = side * (6.5f + (float)rng.NextDouble() * 2.5f);
                 float w = 5.2f + (float)rng.NextDouble() * 2.6f;
                 float d = 4.4f + (float)rng.NextDouble() * 1.8f;
@@ -792,8 +796,9 @@ public static class VillageBuilder
                 idx++;
             }
         }
-        // a second row further back, so the cluster has depth
-        for (int i = 0; i < 4; i++)
+        // a second row further back, so the cluster has depth; the fishing plot is only 55 m deep, so it does
+        // without one rather than spilling into the coast road
+        for (int i = 0; i < (fishing ? 0 : 4); i++)
         {
             float side = i % 2 == 0 ? -1f : 1f;
             float z = -18f + i * 15f;
@@ -803,7 +808,7 @@ public static class VillageBuilder
                 4.6f, rng.Next(4) == 0 ? 2 : 1, rng.Next(2) == 0, new Color(0.88f, 0.80f, 0.70f));
         }
         // the shrine at the head of the lane, facing back down it; a fishing village has its fish shed there instead
-        if (fishing) FishShed(root, new Vector3(0f, G(at.X, at.Z - 33f), -33f), 0f);
+        if (fishing) FishShed(root, new Vector3(0f, G(at.X, at.Z - 20f), -20f), 0f);
         else Shrine(root, new Vector3(0f, G(at.X, at.Z - 33f), -33f), 0f);
         // well on the lane edge, water tank on the other side
         Well(root, new Vector3(4.4f, G(at.X + 4.4f, at.Z + 6f), 6f));
@@ -819,8 +824,8 @@ public static class VillageBuilder
         // a few trees between the houses, on the village's own ground
         for (int t = 0; t < 10; t++)
         {
-            float tx = (float)(rng.NextDouble() - 0.5) * 44f;
-            float tz = -30f + (float)rng.NextDouble() * 66f;
+            float tx = (float)(rng.NextDouble() - 0.5) * (fishing ? 30f : 44f);
+            float tz = fishing ? -18f + (float)rng.NextDouble() * 34f : -30f + (float)rng.NextDouble() * 66f;
             // keep the lane itself clear of trees, so the view down it is not blocked
             if (Mathf.Abs(tx) < 9f) continue;
             float gy = G(at.X + tx, at.Z + tz);

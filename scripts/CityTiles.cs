@@ -152,6 +152,9 @@ public sealed class CityPiece
 
 public partial class CityTiles : Node3D
 {
+    /// <summary>Fishing_Village is built but held: see the 18 Dec note where it is placed.</summary>
+    private const bool FishingVillageEnabled = false;
+
     private readonly List<CityPiece> _pieces = new();
     private static StandardMaterial3D _vertexMat, _waterMat;
     public int TriangleCount { get; private set; }
@@ -618,11 +621,85 @@ public partial class CityTiles : Node3D
             var vc = new Vector2(vx2 / pieces2, vz2 / pieces2);
             var vAt = new Vector3(vc.X, 0f, vc.Y);
             bool placed2 = false;
+            float yawUse = yaw;
+            float handRoad = -1f, handShore = -1f;
             if (pin.HasValue)
             {
                 // a published village stays exactly where its frame was shot
                 vAt = new Vector3(pin.Value.X, MapImport.HeightAt(pin.Value.X, pin.Value.Y), pin.Value.Y);
                 placed2 = true;
+            }
+            if (fishing && !FishingVillageEnabled)
+            {
+                // held on 18 Dec: the plot lands on the strip now, but the beach reads as 50 m of empty sand with
+                // half-sunk boats and no jetty in frame, so it is not shipped until it is worth looking at
+                GD.Print($"OWSLANDMARK {label} held, not placed: beach still does not sell");
+                return;
+            }
+            if (fishing && !placed2)
+            {
+                // Hand-placed, not searched: the plot goes on the strip between the coast road and the water.
+                // The lane direction is the nearest water, the plot sits back from the waterline far enough for a
+                // cut-down yard, and it slides along the shore to where the coast road's own surface leaves it clear.
+                float seaYaw = 0f, seaD = float.MaxValue;
+                for (int a = 0; a < 24; a++)
+                {
+                    float ang = a * Mathf.Pi / 12f;
+                    for (float r = 10f; r <= 220f; r += 5f)
+                        if (MapImport.HeightAt(vc.X + Mathf.Sin(ang) * r, vc.Y + Mathf.Cos(ang) * r) < MapImport.WaterY + 0.3f)
+                        { if (r < seaD) { seaD = r; seaYaw = ang; } break; }
+                }
+                if (seaD < float.MaxValue)
+                {
+                    var sdir = new Vector2(Mathf.Sin(seaYaw), Mathf.Cos(seaYaw));
+                    var tan = new Vector2(-sdir.Y, sdir.X);
+                    float bestScore = float.MinValue;
+                    for (float side = 0f; side <= 72f; side += 6f)
+                    {
+                        for (int sgn = 0; sgn < 2; sgn++)
+                        {
+                            float off = sgn == 0 ? side : -side;
+                            var c = vc + sdir * (seaD - 30f) + tan * off;
+                            if (MapImport.HeightAt(c.X, c.Y) < MapImport.WaterY + 1.2f) continue;
+                            float roadD = float.MaxValue;
+                            foreach (var piece in _pieces)
+                            {
+                                if (piece.Node == null || !(piece.Name ?? "").Contains("Road")) continue;
+                                float d = new Vector2(piece.Centre.X - c.X, piece.Centre.Z - c.Y).Length() - piece.Radius;
+                                if (d < roadD) roadD = d;
+                            }
+                            float waterNear = float.MaxValue;
+                            for (float wr = 6f; wr <= 90f; wr += 4f)
+                                if (MapImport.HeightAt(c.X + sdir.X * wr, c.Y + sdir.Y * wr) < MapImport.WaterY + 0.3f) { waterNear = wr; break; }
+                            if (waterNear > 46f) continue;
+                            float score = Mathf.Min(roadD, 60f) - Mathf.Abs(waterNear - 30f) * 0.4f - side * 0.15f;
+                            if (score <= bestScore) continue;
+                            bestScore = score;
+                            vAt = new Vector3(c.X, MapImport.HeightAt(c.X, c.Y), c.Y);
+                            yawUse = seaYaw;
+                            handRoad = roadD;
+                            handShore = waterNear;
+                            placed2 = true;
+                        }
+                    }
+                }
+                GD.Print($"OWSLANDMARK {label} handplaced={placed2} seaYaw={seaYaw:F2} roadClear={handRoad:F0}m waterNear={handShore:F0}m " +
+                         $"at=({vAt.X:F0},{vAt.Z:F0}) ground={MapImport.HeightAt(vAt.X, vAt.Z):F2} waterY={MapImport.WaterY:F2}");
+                if (placed2)
+                {
+                    var sd = new Vector2(Mathf.Sin(yawUse), Mathf.Cos(yawUse));
+                    var prof = "";
+                    for (float r = 0f; r <= 90f; r += 10f)
+                        prof += $"{r:F0}:{MapImport.HeightAt(vAt.X + sd.X * r, vAt.Z + sd.Y * r):F2} ";
+                    GD.Print($"OWSLANDMARK {label} laneProfile {prof}");
+                    foreach (var piece in _pieces)
+                    {
+                        if (piece.Node == null || !(piece.Name ?? "").Contains("Road")) continue;
+                        float d = new Vector2(piece.Centre.X - vAt.X, piece.Centre.Z - vAt.Z).Length();
+                        if (d > 140f) continue;
+                        GD.Print($"OWSLANDMARK {label} roadPiece {piece.Name} centre=({piece.Centre.X:F0},{piece.Centre.Z:F0}) radius={piece.Radius:F0} d={d:F0} surf={d - piece.Radius:F0}");
+                    }
+                }
             }
             for (float ring = 0f; ring <= 320f && !placed2; ring += 16f)
             {
@@ -683,8 +760,7 @@ public partial class CityTiles : Node3D
                 }
             }
             // a fishing village turns its lane to the nearest water, so the lane runs down to the shore
-            float yawUse = yaw;
-            if (fishing)
+            if (fishing && handShore < 0f)
             {
                 float bestD = float.MaxValue;
                 for (int a = 0; a < 24; a++)

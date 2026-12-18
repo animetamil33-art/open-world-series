@@ -31,9 +31,30 @@ public partial class VillageProbe : Node
             var right = basis.X.Normalized();
             float shore = VillageBuilder.LastShoreZ;
             // stand on the sand, low, with a boat and the jetty in the left third and the sea behind them
-            var cam = Sea && shore > 0f ? at + fwd * (shore - 17f) - right * 9f : at + fwd * 30f;
-            var target = Sea && shore > 0f ? at + fwd * (shore + 9f) + right * 9f : at - fwd * 18f;
-            float gy = Game.PlayerNode.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight;
+            var cam = Sea && shore > 0f ? at + fwd * (shore - 24f) - right * 7f : at + fwd * 30f;
+            var target = Sea && shore > 0f ? at + fwd * (shore + 6f) + right * 5f : at - fwd * 18f;
+            if (Sea && shore > 0f)
+            {
+                // low on the sand beside a boat, with the jetty in the same third and the sea behind them
+                // a boat in the near third, the jetty beyond it and the sea behind: stand on the sand 9 m back
+                // from the nearest hull and look slightly past it
+                var boat = Find(Game.GetTree().Root, "Boat") as Node3D;
+                if (boat != null)
+                {
+                    var b = boat.GlobalPosition;
+                    cam = b - fwd * 9f + right * 3f;
+                    target = b + right * 4f + fwd * 6f + new Vector3(0f, 0.9f, 0f);
+                }
+                else
+                {
+                    var jettyBase = at + fwd * shore + right * 9.5f;
+                    cam = jettyBase - fwd * 15f - right * 6f;
+                    target = jettyBase + fwd * 3f + new Vector3(0f, 0.6f, 0f);
+                }
+                var jobUi = Find(Game.GetTree().Root, "JobUi") as CanvasLayer;
+                if (jobUi != null) jobUi.Visible = false;
+            }
+            float gy = Game.PlayerNode.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight + (Sea ? 0.9f : 0f);
             Game.PlayerNode.Position = new Vector3(cam.X, gy, cam.Z);
             Game.PlayerNode.Yaw = Mathf.Atan2(-(target.X - cam.X), -(target.Z - cam.Z));
             Game.PlayerNode.Pitch = 0.02f;
@@ -53,7 +74,7 @@ public partial class VillageProbe : Node
             {
                 var at = cow.GlobalPosition;
                 var cam = at + new Vector3(3.2f, 0f, 4.2f);
-                float gy = Game.PlayerNode.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight;
+                float gy = Game.PlayerNode.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight + (Sea ? 0.9f : 0f);
                 Game.PlayerNode.Position = new Vector3(cam.X, gy, cam.Z);
                 Game.PlayerNode.Yaw = Mathf.Atan2(-(at.X - cam.X), -(at.Z - cam.Z));
                 Game.PlayerNode.Pitch = -0.10f;
