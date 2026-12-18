@@ -40,7 +40,7 @@ public static class StallRow
         int built = 0;
         foreach (var s in spots)
         {
-            float gy = MapImport.HeightAt(s.x, s.z) + StreetBuilder.PaveY;
+            float gy = StreetBuilder.SurfaceY(s.x, s.z);   // the plaza where there is one, else the pavement
             Stall(s.x, gy, s.z, s.w, s.d, built);
             built++;
         }

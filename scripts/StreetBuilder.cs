@@ -25,6 +25,9 @@ public static class StreetBuilder
     /// <summary>Paved aprons in front of the buildings: x0,x1,z0,z1 in world space, at pavement height, so the shop
     /// row meets paving instead of bare ground and the walk height steps onto it without a new lip.</summary>
     public static readonly System.Collections.Generic.List<(float x0, float x1, float z0, float z1)> Aprons = new();
+    /// <summary>Paved areas that sit above the pavement: the market plaza. x0,x1,z0,z1 and the top above the map
+    /// surface, so his feet stand on the stone he sees instead of 9 cm inside it.</summary>
+    public static readonly System.Collections.Generic.List<(float x0, float x1, float z0, float z1, float top)> Lifted = new();
     public const float ZFromNs = -230f, ZToNs = 730f;
     public const float XFromEw = -480f, XToEw = 480f;
 
@@ -36,6 +39,8 @@ public static class StreetBuilder
         float best = g;
         foreach (var a in Aprons)
             if (x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1) { best = Mathf.Max(best, g + PaveY); break; }
+        foreach (var a in Lifted)
+            if (x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1) { best = Mathf.Max(best, g + a.top); break; }
         for (int i = 0; i < NsX.Length; i++)
         {
             if (z < ZFromNs || z > ZToNs) continue;
