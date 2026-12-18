@@ -17,7 +17,7 @@ public partial class CityCar : Node3D
     /// <summary>Drive the auto instead of the car: his rickshaw model, and the camera rig dropped to a cab's height
     /// so he sits in the auto rather than looking down on it from above the roof.</summary>
     public bool IsAuto;
-    private float CamBack => IsAuto ? 5.6f : 6.5f;
+    private float CamBack => IsAuto ? 4.8f : 6.5f;
     private float CamUp => IsAuto ? 2.55f : 2.6f;
     /// <summary>The auto's cab is open at the side, so its chase camera sits a little off the centre line: from
     /// directly behind, the body hides everybody inside it, the driver included.</summary>
@@ -97,10 +97,11 @@ public partial class CityCar : Node3D
             var art = VehicleArt.Get("rickshaw");
             if (art != null)
             {
-                var autoMi = new MeshInstance3D { Mesh = art.Mesh };
+                var autoMi = new MeshInstance3D { Mesh = OpenAutoRear(art.Mesh) };
                 if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsnoshadow") >= 0)
                 { autoMi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; GD.Print("OWSCAR auto shadow off"); }
                 _body.AddChild(autoMi);
+                AddAutoRear(_body);
                 // the rickshaw model faces +Z; the car drives toward -Z, so turn the whole visual body round, and the
                 // seated driver with it, or he sits facing backwards
                 _body.RotationDegrees = new Vector3(0f, 180f, 0f);
@@ -373,6 +374,107 @@ public partial class CityCar : Node3D
         GD.Print($"OWSCAR entered at ({_pos.X:F1},{_pos.Y:F2},{_pos.Z:F1})");
     }
 
+
+
+    /// <summary>The auto's rear opened properly. The model is one closed shell, so the panel above the seat line is
+    /// taken out of the mesh and replaced with a built rear wall that has a window in it: a frame, a roof edge and
+    /// inner walls, so looking through the opening shows an interior and a seat back rather than the inside of a
+    /// shell. Measured on the model: the rear panel is the body work between z -1.40 and -1.00 above seat height,
+    /// 464 triangles spanning y 0.87..1.57, and the shell is 1.44 wide, 1.65 tall, 2.89 long.</summary>
+    private static Color _autoBodyColour = new(0.93f, 0.78f, 0.12f);
+    private static Vector3 _bodySum;
+    private static int _bodyN;
+
+    private static Mesh OpenAutoRear(Mesh src)
+    {
+        try
+        {
+            var arrays = src.SurfaceGetArrays(0);
+            var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var cols = arrays[(int)Mesh.ArrayType.Color].AsColorArray();
+            var norms = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+            var idx = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            if (verts == null || verts.Length < 3) return src;
+            bool indexed = idx != null && idx.Length > 0;
+            int count = indexed ? idx.Length : verts.Length;
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+            int cut = 0;
+            _bodySum = Vector3.Zero; _bodyN = 0;
+            for (int t = 0; t + 2 < count; t += 3)
+            {
+                int a = indexed ? idx[t] : t, b = indexed ? idx[t + 1] : t + 1, c = indexed ? idx[t + 2] : t + 2;
+                if (a >= verts.Length || b >= verts.Length || c >= verts.Length) continue;
+                var cen = (verts[a] + verts[b] + verts[c]) / 3f;
+                // the panel's own colour, read off its lower half, so the wall that replaces it matches the body
+                if (cols != null && a < cols.Length && cen.Z < -1.05f && cen.Y > 0.45f && cen.Y < 0.85f && Mathf.Abs(cen.X) < 0.55f)
+                {
+                    var c0 = cols[a];
+                    _bodySum += new Vector3(c0.R, c0.G, c0.B); _bodyN++;
+                }
+                if (cen.Z < -1.02f && cen.Z > -1.45f && cen.Y > 0.90f && cen.Y < 1.50f && Mathf.Abs(cen.X) < 0.50f)
+                {
+                    cut++;
+                    continue;
+                }
+                var n = norms != null && a < norms.Length ? norms[a] : (verts[b] - verts[a]).Cross(verts[c] - verts[a]).Normalized();
+                var col = cols != null && a < cols.Length ? cols[a] : Colors.White;
+                st.SetColor(col); st.SetNormal(n);
+                st.AddVertex(verts[a]); st.AddVertex(verts[b]); st.AddVertex(verts[c]);
+            }
+            var mesh = st.Commit();
+            if (mesh == null || mesh.GetSurfaceCount() == 0) { GD.Print("OWSCAR rear opening failed, body kept closed"); return src; }
+            if (_bodyN > 0) { var m = _bodySum / _bodyN; _autoBodyColour = new Color(m.X, m.Y, m.Z); }
+            GD.Print($"OWSCAR rear body colour=({_autoBodyColour.R:F2},{_autoBodyColour.G:F2},{_autoBodyColour.B:F2}) from {_bodyN} tris");
+            mesh.SurfaceSetMaterial(0, new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.6f, Metallic = 0.1f });
+            GD.Print($"OWSCAR rear opening cut={cut} tris kept={count / 3 - cut} of {count / 3}");
+            return mesh;
+        }
+        catch (System.Exception e)
+        {
+            GD.Print($"OWSCAR rear opening failed: {e.Message}");
+            return src;
+        }
+    }
+
+    /// <summary>The rear wall with its window, the roof edge over it, and the cab's own inside, built in the same
+    /// place as the panel that came out so the silhouette he drives behind does not change.</summary>
+    private static void AddAutoRear(Node3D body)
+    {
+        var yellow = new StandardMaterial3D { AlbedoColor = _autoBodyColour, Roughness = 0.62f, Metallic = 0.05f };
+        var dark = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.20f, 0.19f), Roughness = 0.95f };
+        var cushion = new StandardMaterial3D { AlbedoColor = new Color(0.30f, 0.24f, 0.20f), Roughness = 1f };
+        // the frame is the body's own yellow, a shade deeper, so the opening reads from behind without putting a
+        // red stripe on the outside of an auto that has no red on it
+        var frame = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(_autoBodyColour.R * 0.78f, _autoBodyColour.G * 0.72f, _autoBodyColour.B * 0.55f),
+            Roughness = 0.7f,
+        };
+        void Box(StandardMaterial3D mat, Vector3 size, Vector3 at)
+        {
+            body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = mat, Position = at });
+        }
+        const float zWall = -1.31f;
+        // the wall around the window: a rail under it, a rail over it, two posts, and the roof edge on top
+        Box(yellow, new Vector3(1.00f, 0.16f, 0.09f), new Vector3(0f, 0.88f, zWall));
+        Box(yellow, new Vector3(1.00f, 0.10f, 0.09f), new Vector3(0f, 1.42f, zWall));
+        Box(yellow, new Vector3(0.14f, 0.52f, 0.09f), new Vector3(-0.43f, 1.15f, zWall));
+        Box(yellow, new Vector3(0.14f, 0.52f, 0.09f), new Vector3(0.43f, 1.15f, zWall));
+        // a painted frame round the opening, so the edge reads as a window and not as a cut
+        Box(frame, new Vector3(0.74f, 0.05f, 0.11f), new Vector3(0f, 0.97f, zWall));
+        Box(frame, new Vector3(0.74f, 0.05f, 0.11f), new Vector3(0f, 1.37f, zWall));
+        Box(frame, new Vector3(0.05f, 0.42f, 0.11f), new Vector3(-0.36f, 1.17f, zWall));
+        Box(frame, new Vector3(0.05f, 0.42f, 0.11f), new Vector3(0.36f, 1.17f, zWall));
+        // the cab inside: a floor, two side panels and the seat back behind the passenger, so the opening looks
+        // into a vehicle rather than through it
+        Box(dark, new Vector3(1.24f, 0.08f, 1.70f), new Vector3(0f, 0.30f, -0.45f));
+        // the cab's own rear corner, behind the right half of the window, so looking in shows trim and not the
+        // street through the far side of an open cab
+        Box(dark, new Vector3(0.34f, 0.50f, 0.06f), new Vector3(0.39f, 1.14f, -1.18f));
+        Box(cushion, new Vector3(1.10f, 0.34f, 0.12f), new Vector3(0f, 0.70f, -1.02f));
+        Box(cushion, new Vector3(1.10f, 0.12f, 0.48f), new Vector3(0f, 0.52f, -0.76f));
+    }
 
     private Node3D _backPassenger;
 
