@@ -17,11 +17,11 @@ public partial class CityCar : Node3D
     /// <summary>Drive the auto instead of the car: his rickshaw model, and the camera rig dropped to a cab's height
     /// so he sits in the auto rather than looking down on it from above the roof.</summary>
     public bool IsAuto;
-    private float CamBack => IsAuto ? 5.0f : 6.5f;
-    private float CamUp => IsAuto ? 2.75f : 2.6f;
+    private float CamBack => IsAuto ? 5.6f : 6.5f;
+    private float CamUp => IsAuto ? 2.55f : 2.6f;
     /// <summary>The auto's cab is open at the side, so its chase camera sits a little off the centre line: from
     /// directly behind, the body hides everybody inside it, the driver included.</summary>
-    private float CamSide => IsAuto ? -2.3f : 0f;
+    private float CamSide => IsAuto ? -2.35f : 0f;
     private float _yaw;
     private Vector3 _pos;
     private bool _eHeld;
@@ -120,6 +120,24 @@ public partial class CityCar : Node3D
                         GD.Print($"OWSMESH surface {s} verts={n} box=({bb.Size.X:F2},{bb.Size.Y:F2},{bb.Size.Z:F2}) " +
                                  $"min=({bb.Position.X:F2},{bb.Position.Y:F2},{bb.Position.Z:F2}) " +
                                  $"meanCol=({r / n:F2},{g / n:F2},{b2 / n:F2}) cols={(cs2 != null)}");
+                    }
+                }
+                if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsrear") >= 0)
+                {
+                    // where the auto's own body stands above seat height, slab by slab along its length, so a
+                    // rear window can be cut at a measured place instead of a guessed one
+                    var ra = art.Mesh.SurfaceGetArrays(0);
+                    var rv = (Vector3[])ra[(int)Mesh.ArrayType.Vertex];
+                    for (float z0 = -1.4f; z0 < 1.5f; z0 += 0.2f)
+                    {
+                        int n = 0; float lo = 9f, hi = -9f;
+                        for (int i = 0; i + 2 < rv.Length; i += 3)
+                        {
+                            var c = (rv[i] + rv[i + 1] + rv[i + 2]) / 3f;
+                            if (c.Z < z0 || c.Z >= z0 + 0.2f || c.Y < 0.85f) continue;
+                            n++; lo = Mathf.Min(lo, c.Y); hi = Mathf.Max(hi, c.Y);
+                        }
+                        GD.Print($"OWSREAR z={z0:F2}..{z0 + 0.2f:F2} trisAboveSeat={n} yRange={(n > 0 ? $"{lo:F2}..{hi:F2}" : "none")}");
                     }
                 }
                 if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsseatmap") >= 0)
@@ -355,6 +373,7 @@ public partial class CityCar : Node3D
         GD.Print($"OWSCAR entered at ({_pos.X:F1},{_pos.Y:F2},{_pos.Z:F1})");
     }
 
+
     private Node3D _backPassenger;
 
     /// <summary>A passenger in the back seat, behind the driver, so a job has somebody visibly riding with him.
@@ -363,7 +382,7 @@ public partial class CityCar : Node3D
     {
         if (on && _backPassenger == null && _body != null)
         {
-            _backPassenger = CityTraffic.DriverFigure(3, new Vector3(-0.46f, 0.78f, 0.02f));
+            _backPassenger = CityTraffic.DriverFigure(3, new Vector3(0f, 0.52f, -0.75f));
             _backPassenger.Name = "BackPassenger";
             foreach (var c in _backPassenger.GetChildren())
                 if (c is GeometryInstance3D gi) gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
@@ -371,6 +390,9 @@ public partial class CityCar : Node3D
         }
         if (_backPassenger != null) _backPassenger.Visible = on;
     }
+
+    /// <summary>Probe only: hide the get-out button, which sits over the cab in a photograph.</summary>
+    public void ProbeHideUi() { if (_getOut != null) _getOut.Visible = false; }
 
     /// <summary>Probe only: drive the auto rather than the car, rebuilt now, so the job frames show the vehicle he
     /// actually drives.</summary>

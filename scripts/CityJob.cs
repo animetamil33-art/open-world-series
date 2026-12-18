@@ -91,11 +91,14 @@ public partial class CityJob : Node3D
 
         // the kerb, not the lane: step off the centre line by the carriageway half width plus the pavement, on the
         // side the road runs, so the passenger waits where a passenger actually waits
-        _traffic.NearestRoadPointDir(_pickup, out _pickup, out var pdir);
-        _traffic.NearestRoadPointDir(_drop, out _drop, out var ddir);
+        // both ends must stand on pavement, not on the grass the map draws beside its roads: snap the road point
+        // onto a street of his own grid and step onto that street's pavement band, checked against the pavement
+        // height the street builder itself reports there
+        SnapToStreet(_pickup, out _pickup, out var pdir);
+        SnapToStreet(_drop, out _drop, out var ddir);
         _pickupDir = pdir; _dropDir = ddir;
-        _pickupKerb = _pickup + Perp(pdir) * KerbOffset;
-        _dropKerb = _drop + Perp(ddir) * KerbOffset;
+        _pickupKerb = Kerb(_pickup, pdir);
+        _dropKerb = Kerb(_drop, ddir);
         _pickup.Y = SurfaceAt(_pickup) + 0.05f;
         _drop.Y = SurfaceAt(_drop) + 0.05f;
         _pickupKerb.Y = SurfaceAt(_pickupKerb);
@@ -117,7 +120,8 @@ public partial class CityJob : Node3D
         _stateT = 0f;
         SetLabel($"Job {_jobs + 1}: pick up the passenger {_pickup.DistanceTo(start):F0} m away");
         GD.Print($"OWSJOB kerb pickup=({_pickupKerb.X:F1},{_pickupKerb.Z:F1}) offRoad={_pickupKerb.DistanceTo(_pickup):F1}m " +
-                 $"dropKerb=({_dropKerb.X:F1},{_dropKerb.Z:F1}) offRoad={_dropKerb.DistanceTo(_drop):F1}m");
+                 $"dropKerb=({_dropKerb.X:F1},{_dropKerb.Z:F1}) offRoad={_dropKerb.DistanceTo(_drop):F1}m " +
+                 $"pickupPave={PaveRise(_pickupKerb):F2}m dropPave={PaveRise(_dropKerb):F2}m");
         GD.Print($"OWSJOB job={_jobs + 1} pickup=({_pickup.X:F0},{_pickup.Z:F0}) drop=({_drop.X:F0},{_drop.Z:F0}) " +
                  $"pickupToDrop={_pickup.DistanceTo(_drop):F0}m carToPickup={_pickup.DistanceTo(start):F0}m");
     }
@@ -191,6 +195,55 @@ public partial class CityJob : Node3D
     }
 
     private static Vector3 Perp(Vector3 dir) => new(-dir.Z, 0f, dir.X);
+
+    /// <summary>How far the street builder's surface stands above the map ground here: 0.24 m means pavement,
+    /// 0.09 m means carriageway, 0.00 m means grass with no street on it.</summary>
+    private static float PaveRise(Vector3 at) => StreetBuilder.SurfaceY(at.X, at.Z) - MapImport.HeightAt(at.X, at.Z);
+
+    /// <summary>True where his streets put a pavement under a point, rather than the map's grass verge.</summary>
+    public static bool IsPavement(float x, float z) => PaveRise(new Vector3(x, 0f, z)) >= StreetBuilder.PaveY - 0.03f;
+
+    /// <summary>Put a road point on the nearest street of his own grid, so the pavement beside it is real.</summary>
+    private static void SnapToStreet(Vector3 at, out Vector3 road, out Vector3 dir)
+    {
+        int bi = -1; float bd = 1e9f; bool ns = true;
+        for (int i = 0; i < StreetBuilder.NsX.Length; i++)
+        {
+            float d = Mathf.Abs(at.X - StreetBuilder.NsX[i]);
+            if (d < bd) { bd = d; bi = i; ns = true; }
+        }
+        for (int i = 0; i < StreetBuilder.EwZ.Length; i++)
+        {
+            float d = Mathf.Abs(at.Z - StreetBuilder.EwZ[i]);
+            if (d < bd) { bd = d; bi = i; ns = false; }
+        }
+        if (ns)
+        {
+            road = new Vector3(StreetBuilder.NsX[bi], 0f, at.Z);
+            dir = new Vector3(0f, 0f, 1f);
+        }
+        else
+        {
+            road = new Vector3(at.X, 0f, StreetBuilder.EwZ[bi]);
+            dir = new Vector3(1f, 0f, 0f);
+        }
+    }
+
+    /// <summary>The pavement point beside a road point: the pavement band of that street, on whichever side has
+    /// one, so the passenger waits on stone and not on grass.</summary>
+    private static Vector3 Kerb(Vector3 road, Vector3 dir)
+    {
+        var p = Perp(dir);
+        float off = StreetBuilder.RoadHalf + StreetBuilder.PavementWidth * 0.5f;
+        var a = road + p * off;
+        var b = road - p * off;
+        bool pa = IsPavement(a.X, a.Z), pb = IsPavement(b.X, b.Z);
+        var pick = pa ? a : pb ? b : a;
+        pick.Y = 0f;
+        GD.Print($"OWSJOB kerbside road=({road.X:F1},{road.Z:F1}) off={off:F2}m sideA={pa} sideB={pb}");
+        return pick;
+    }
+
 
     private float SurfaceAt(Vector3 at) => StreetBuilder.SurfaceY(at.X, at.Z);
 
