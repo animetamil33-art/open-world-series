@@ -348,6 +348,42 @@ public partial class CityCar : Node3D
         GD.Print($"OWSCAR entered at ({_pos.X:F1},{_pos.Y:F2},{_pos.Z:F1})");
     }
 
+    private Node3D _backPassenger;
+
+    /// <summary>A passenger in the back seat, behind the driver, so a job has somebody visibly riding with him.
+    /// The seat is behind the driver's: the driver sits 0.08 m back of the cab centre, the passenger 0.9 m.</summary>
+    public void ShowBackPassenger(bool on)
+    {
+        if (on && _backPassenger == null && _body != null)
+        {
+            _backPassenger = CityTraffic.DriverFigure(3, new Vector3(-0.38f, 0.72f, -0.30f));
+            _backPassenger.Name = "BackPassenger";
+            foreach (var c in _backPassenger.GetChildren())
+                if (c is GeometryInstance3D gi) gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            _body.AddChild(_backPassenger);
+        }
+        if (_backPassenger != null) _backPassenger.Visible = on;
+    }
+
+    /// <summary>Probe only: drive the auto rather than the car, rebuilt now, so the job frames show the vehicle he
+    /// actually drives.</summary>
+    public void ProbeUseAuto()
+    {
+        IsAuto = true;
+        if (_body != null) { _body.QueueFree(); _body = null; }
+        _wheels.Clear();
+        BuildCar();
+    }
+
+    /// <summary>Probe only: put the vehicle somewhere and hold it there, so a job state can be photographed.</summary>
+    public void ProbePlace(Vector3 at, float yawDeg)
+    {
+        _pos = new Vector3(at.X, SurfaceAt(at.X, at.Z) + RideHeight, at.Z);
+        _yaw = Mathf.DegToRad(yawDeg);
+        Position = _pos;
+        Rotation = new Vector3(0f, _yaw, 0f);
+    }
+
     public void Exit()
     {
         Driving = false;
