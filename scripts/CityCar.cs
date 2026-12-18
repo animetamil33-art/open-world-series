@@ -17,8 +17,11 @@ public partial class CityCar : Node3D
     /// <summary>Drive the auto instead of the car: his rickshaw model, and the camera rig dropped to a cab's height
     /// so he sits in the auto rather than looking down on it from above the roof.</summary>
     public bool IsAuto;
-    private float CamBack => IsAuto ? 5.4f : 6.5f;
-    private float CamUp => IsAuto ? 1.95f : 2.6f;
+    private float CamBack => IsAuto ? 5.0f : 6.5f;
+    private float CamUp => IsAuto ? 2.75f : 2.6f;
+    /// <summary>The auto's cab is open at the side, so its chase camera sits a little off the centre line: from
+    /// directly behind, the body hides everybody inside it, the driver included.</summary>
+    private float CamSide => IsAuto ? -2.3f : 0f;
     private float _yaw;
     private Vector3 _pos;
     private bool _eHeld;
@@ -39,7 +42,10 @@ public partial class CityCar : Node3D
 
     public override void _Ready()
     {
-        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsauto") >= 0) { IsAuto = true; Autodrive = true; }
+        // the auto is the vehicle he drives: three builds of work have gone into it being his vehicle, so it is
+        // the default rather than a probe flag. --owsauto still turns on the autodrive used for the driving shots.
+        IsAuto = true;
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--owsauto") >= 0) Autodrive = true;
         _pos = new Vector3(Start.X, 0f, Start.Z);
         _yaw = Mathf.DegToRad(StartYawDeg);
         BuildCar();
@@ -283,7 +289,8 @@ public partial class CityCar : Node3D
 
         // the game's third-person rig sits a few metres behind the player node, so putting the node behind
         // the car is what makes the camera sit behind the car rather than on its roof
-        Game.PlayerNode.Position = _pos - fwd * CamBack + new Vector3(0f, CamUp, 0f);
+        var camRight = new Vector3(Mathf.Cos(_yaw), 0f, -Mathf.Sin(_yaw));
+        Game.PlayerNode.Position = _pos - fwd * CamBack + camRight * CamSide + new Vector3(0f, CamUp, 0f);
         Game.PlayerNode.Yaw = _yaw;
     }
 
@@ -356,7 +363,7 @@ public partial class CityCar : Node3D
     {
         if (on && _backPassenger == null && _body != null)
         {
-            _backPassenger = CityTraffic.DriverFigure(3, new Vector3(-0.38f, 0.72f, -0.30f));
+            _backPassenger = CityTraffic.DriverFigure(3, new Vector3(-0.46f, 0.78f, 0.02f));
             _backPassenger.Name = "BackPassenger";
             foreach (var c in _backPassenger.GetChildren())
                 if (c is GeometryInstance3D gi) gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;

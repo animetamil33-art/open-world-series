@@ -20,10 +20,15 @@ public partial class CityJob : Node3D
     private float _stateT;
     private int _jobs;
     private bool _started;
-    private Vector3 _pickup, _drop;
+    private Vector3 _pickup, _drop, _pickupKerb, _dropKerb, _pickupDir, _dropDir;
+    private const float KerbOffset = StreetBuilder.RoadHalf + 0.55f;   // the pavement band starts at the road edge
     private const float PickRange = 7f, DropRange = 9f;
 
     public Vector3 PickupPoint => _pickup;
+    public Vector3 PickupKerb => _pickupKerb;
+    public Vector3 DropKerb => _dropKerb;
+    public Vector3 PickupDir => _pickupDir;
+    public Vector3 DropDir => _dropDir;
     public Vector3 DropPoint => _drop;
     public int State => _state;
     public int JobsDone => _jobs;
@@ -84,26 +89,35 @@ public partial class CityJob : Node3D
         }
         if (_drop == Vector3.Zero) _drop = _pickup + new Vector3(0f, 0f, 500f);
 
+        // the kerb, not the lane: step off the centre line by the carriageway half width plus the pavement, on the
+        // side the road runs, so the passenger waits where a passenger actually waits
+        _traffic.NearestRoadPointDir(_pickup, out _pickup, out var pdir);
+        _traffic.NearestRoadPointDir(_drop, out _drop, out var ddir);
+        _pickupDir = pdir; _dropDir = ddir;
+        _pickupKerb = _pickup + Perp(pdir) * KerbOffset;
+        _dropKerb = _drop + Perp(ddir) * KerbOffset;
         _pickup.Y = SurfaceAt(_pickup) + 0.05f;
         _drop.Y = SurfaceAt(_drop) + 0.05f;
-        // the passenger stands on the kerb, a couple of metres off the carriageway
-        var side = new Vector3(2.6f, 0f, 0f);
+        _pickupKerb.Y = SurfaceAt(_pickupKerb);
+        _dropKerb.Y = SurfaceAt(_dropKerb);
         if (_waiting != null) { _waiting.QueueFree(); _waiting = null; }
         _waiting = StandingFigure(seed);
-        _waiting.Position = _pickup + side + new Vector3(0f, SurfaceAt(_pickup + side) - _pickup.Y, 0f);
+        _waiting.Position = _pickupKerb;
         AddChild(_waiting);
 
         if (_pickupBeam != null) _pickupBeam.QueueFree();
-        _pickupBeam = Beam(_pickup, BeamGreen, "PickupMarker");
+        _pickupBeam = Beam(_pickupKerb, BeamGreen, "PickupMarker");
         AddChild(_pickupBeam);
         if (_dropBeam != null) _dropBeam.QueueFree();
-        _dropBeam = Beam(_drop, BeamGold, "DropMarker");
+        _dropBeam = Beam(_dropKerb, BeamGold, "DropMarker");
         AddChild(_dropBeam);
         _dropBeam.Visible = false;
 
         _state = 0;
         _stateT = 0f;
         SetLabel($"Job {_jobs + 1}: pick up the passenger {_pickup.DistanceTo(start):F0} m away");
+        GD.Print($"OWSJOB kerb pickup=({_pickupKerb.X:F1},{_pickupKerb.Z:F1}) offRoad={_pickupKerb.DistanceTo(_pickup):F1}m " +
+                 $"dropKerb=({_dropKerb.X:F1},{_dropKerb.Z:F1}) offRoad={_dropKerb.DistanceTo(_drop):F1}m");
         GD.Print($"OWSJOB job={_jobs + 1} pickup=({_pickup.X:F0},{_pickup.Z:F0}) drop=({_drop.X:F0},{_drop.Z:F0}) " +
                  $"pickupToDrop={_pickup.DistanceTo(_drop):F0}m carToPickup={_pickup.DistanceTo(start):F0}m");
     }
@@ -145,8 +159,10 @@ public partial class CityJob : Node3D
                 {
                     _dropBeam.Visible = false;
                     _car.ShowBackPassenger(false);
-                    _waiting.Position = _drop + new Vector3(2.6f, 0f, 0f);
+                    _waiting.Position = _dropKerb;
                     _waiting.Visible = true;
+                    GD.Print($"OWSJOB passenger out at ({_dropKerb.X:F1},{_dropKerb.Z:F1}) " +
+                             $"fromCar={_dropKerb.DistanceTo(at):F1}m");
                     _jobs++;
                     _state = 2; _stateT = 0f;
                     SetLabel("Job done");
@@ -174,6 +190,8 @@ public partial class CityJob : Node3D
         _toastT = 4.5f;
     }
 
+    private static Vector3 Perp(Vector3 dir) => new(-dir.Z, 0f, dir.X);
+
     private float SurfaceAt(Vector3 at) => StreetBuilder.SurfaceY(at.X, at.Z);
 
     private static MeshInstance3D Beam(Vector3 at, Color col, string name)
@@ -188,11 +206,28 @@ public partial class CityJob : Node3D
         var mi = new MeshInstance3D
         {
             Name = name,
-            Mesh = new CylinderMesh { TopRadius = 0.7f, BottomRadius = 0.7f, Height = 10f },
+            Mesh = new CylinderMesh { TopRadius = 0.12f, BottomRadius = 0.12f, Height = 4.5f },
             MaterialOverride = mat,
-            Position = at + new Vector3(0f, 5f, 0f),
+            Position = at + new Vector3(0f, 2.25f, 0f),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
+        // a ring on the ground at its foot, so the waypoint is marked without a pillar standing in the street
+        var ringMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(col.R, col.G, col.B, 0.8f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        var ring = new MeshInstance3D
+        {
+            Name = "Ring",
+            Mesh = new TorusMesh { InnerRadius = 1.15f, OuterRadius = 1.45f, RingSegments = 24, Rings = 8 },
+            MaterialOverride = ringMat,
+            Position = at + new Vector3(0f, 0.12f, 0f),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        mi.AddChild(ring);
         return mi;
     }
 

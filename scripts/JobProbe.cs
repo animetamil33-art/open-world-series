@@ -2,10 +2,9 @@ using Godot;
 
 namespace OpenWorldSeries;
 
-/// <summary>--owsjob &lt;tag&gt;: the three moments of one city job at his own 08:30, from a single run: the passenger
-/// waiting at the kerb under the pickup marker, him driving with the passenger in the back, and the drop with the
-/// passenger out of the auto and the payment on screen. The camera is placed by the probe, not by the driving rig, so
-/// the back seat can actually be seen.</summary>
+/// <summary>--owsjob &lt;tag&gt;: the three moments of one city job at his own 08:30, from a single run. The pickup is shot
+/// from the pavement the passenger is standing on, the ride from the camera he actually drives behind, and the drop
+/// from the pavement so the passenger getting out is in frame.</summary>
 public partial class JobProbe : Node
 {
     public OpenWorldSeries.Main Game;
@@ -13,9 +12,8 @@ public partial class JobProbe : Node
     private string _tag = "a";
     private CityCar _car;
     private CityJob _job;
-    private Vector3 _pickup, _drop;
-    private bool _follow;
-    private float _side = 1.0f;
+    private int _mode;            // 0 fixed camera, 1 let the driving rig own the camera
+    private Vector3 _cam, _aim;
 
     public override void _Ready()
     {
@@ -38,51 +36,70 @@ public partial class JobProbe : Node
             _job = Game.GetNodeOrNull<CityJob>("CityJob");
             if (_job == null || _car == null) { GD.Print("OWSJOB probe: no job or car"); GetTree().Quit(); return; }
         }
-        if (_f >= 6 && _f < 12 && _job != null)
+        if (_f >= 6 && _f < 14 && _job != null)
         {
-            _pickup = _job.PickupPoint; _drop = _job.DropPoint;
-            float cx = _pickup.X + 8f, cz = _pickup.Z - 6f;
-            Look(cx, cz, 0f, new Vector3(_pickup.X, _pickup.Y + 1.4f, _pickup.Z));
+            // stand on the pavement, a few metres along it from the passenger, so he is seen waiting on the kerb
+            var dir = _job.PickupDir;
+            var perp = new Vector3(-dir.Z, 0f, dir.X);
+            _cam = _job.PickupKerb + dir * 3.6f - perp * 0.6f;
+            _aim = _job.PickupKerb + new Vector3(0f, 1.1f, 0f);
+            Place(_cam, _aim);
         }
-        if (_f == 12 && _job != null)
+        if (_f == 14 && _job != null)
         {
-            GD.Print($"OWSJOB probe pickup=({_pickup.X:F0},{_pickup.Z:F0}) drop=({_drop.X:F0},{_drop.Z:F0}) sep={_pickup.DistanceTo(_drop):F0}m");
+            GD.Print($"OWSJOB probe pickup=({_job.PickupPoint.X:F0},{_job.PickupPoint.Z:F0}) kerb=({_job.PickupKerb.X:F0},{_job.PickupKerb.Z:F0}) " +
+                     $"drop=({_job.DropPoint.X:F0},{_job.DropPoint.Z:F0}) sep={_job.PickupPoint.DistanceTo(_job.DropPoint):F0}m");
             Save("pickup");
-            _car.ProbeUseAuto();
             _car.Enter();
-            _car.ProbePlace(_pickup, 180f);
-            _follow = true;
+            _car.ProbePlace(_job.PickupPoint, 0f);
+            _mode = 1;      // the driving camera takes over from here
         }
-        if (_follow && _job != null) FollowCar(_side);
-        if (_f == 22) { Save("aboard"); GD.Print($"OWSJOB state={_job.State}"); }
-        if (_f == 23) _side = 3.4f;
-        if (_f == 27) { Save("aboard2"); }
-        if (_f == 23) _car.ProbePlace(_job.DropPoint, 180f);
-        if (_f == 30) { Save("drop"); GD.Print($"OWSJOB state={_job.State} jobs={_job.JobsDone}"); }
+        if (_f == 22)
+        {
+            Save("aboard");
+            var bp = _car.GetNodeOrNull<Node3D>("Body/BackPassenger");
+            var body = _car.GetNodeOrNull<Node3D>("Body");
+            GD.Print($"OWSJOB state={_job.State} cam=({Game.PlayerNode.Position.X:F1},{Game.PlayerNode.Position.Z:F1}) " +
+                     $"body={(body != null)} back={(bp != null)} backVis={(bp != null && bp.Visible)} " +
+                     $"backAt={(bp != null ? bp.GlobalPosition.ToString() : "none")} carAt={_car.Position}");
+        }
+        if (_f == 24)
+        {
+            // a second look at the same moment from the side the cab is open on, so the passenger riding in the back
+            // is in frame: from directly behind, the auto's own backrest and rear body hide everybody inside it
+            var at = _car.Position;
+            float yaw = _car.Rotation.Y;
+            var fwd = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
+            var right = new Vector3(Mathf.Cos(yaw), 0f, -Mathf.Sin(yaw));
+            _cam = at + right * 3.6f - fwd * 0.4f;
+            _aim = at + new Vector3(0f, 1.0f, 0f);
+            _mode = 0;
+        }
+        if (_f >= 24 && _f < 28) Place(_cam, _aim);
+        if (_f == 28) { Save("aboard2"); _mode = 1; }
+        if (_f == 29)
+        {
+            _car.ProbePlace(_job.DropPoint, 0f);
+            _mode = 0;
+            var dir = _job.DropDir;
+            var perp = new Vector3(-dir.Z, 0f, dir.X);
+            _cam = _job.DropKerb + dir * 4.5f + perp * 3.4f;
+            _aim = (_job.DropKerb + _job.DropPoint) * 0.5f + new Vector3(0f, 0.9f, 0f);
+        }
+        if (_f == 30 && _job != null)
+        {
+            Save("drop");
+            GD.Print($"OWSJOB state={_job.State} jobs={_job.JobsDone} dropKerb={_job.DropKerb}");
+        }
         if (_f == 34) GetTree().Quit();
     }
 
-    /// <summary>Stand off the auto's rear-left quarter, low enough to see into the back seat, and look at it.</summary>
-    private void FollowCar(float side)
-    {
-        var at = _car.Position;
-        float yaw = _car.Rotation.Y;
-        var fwd = new Vector3(-Mathf.Sin(yaw), 0f, -Mathf.Cos(yaw));
-        var right = new Vector3(Mathf.Cos(yaw), 0f, -Mathf.Sin(yaw));
-        var cam = _side > 2f ? at + right * side + new Vector3(0f, 1.45f, 0f) - fwd * 0.6f
-                             : at - fwd * 3.2f + right * side + new Vector3(0f, 1.75f, 0f);
-        var p = Game.PlayerNode;
-        p.Position = cam;
-        p.Yaw = Mathf.Atan2(-(at.X - cam.X), -(at.Z - cam.Z));
-        p.Pitch = _side > 2f ? -0.05f : -0.12f;
-    }
-
-    private void Look(float x, float z, float up, Vector3 at)
+    private void Place(Vector3 cam, Vector3 aim)
     {
         var p = Game.PlayerNode;
-        p.Position = new Vector3(x, p.GroundHeight(x, z) + WorldSettings.EyeHeight + up, z);
-        p.Yaw = Mathf.Atan2(-(at.X - x), -(at.Z - z));
-        p.Pitch = -0.05f;
+        p.Position = new Vector3(cam.X, p.GroundHeight(cam.X, cam.Z) + WorldSettings.EyeHeight, cam.Z);
+        p.Yaw = Mathf.Atan2(-(aim.X - cam.X), -(aim.Z - cam.Z));
+        p.Pitch = -0.08f;
     }
 
     private void Save(string view)

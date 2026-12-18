@@ -784,6 +784,29 @@ public partial class CityTraffic : Node3D
         return best;
     }
 
+    /// <summary>The nearest point on the road network and the direction the road runs there, so a kerb can be found
+    /// beside it: the lane centre is no place to stand a passenger.</summary>
+    public float NearestRoadPointDir(Vector3 at, out Vector3 where, out Vector3 dir)
+    {
+        float best = 1e9f; where = Vector3.Zero; dir = new Vector3(0f, 0f, 1f);
+        var q = new Vector2(at.X, at.Z);
+        foreach (var r in _routes)
+        {
+            for (int i = 0; i < r.P.Length; i++)
+            {
+                float d = r.P[i].DistanceTo(q);
+                if (d >= best) continue;
+                best = d;
+                where = new Vector3(r.P[i].X, 0f, r.P[i].Y);
+                var a = r.P[i];
+                var b = r.P[(i + 1) % r.P.Length];
+                var v = b - a;
+                if (v.LengthSquared() > 1e-4f) { v = v.Normalized(); dir = new Vector3(v.X, 0f, v.Y); }
+            }
+        }
+        return best;
+    }
+
     /// <summary>Nearest traffic car to a point, for the probe.</summary>
     public float NearestDistance(Vector3 at, out Vector3 where)
     {
