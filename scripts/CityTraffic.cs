@@ -767,6 +767,23 @@ public partial class CityTraffic : Node3D
         return best;
     }
 
+    /// <summary>Nearest rickshaw ahead of a point along a heading, for the probe: an auto actually in the frame.</summary>
+    public float NearestRickshawAhead(Vector3 at, Vector3 fwd, float maxDist, out Vector3 where)
+    {
+        float best = 1e9f; where = Vector3.Zero;
+        foreach (var car in _cars)
+        {
+            if (car.Kind != KindRickshaw || car.Body == null || !car.Body.Visible) continue;
+            var d = car.Pos - at;
+            float along = d.X * fwd.X + d.Z * fwd.Z;
+            if (along < 2f || along > maxDist) continue;
+            float side = Mathf.Abs(d.X * fwd.Z - d.Z * fwd.X);
+            if (side > along * 0.6f + 2f) continue;      // off the side of the road, not in the view
+            if (along < best) { best = along; where = car.Pos; }
+        }
+        return best;
+    }
+
     /// <summary>Nearest traffic car to a point, for the probe.</summary>
     public float NearestDistance(Vector3 at, out Vector3 where)
     {
@@ -892,7 +909,9 @@ public partial class CityTraffic : Node3D
         return root;
     }
 
-    private static readonly Vector3 Seat = new Vector3(0f, 0.42f, -0.18f);
+    /// <summary>The seat he sits in when he drives the auto himself (0.52 m up, 0.08 m behind the cab centre), so an
+    /// NPC drives it sitting exactly the way he does. In root space the model's front is +Z, so 8 cm back is -0.08.</summary>
+    private static readonly Vector3 Seat = new Vector3(0f, 0.52f, -0.08f);
     private static readonly Color[] DriverShirts =
     {
         new(0.72f, 0.26f, 0.22f), new(0.24f, 0.36f, 0.55f), new(0.85f, 0.78f, 0.62f),
